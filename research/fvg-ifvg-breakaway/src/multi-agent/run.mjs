@@ -26,8 +26,16 @@ async function main(){
   const universe=scannerAgent(instruments,tickers,{maxMarkets:MAX_MARKETS});
   const btcInstrument=instruments.find(x=>/^PF_(XBT|BTC)USD$/i.test(x.symbol||""));
   if(!btcInstrument)throw new Error("Kraken BTC perpetual not found.");
-  const btc=await candles(btcInstrument.symbol,"4h",60);
-  const regime=regimeAgent(btc);
+  const btcHourly=await candles(btcInstrument.symbol,"1h",260);
+  const buckets=new Map();
+  for(const c of btcHourly){
+    const bucket=Math.floor(c.time/(4*60*60*1000))*(4*60*60*1000);
+    const g=buckets.get(bucket)||{time:bucket,open:c.open,high:c.high,low:c.low,close:c.close,count:0};
+    g.high=Math.max(g.high,c.high);g.low=Math.min(g.low,c.low);g.close=c.close;g.count++;
+    buckets.set(bucket,g);
+  }
+  const btcFourHour=[...buckets.values()].filter(g=>g.count===4).sort((x,y)=>x.time-y.time);
+  const regime=regimeAgent(btcFourHour);
   const marketResults=await pool(universe,async m=>{
     const cs=await candles(m.symbol);
     const signal=signalAgent(m.symbol,cs,regime);
