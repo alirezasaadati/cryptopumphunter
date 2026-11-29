@@ -181,10 +181,10 @@ async function main(){
     return {symbol:ins.symbol,c,bear:btcBearMap(c,btc)};
   },CONCURRENCY);
 
-  // 70 calendar days: 10 days for indicator warm-up, then an untouched 30-day validation window.
-  // The validation window ends 30 days before the latest candle and does not overlap the tuning sample.
-  const validationStart=START+10*86400_000;
-  const validationEnd=START+40*86400_000;
+  // 120 calendar days: 30 days for indicator warm-up, then an untouched 90-day validation window.
+  // The 90-day validation window ends 30 days before the latest candle and does not overlap the tuning sample.
+  const validationStart=START+30*86400_000;
+  const validationEnd=START+120*86400_000;
   const configs=[
     {id:"C-baseline",bodyMult:1.5,retestBars:8,rejectMult:0.5,stopAtr:1,rr:2},
     {id:"C-combined-1ATR-1.25SL-3R",bodyMult:1,retestBars:8,rejectMult:0.5,stopAtr:1.25,rr:3}
