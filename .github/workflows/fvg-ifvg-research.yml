@@ -37,14 +37,14 @@ jobs:
           node-version: 22
       - name: Run unit tests
         run: npm test
-      - name: Fetch Kraken Futures historical candles and reconstruct signal-time features
+      - name: Probe GoCharting symbol availability\n        run: node src/gocharting-probe.mjs\n      - name: Fetch Kraken Futures historical candles and reconstruct signal-time features
         env:
           KRAKEN_TICK_TYPE: ${{ inputs.tick_type || 'trade' }}
         run: npm run analyze
       - name: Upload research report
         uses: actions/upload-artifact@v4
         with:
-          name: kraken-futures-signal-reconstruction
+          name: market-data-source-probe-and-kraken-report
           path: research/fvg-ifvg-breakaway/reports/*.json
           if-no-files-found: error
           retention-days: 14
