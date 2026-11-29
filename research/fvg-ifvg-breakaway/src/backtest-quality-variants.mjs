@@ -159,14 +159,6 @@ function runVariant(symbol, candles, atr, htf, config) {
     if (candle.high < candles[i - 2].low) zones.push({ top: candles[i - 2].low, bot: candle.high, bull: false, index: i, active: true });
 
     if (position) {
-      if (config.breakeven && !position.beMoved) {
-        const oneR = position.entry + position.dir * position.risk;
-        const reached = position.dir === 1 ? candle.high >= oneR : candle.low <= oneR;
-        if (reached) {
-          position.sl = position.entry;
-          position.beMoved = true;
-        }
-      }
       let exit = null, reason = null;
       if (position.dir === 1) {
         if (candle.low <= position.sl) { exit = position.sl; reason = position.beMoved ? "BE" : "SL"; }
@@ -174,6 +166,15 @@ function runVariant(symbol, candles, atr, htf, config) {
       } else {
         if (candle.high >= position.sl) { exit = position.sl; reason = position.beMoved ? "BE" : "SL"; }
         else if (candle.low <= position.tp) { exit = position.tp; reason = "TP"; }
+      }
+      if (exit === null && config.breakeven && !position.beMoved) {
+        const oneR = position.entry + position.dir * position.risk;
+        const reached = position.dir === 1 ? candle.high >= oneR : candle.low <= oneR;
+        // Arm break-even only after this candle is fully evaluated; it applies from the next candle.
+        if (reached) {
+          position.sl = position.entry;
+          position.beMoved = true;
+        }
       }
       if (exit !== null) {
         const gross = (exit - position.entry) * position.qty * position.dir;
@@ -262,7 +263,7 @@ function runVariant(symbol, candles, atr, htf, config) {
     winRate: trades.length ? 100 * winners.length / trades.length : 0,
     netPnl: equity - INITIAL, returnPct: (equity / INITIAL - 1) * 100,
     profitFactor: grossLoss ? grossWin / grossLoss : null,
-    maxDrawdownPct, long: sideStats(long), short: sideStats(short)
+    maxDrawdownPct, grossProfit: grossWin, grossLoss, long: sideStats(long), short: sideStats(short)
   };
 }
 
@@ -272,15 +273,15 @@ function aggregate(id, label, results) {
   const wins = valid.reduce((s, x) => s + x.wins, 0);
   const pnl = valid.reduce((s, x) => s + x.netPnl, 0);
   const initialCapital = valid.length * INITIAL;
-  const grossProfit = valid.reduce((s, x) => s + (x.profitFactor ?? 0) * Math.max(0, -x.netPnl), 0);
-  const grossLoss = valid.reduce((s, x) => s + Math.max(0, -x.netPnl), 0);
+  const grossProfit = valid.reduce((s, x) => s + x.grossProfit, 0);
+  const grossLoss = valid.reduce((s, x) => s + x.grossLoss, 0);
   const long = valid.reduce((s, x) => ({ trades: s.trades + x.long.trades, wins: s.wins + x.long.wins, netPnl: s.netPnl + x.long.netPnl }), { trades: 0, wins: 0, netPnl: 0 });
   const short = valid.reduce((s, x) => ({ trades: s.trades + x.short.trades, wins: s.wins + x.short.wins, netPnl: s.netPnl + x.short.netPnl }), { trades: 0, wins: 0, netPnl: 0 });
   return {
     id, label, markets: valid.length, trades, wins, losses: trades - wins,
     winRate: trades ? wins / trades * 100 : 0,
     netPnl: pnl, returnPctOnCombinedInitialCapital: initialCapital ? pnl / initialCapital * 100 : 0,
-    profitFactorApprox: grossLoss ? grossProfit / grossLoss : null,
+    profitFactor: grossLoss ? grossProfit / grossLoss : null,
     avgMarketMaxDrawdownPct: valid.length ? valid.reduce((s, x) => s + x.maxDrawdownPct, 0) / valid.length : 0,
     long: { ...long, winRate: long.trades ? long.wins / long.trades * 100 : 0 },
     short: { ...short, winRate: short.trades ? short.wins / short.trades * 100 : 0 },
@@ -339,7 +340,7 @@ async function main() {
     comparison: finalSummaries.map(x => ({
       id: x.id, trades: x.trades, winRate: Number(x.winRate.toFixed(2)),
       netPnl: Number(x.netPnl.toFixed(2)), roiPct: Number(x.returnPctOnCombinedInitialCapital.toFixed(2)),
-      profitFactorApprox: x.profitFactorApprox === null ? null : Number(x.profitFactorApprox.toFixed(3)),
+      profitFactor: x.profitFactor === null ? null : Number(x.profitFactor.toFixed(3)),
       longPnl: Number(x.long.netPnl.toFixed(2)), shortPnl: Number(x.short.netPnl.toFixed(2))
     }))
   }, null, 2));
