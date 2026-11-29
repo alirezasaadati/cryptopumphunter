@@ -9,14 +9,15 @@ on:
       - .github/workflows/fvg-ifvg-research.yml
   workflow_dispatch:
     inputs:
-      kline_type:
-        description: Bitunix candle price type
+      tick_type:
+        description: Kraken Futures chart tick type
         required: true
         type: choice
         options:
-          - LAST_PRICE
-          - MARK_PRICE
-        default: LAST_PRICE
+          - trade
+          - mark
+          - spot
+        default: trade
 
 permissions:
   contents: read
@@ -36,14 +37,14 @@ jobs:
           node-version: 22
       - name: Run unit tests
         run: npm test
-      - name: Fetch historical candles and reconstruct signal-time features
+      - name: Fetch Kraken Futures historical candles and reconstruct signal-time features
         env:
-          KLINE_TYPE: ${{ inputs.kline_type || 'LAST_PRICE' }}
+          KRAKEN_TICK_TYPE: ${{ inputs.tick_type || 'trade' }}
         run: npm run analyze
       - name: Upload research report
         uses: actions/upload-artifact@v4
         with:
-          name: bitunix-signal-reconstruction
+          name: kraken-futures-signal-reconstruction
           path: research/fvg-ifvg-breakaway/reports/*.json
           if-no-files-found: error
           retention-days: 14
