@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 
-// Research-only short-side variants; production branch is untouched.\nconst BASE = "https://futures.kraken.com";
+// Research-only short-side variants; production branch is untouched.
+const BASE = "https://futures.kraken.com";
 const INTERVAL = "15m";
 const BAR = 15 * 60_000;
 const HTF = 4 * 60 * 60_000;
