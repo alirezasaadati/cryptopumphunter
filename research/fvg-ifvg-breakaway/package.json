@@ -1,0 +1,11 @@
+{
+  "name": "fvg-ifvg-breakaway-research",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "analyze": "node src/index.mjs",
+    "test": "node --test"
+  },
+  "engines": { "node": ">=20" }
+}
