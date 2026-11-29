@@ -3405,7 +3405,7 @@ async function runFuturesSignalScan(env, options = {}) {
 async function runFuturesSignalsForChat(env, chatId) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     await sendMessage(env, chatId,
-      "⏸️ ارسال سیگنال‌ها موقتاً به درخواست مدیر ربات متوقف شده است. پس از اعلام مدیر، سرویس دوباره فعال خواهد شد.",
+      "در صورت وجود موقعیت مناسب، سیگنال به‌صورت خودکار در کانال VIP و عمومی منتشر خواهد شد.",
       menuForChat(env, chatId));
     return;
   }
