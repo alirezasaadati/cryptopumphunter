@@ -202,4 +202,4 @@ async function main(){
 }
 main().catch(e=>{console.error(e);process.exit(1);});
 
-// Trigger optimization workflow after adding the workflow definition.
+// Trigger optimization workflow after fixing report location and caching market data.
