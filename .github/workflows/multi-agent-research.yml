@@ -1,0 +1,52 @@
+name: Multi-agent Kraken research scan
+on:
+  workflow_dispatch:
+    inputs:
+      max_markets:
+        description: Maximum Kraken markets to inspect
+        required: false
+        default: "25"
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: research/fvg-ifvg-breakaway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run research tests
+        run: node --test test/*.test.mjs
+  scan:
+    needs: tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: research/fvg-ifvg-breakaway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run read-only multi-agent Kraken scan
+        env:
+          MAX_MARKETS: ${{ inputs.max_markets || '25' }}
+          PAPER_EQUITY: "10000"
+          MAX_RISK_PCT: "0.5"
+        run: node src/multi-agent/run.mjs
+      - name: Upload scan report
+        uses: actions/upload-artifact@v4
+        with:
+          name: multi-agent-kraken-scan
+          path: research/fvg-ifvg-breakaway/reports/multi-agent-scan-latest.json
+          if-no-files-found: error
+          retention-days: 14
