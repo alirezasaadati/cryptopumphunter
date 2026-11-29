@@ -1,0 +1,43 @@
+name: FVG-iFVG research replay
+
+on:
+  workflow_dispatch:
+    inputs:
+      kline_type:
+        description: Bitunix candle price type
+        required: true
+        type: choice
+        options:
+          - LAST_PRICE
+          - MARK_PRICE
+        default: LAST_PRICE
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: research/fvg-ifvg-breakaway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-ifvg-breakaway-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run unit tests
+        run: npm test
+      - name: Fetch historical candles and reconstruct signal-time features
+        env:
+          KLINE_TYPE: ${{ inputs.kline_type }}
+        run: npm run analyze
+      - name: Upload research report
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitunix-signal-reconstruction
+          path: research/fvg-ifvg-breakaway/reports/*.json
+          if-no-files-found: error
+          retention-days: 14
