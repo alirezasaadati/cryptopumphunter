@@ -200,3 +200,5 @@ async function main(){
   console.log(JSON.stringify({generatedAt:report.generatedAt,instrumentCount:report.instrumentCount,variants:variants.map(({variant,markets,errors,trades,wins,winRate,netPnl,profitFactor})=>({variant,markets,errors,trades,wins,winRate,netPnl,profitFactor}))},null,2));
 }
 main().catch(e=>{console.error(e);process.exit(1);});
+
+// Trigger optimization workflow after adding the workflow definition.
