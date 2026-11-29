@@ -66,12 +66,12 @@ function atrSeries(c, n=14) {
 function htfEmaAt(c) {
   const groups = new Map();
   for (const x of c) {
-    const bucket = Math.floor((x.time + BAR) / HTF) * HTF;
+    const bucket = Math.floor(x.time / HTF) * HTF + HTF;
     const z = groups.get(bucket) || {time:bucket, open:x.open, high:x.high, low:x.low, close:x.close, count:0};
     z.high=Math.max(z.high,x.high); z.low=Math.min(z.low,x.low); z.close=x.close; z.count++;
     groups.set(bucket,z);
   }
-  const bars=[...groups.values()].sort((a,b)=>a.time-b.time);
+  const bars=[...groups.values()].filter(b=>b.count===HTF/BAR).sort((a,b)=>a.time-b.time);
   let ema=null; const map=new Map(); const k=2/(50+1);
   for(const b of bars){ ema=ema===null?b.close:(b.close*k+ema*(1-k)); map.set(b.time,ema); }
   let last=null, idx=0;
@@ -144,8 +144,7 @@ function backtest(symbol,c) {
       if(risk>0 && Number.isFinite(tp) && ((dir===1&&sl<entry&&tp>entry)||(dir===-1&&sl>entry&&tp<entry))){
         const notional=equity*RISK_ALLOC;
         const qty=notional/entry;
-        const adjustedTp=dir===1?entry+(entry-sl)*RR:entry-(sl-entry)*RR;
-        pos={dir,entry,sl,tp:adjustedTp,qty,signalTime:x.time+BAR,entryTime:c[i+1].time+BAR,type:typ};
+        pos={dir,entry,sl,tp,qty,signalTime:x.time+BAR,entryTime:c[i+1].time+BAR,type:typ};
       }
     }
   }
