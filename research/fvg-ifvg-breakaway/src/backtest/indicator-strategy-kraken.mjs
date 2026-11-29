@@ -92,7 +92,7 @@ function backtest(symbol,raw15,raw1h){
    if(j===a.length-1){const px=b.close*(signal.side==="LONG"?1-SLIPPAGE:1+SLIPPAGE);pnl+=remaining*((signal.side==="LONG"?px-entry:entry-px)/entry)-remaining*FEE*2;remaining=0;exitReason="END_OF_DATA";exitTime=b.time;end=j;}
   }
   if(remaining>0){pnl-=remaining*FEE*2;}
-  const riskCash=START_BALANCE*RISK_PCT, pnlCash=pnl/dist*entry*riskCash/entry;
+  const riskCash=START_BALANCE*RISK_PCT, pnlCash=(pnl/(dist/entry))*riskCash;
   trades.push({symbol,side:signal.side,signalTime:new Date(x.time).toISOString(),entry:+entry.toPrecision(9),stop:+stop.toPrecision(9),targets:targets.map(v=>+v.toPrecision(9)),score:+signal.score.toFixed(1),reasons:signal.reasons,exitTime:exitTime?new Date(exitTime).toISOString():null,exitReason,hits: hits.map(v=>"TP"+(v+1)),returnPct:+(pnl*100).toFixed(4),rMultiple:+(pnl/(dist/entry)).toFixed(4),pnlOnFixedRiskUsd:+(pnlCash).toFixed(2)});
   i=Math.max(i+1,end);
  }
