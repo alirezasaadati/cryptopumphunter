@@ -40,6 +40,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: indicator-strategy-kraken-backtest
-          path: research/fvg-ifvg-breakaway/reports/indicator-strategy-kraken-backtest.json
+          path: reports/indicator-strategy-kraken-backtest.json
           if-no-files-found: error
           retention-days: 30
