@@ -1,0 +1,35 @@
+name: Optimize FVG short Version C
+on:
+  push:
+    branches:
+      - experiment/fvg-short-optimization-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/optimize-fvg-short-c.mjs
+      - .github/workflows/optimize-fvg-short-c.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  optimize:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: node --check research/fvg-ifvg-breakaway/src/optimize-fvg-short-c.mjs
+      - name: Run Version C parameter optimization
+        env:
+          BACKTEST_DAYS: "30"
+        run: node research/fvg-ifvg-breakaway/src/optimize-fvg-short-c.mjs
+      - name: Upload optimization report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fvg-short-c-optimization-30d
+          path: research/fvg-ifvg-breakaway/reports/kraken-fvg-short-c-optimization-30d.json
+          if-no-files-found: error
+          retention-days: 14
