@@ -14,11 +14,14 @@ export function scannerAgent(instruments, tickers, {maxMarkets=25,minVolume24h=0
 }
 
 export function regimeAgent(btcCandles) {
-  const bars=[];
-  for(let i=0;i+15<=btcCandles.length;i+=16){
-    const chunk=btcCandles.slice(i,i+16);
-    bars.push({time:chunk.at(-1).time+900000,close:chunk.at(-1).close,high:Math.max(...chunk.map(x=>x.high)),low:Math.min(...chunk.map(x=>x.low))});
+  const groups=new Map();
+  for(const candle of btcCandles){
+    const bucket=Math.floor(candle.time/(4*60*60*1000))*(4*60*60*1000);
+    const group=groups.get(bucket)||{time:bucket,open:candle.open,high:candle.high,low:candle.low,close:candle.close,count:0};
+    group.high=Math.max(group.high,candle.high);group.low=Math.min(group.low,candle.low);group.close=candle.close;group.count++;
+    groups.set(bucket,group);
   }
+  const bars=[...groups.values()].filter(x=>x.count===16).sort((a,b)=>a.time-b.time);
   if(bars.length<51)return {status:"UNKNOWN",allowShorts:false,reason:"Insufficient completed 4h BTC candles."};
   const k=2/51;let ema=bars[0].close;
   const emas=[ema];
