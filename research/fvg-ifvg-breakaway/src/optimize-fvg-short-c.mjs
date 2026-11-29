@@ -183,20 +183,21 @@ async function main(){
     ...[0.5,0.75,1.25].map(v=>({id:"stop-"+v,bodyMult:1.5,retestBars:8,rejectMult:0.5,stopAtr:v,rr:2})),
     ...[1.5,2.5,3].map(v=>({id:"rr-"+v,bodyMult:1.5,retestBars:8,rejectMult:0.5,stopAtr:1,rr:v}))
   ];
-  const byConfig = await Promise.all(configs.map(async cfg=>{
-    const results=await pool(instruments,async ins=>{
-      const c=await loadCandles(ins.symbol);
-      const bear=btcBearMap(c,btc);
-      return backtest(ins.symbol,c,bear,"pullback",cfg);
-    },CONCURRENCY);
+  // Download each market once; reuse the same candle arrays for every parameter set.
+  const marketData = await pool(instruments,async ins=>{
+    const c=await loadCandles(ins.symbol);
+    return {symbol:ins.symbol,c,bear:btcBearMap(c,btc)};
+  },CONCURRENCY);
+  const byConfig = configs.map(cfg=>{
+    const results=marketData.map(m=>m?.c ? backtest(m.symbol,m.c,m.bear,"pullback",cfg) : null);
     const a=aggregate(cfg.id,results);
     return {...a,config:cfg};
-  }));
+  });
   const variants=byConfig;
   const report={generatedAt:new Date().toISOString(),venue:"Kraken Futures",timeframe:INTERVAL,periodDays:DAYS,instrumentCount:instruments.length,btcInstrument:btcIns.symbol,assumptions:{initialCapitalPerMarket:INITIAL,positionSizePct:10,feePctPerSide:FEE*100,slippagePctPerSide:0,entry:"next candle open",stopTargetCollision:"stop first",method:"one-factor-at-a-time parameter sweep around Version C; same data and costs for all configurations"},variants};
 
-  await fs.mkdir("reports",{recursive:true});
-  await fs.writeFile("reports/kraken-fvg-short-optimization-30d.json",JSON.stringify(report,null,2));
+  await fs.mkdir("research/fvg-ifvg-breakaway/reports",{recursive:true});
+  await fs.writeFile("research/fvg-ifvg-breakaway/reports/kraken-fvg-short-c-optimization-30d.json",JSON.stringify(report,null,2));
   console.log(JSON.stringify({generatedAt:report.generatedAt,instrumentCount:report.instrumentCount,variants:variants.map(({variant,markets,errors,trades,wins,winRate,netPnl,profitFactor})=>({variant,markets,errors,trades,wins,winRate,netPnl,profitFactor}))},null,2));
 }
 main().catch(e=>{console.error(e);process.exit(1);});
