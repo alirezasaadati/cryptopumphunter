@@ -1,0 +1,37 @@
+name: Kraken Pin Bar PDH PDL 30-day backtest
+on:
+  push:
+    branches:
+      - experiment/fvg-quality-filters-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/backtest-pinbar-pdh-pdl.mjs
+      - .github/workflows/pinbar-pdh-pdl-backtest.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-quality-filters-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        working-directory: research/fvg-ifvg-breakaway
+        run: node --check src/backtest-pinbar-pdh-pdl.mjs
+      - name: Run 30-day Kraken backtest
+        working-directory: research/fvg-ifvg-breakaway
+        env:
+          BACKTEST_DAYS: "30"
+          INTERVAL: "15m"
+          CONCURRENCY: "4"
+        run: node src/backtest-pinbar-pdh-pdl.mjs
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-pinbar-pdh-pdl-30d
+          path: research/fvg-ifvg-breakaway/reports/kraken-pinbar-pdh-pdl-30d.json
+          if-no-files-found: error
+          retention-days: 14
