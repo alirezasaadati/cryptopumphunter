@@ -207,4 +207,4 @@ async function main(){
 }
 main().catch(e=>{console.error(e);process.exit(1);});
 
-// Independent validation script; research branch only.
+// Independent validation script; corrected non-overlapping holdout; research branch only.
