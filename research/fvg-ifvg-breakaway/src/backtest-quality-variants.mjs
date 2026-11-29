@@ -314,10 +314,6 @@ async function main() {
   });
   const successful = raw.filter(x => x.variants);
   const errors = raw.filter(x => x.error);
-  const summaries = VARIANTS.map(v => aggregate(v.id, v.label, successful.flatMap(x => x.variants.filter(y => y && y.symbol).filter(y => {
-    const expected = VARIANTS.find(z => z.id === v.id);
-    return expected && y.symbol;
-  })).filter(y => y && y.symbol).filter(y => y.symbol)));
   // Re-aggregate by stable instrument order; each successful market contains one result per variant.
   const finalSummaries = VARIANTS.map((v, index) => aggregate(v.id, v.label, successful.map(x => x.variants[index])));
   const report = {
