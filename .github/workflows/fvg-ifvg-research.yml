@@ -1,6 +1,12 @@
 name: FVG-iFVG research replay
 
 on:
+  push:
+    branches:
+      - experiment/fvg-ifvg-breakaway-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/**
+      - .github/workflows/fvg-ifvg-research.yml
   workflow_dispatch:
     inputs:
       kline_type:
@@ -32,7 +38,7 @@ jobs:
         run: npm test
       - name: Fetch historical candles and reconstruct signal-time features
         env:
-          KLINE_TYPE: ${{ inputs.kline_type }}
+          KLINE_TYPE: ${{ inputs.kline_type || 'LAST_PRICE' }}
         run: npm run analyze
       - name: Upload research report
         uses: actions/upload-artifact@v4
