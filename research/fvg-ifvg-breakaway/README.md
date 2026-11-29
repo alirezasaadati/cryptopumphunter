@@ -4,13 +4,13 @@ Read-only research and historical replay scaffold. This package is isolated unde
 
 ## Data source
 
-Bitunix Futures public Kline endpoint:
+Kraken Futures public market data:
+- Instrument discovery: `GET https://futures.kraken.com/derivatives/api/v3/instruments`
+- Historical candles: `GET https://futures.kraken.com/api/charts/v1/{tick_type}/{symbol}/{resolution}`
 
-`GET https://fapi.bitunix.com/api/v1/futures/market/kline`
+The candle endpoint supports `trade`, `mark`, and `spot` tick types; resolutions used here are `1m`, `5m`, `15m`, and `1h`. The analyzer uses Kraken Futures instruments only and resolves a signal's base asset against the public tradeable instrument list. It does not silently substitute a different token or exchange. If a symbol has no exact base-asset match, or multiple matches cannot be disambiguated, that signal is reported as unsupported/ambiguous.
 
-Parameters: `symbol`, `interval`, `endTime` (exclusive, candle-open timestamp in ms), `limit` (max 200), and optional `type=LAST_PRICE|MARK_PRICE`.
-
-The endpoint returns closed candles only. The analyzer uses only candles whose open time is earlier than the signal timestamp, preventing look-ahead bias.
+Kraken candle timestamps are candle OPEN times in milliseconds. The analyzer excludes any candle whose close time is later than the signal timestamp, preventing look-ahead bias.
 
 ## Run
 
@@ -19,10 +19,11 @@ npm run analyze
 ```
 
 Optional environment variables:
-- `BITUNIX_BASE_URL` (default: https://fapi.bitunix.com)
-- `KLINE_TYPE` (default: LAST_PRICE)
+- `KRAKEN_FUTURES_BASE_URL` (default: `https://futures.kraken.com`)
+- `KRAKEN_TICK_TYPE` (default: `trade`; supported chart tick types include `trade`, `mark`, and `spot`)
+- `KRAKEN_SYMBOL_MAP` (optional JSON object to resolve ambiguous/unusual contract names, e.g. `{"TAGUSDT":"PF_TAGUSD"}`)
 
-The first pass records the signal-time market context on 1m/5m/15m/1h, detects candidate FVG/iFVG and displacement-breakout features, and writes a JSON report to `reports/`.
+The first pass records signal-time market context on 1m/5m/15m/1h, detects candidate FVG/iFVG and displacement-breakout features, and writes a JSON report to `reports/`.
 
 ## Pattern definitions (research hypotheses, not established channel rules)
 
@@ -35,6 +36,6 @@ These are diagnostic features. No feature is treated as the channel's proven ent
 ## Known limitations
 
 - The five supplied signals are a tiny, winner-biased sample and the user-reported outcomes are not independently verified.
-- Exchange/source is believed to be Bitunix Futures but is not confirmed.
-- Contract availability and symbol naming are validated at runtime; unsupported symbols are reported, not silently substituted.
+- Kraken Futures is the selected data venue for this experiment; it may not be the venue that generated the original signals. A Kraken chart can reconstruct Kraken's market state, not prove the original signal provider used Kraken.
+- A signal's USDT quote is not assumed to be identical to a Kraken USD contract. Contract matching is based on the base asset; any USD/USDT basis difference must be considered when comparing exact entry/target prices.
 - Entry/TP/SL outcome replay requires sufficiently granular post-signal candles. This first pass focuses on pre-signal feature reconstruction.
