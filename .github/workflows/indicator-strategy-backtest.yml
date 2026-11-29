@@ -1,0 +1,45 @@
+name: Indicator strategy Kraken historical backtest
+on:
+  push:
+    branches:
+      - experiment/fvg-short-optimization-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/backtest/indicator-strategy-kraken.mjs
+      - .github/workflows/indicator-strategy-backtest.yml
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Historical period in days
+        required: false
+        default: "30"
+      max_markets:
+        description: Kraken Futures markets by 24h volume
+        required: false
+        default: "25"
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run historical Kraken Futures backtest
+        env:
+          BACKTEST_DAYS: \${{ inputs.days || '30' }}
+          MAX_MARKETS: \${{ inputs.max_markets || '25' }}
+          FEE_RATE: "0.0005"
+          SLIPPAGE_RATE: "0.0002"
+        run: node research/fvg-ifvg-breakaway/src/backtest/indicator-strategy-kraken.mjs
+      - name: Upload backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: indicator-strategy-kraken-backtest
+          path: research/fvg-ifvg-breakaway/reports/indicator-strategy-kraken-backtest.json
+          if-no-files-found: error
+          retention-days: 30
