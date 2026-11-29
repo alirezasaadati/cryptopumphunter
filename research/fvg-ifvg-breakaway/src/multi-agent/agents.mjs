@@ -13,23 +13,17 @@ export function scannerAgent(instruments, tickers, {maxMarkets=25,minVolume24h=0
     .sort((a,b)=>(b.volume24h??0)-(a.volume24h??0)).slice(0,maxMarkets);
 }
 
-export function regimeAgent(btcCandles) {
-  const groups=new Map();
-  for(const candle of btcCandles){
-    const bucket=Math.floor(candle.time/(4*60*60*1000))*(4*60*60*1000);
-    const group=groups.get(bucket)||{time:bucket,open:candle.open,high:candle.high,low:candle.low,close:candle.close,count:0};
-    group.high=Math.max(group.high,candle.high);group.low=Math.min(group.low,candle.low);group.close=candle.close;group.count++;
-    groups.set(bucket,group);
-  }
-  const bars=[...groups.values()].filter(x=>x.count===16).sort((a,b)=>a.time-b.time);
-  if(bars.length<51)return {status:"UNKNOWN",allowShorts:false,reason:"Insufficient completed 4h BTC candles."};
+export function regimeAgent(fourHourCandles) {
+  const bars=fourHourCandles.filter(x=>Number.isFinite(x.time)&&Number.isFinite(x.close))
+    .sort((x,y)=>x.time-y.time);
+  if(bars.length<51)return {status:"UNKNOWN",allowShorts:false,candleCount:bars.length,reason:"Insufficient completed 4h BTC candles."};
   const k=2/51;let ema=bars[0].close;
-  const emas=[ema];
-  for(let i=1;i<bars.length;i++){ema=bars[i].close*k+ema*(1-k);emas.push(ema);}
-  const last=bars.at(-1),prev=emas.at(-2);
-  const bearish=last.close<ema&&ema<prev;
-  return {status:bearish?"BEARISH":last.close>ema&&ema>prev?"BULLISH":"NEUTRAL",
-    allowShorts:bearish,btcClose:last.close,ema50:ema,emaFalling:ema<prev,
+  let previousEma=null;
+  for(let i=1;i<bars.length;i++){previousEma=ema;ema=bars[i].close*k+ema*(1-k);}
+  const last=bars.at(-1);
+  const bearish=last.close<ema&&ema<previousEma;
+  return {status:bearish?"BEARISH":last.close>ema&&ema>previousEma?"BULLISH":"NEUTRAL",
+    allowShorts:bearish,candleCount:bars.length,btcClose:last.close,ema50:ema,emaFalling:ema<previousEma,
     reason:bearish?"BTC 4h close below a falling EMA50.":"BTC 4h regime does not confirm shorts."};
 }
 
