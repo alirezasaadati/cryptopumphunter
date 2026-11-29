@@ -6,7 +6,7 @@ const DAYS = Number(process.env.BACKTEST_DAYS || 30);
 const MAX_MARKETS = Number(process.env.MAX_MARKETS || 25);
 const FEE = Number(process.env.FEE_RATE || 0.0005);
 const SLIPPAGE = Number(process.env.SLIPPAGE_RATE || 0.0002);
-const START_BALANCE = 10000;
+const START_BALANCE = 1000;
 const RISK_PCT = 0.01;
 const MIN_SCORE = 4.5;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
