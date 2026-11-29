@@ -13,6 +13,10 @@ const CONFIG = {
 
 const TELEGRAM_API = "https://api.telegram.org";
 
+// Temporary global pause requested by the owner. Keep all signal issuance
+// disabled until explicitly re-enabled by a separate owner request.
+const SIGNAL_ISSUANCE_PAUSED = true;
+
 function getSignalDeliverySecret(env) {
   return env.SIGNAL_DELIVERY_AUTH_SECRET || "";
 }
@@ -202,6 +206,10 @@ function mainMenuForChat(env, chatId) {
 export default {
   async scheduled(event, env, ctx) {
     env = withQuotaAwareKV(env);
+    if (SIGNAL_ISSUANCE_PAUSED) {
+      console.log("SIGNAL_ISSUANCE_PAUSED: scheduled signal scan skipped.");
+      return;
+    }
     ctx.waitUntil(runAutomaticFuturesAlertScan(env));
   },
 
@@ -2243,6 +2251,7 @@ async function signalDeliveryRequest(env, stub, path, body) {
 }
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
+  if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
   if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
@@ -2288,6 +2297,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 }
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
+  if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
   if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; signal delivery blocked.");
   if (!signal?.id || !signal?.symbol || !["LONG", "SHORT"].includes(signal?.side)) {
     throw new Error("Signal is missing a valid id, symbol, or direction.");
@@ -2977,6 +2987,10 @@ async function notifyOwnerScanDiagnostics(env, message, throttleKey, ttlSeconds)
 }
 
 async function runAutomaticFuturesAlertScan(env) {
+  if (SIGNAL_ISSUANCE_PAUSED) {
+    console.log("SIGNAL_ISSUANCE_PAUSED: automatic signal scan skipped.");
+    return { scanned: false, paused: true };
+  }
   try {
     return await runAutomaticFuturesAlertScanInternal(env);
   } catch (error) {
@@ -3389,6 +3403,12 @@ async function runFuturesSignalScan(env, options = {}) {
 }
 
 async function runFuturesSignalsForChat(env, chatId) {
+  if (SIGNAL_ISSUANCE_PAUSED) {
+    await sendMessage(env, chatId,
+      "⏸️ ارسال سیگنال‌ها موقتاً به درخواست مدیر ربات متوقف شده است. پس از اعلام مدیر، سرویس دوباره فعال خواهد شد.",
+      menuForChat(env, chatId));
+    return;
+  }
   if (!(await isApproved(chatId, env))) {
     await sendMessage(env, chatId, "⛔ Your access is not active.");
     return;
