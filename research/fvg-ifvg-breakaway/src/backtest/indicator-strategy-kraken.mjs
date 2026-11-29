@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import {scannerAgent} from "../multi-agent/agents.mjs";
 
 const BASE = "https://futures.kraken.com";
 const DAYS = Number(process.env.BACKTEST_DAYS || 30);
@@ -101,10 +102,7 @@ async function main(){
  const now=Math.floor(Date.now()/1000),from=now-DAYS*86400;
  const [ij,tj]=await Promise.all([json(BASE+"/derivatives/api/v3/instruments"),json(BASE+"/derivatives/api/v3/tickers")]);
  const instruments=ij.instruments??ij.result?.instruments??[],tickers=tj.tickers??tj.result?.tickers??[];
- const tickerMap=new Map(tickers.map(t=>[t.symbol,t]));
- const markets=instruments.filter(x=>/^PF_/.test(x.symbol||"")&&!/PI_|FI_/.test(x.symbol||""))
-  .map(x=>({...x,volume:+(tickerMap.get(x.symbol)?.vol24h??tickerMap.get(x.symbol)?.volume??0)}))
-  .filter(x=>x.volume>0).sort((a,b)=>b.volume-a.volume).slice(0,MAX_MARKETS);
+ const markets=scannerAgent(instruments,tickers,{maxMarkets:MAX_MARKETS});
  const all=[];
  for(const m of markets){
   try{
