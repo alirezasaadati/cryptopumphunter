@@ -24,7 +24,7 @@ jobs:
         run: node --check research/fvg-ifvg-breakaway/src/validate-fvg-short-c-combo.mjs
       - name: Run independent 90-day holdout validation
         env:
-          BACKTEST_DAYS: "120"
+          BACKTEST_DAYS: "150"
         run: node research/fvg-ifvg-breakaway/src/validate-fvg-short-c-combo.mjs
       - name: Upload validation report
         uses: actions/upload-artifact@v4
