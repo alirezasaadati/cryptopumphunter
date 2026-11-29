@@ -31,8 +31,8 @@ jobs:
           node-version: 22
       - name: Run historical Kraken Futures backtest
         env:
-          BACKTEST_DAYS: \${{ inputs.days || '30' }}
-          MAX_MARKETS: \${{ inputs.max_markets || '25' }}
+          BACKTEST_DAYS: ${{ inputs.days || '30' }}
+          MAX_MARKETS: ${{ inputs.max_markets || '25' }}
           FEE_RATE: "0.0005"
           SLIPPAGE_RATE: "0.0002"
         run: node research/fvg-ifvg-breakaway/src/backtest/indicator-strategy-kraken.mjs
