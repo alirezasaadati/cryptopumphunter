@@ -7,13 +7,15 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 async function json(url){const r=await fetch(url,{headers:{accept:"application/json"}});if(!r.ok)throw new Error(`HTTP ${r.status}: ${url}`);return r.json();}
 async function pool(items,fn){let i=0;const out=[];await Promise.all(Array.from({length:CONCURRENCY},async()=>{while(i<items.length){const n=i++;try{out[n]=await fn(items[n]);}catch(e){out[n]={symbol:items[n].symbol,error:String(e)};}}}));return out;}
 async function candles(symbol,resolution="15m",count=220){
-  const to=Math.floor(Date.now()/1000),from=to-count*900;
+  const secondsPerCandle={"1m":60,"5m":300,"15m":900,"1h":3600,"4h":14400}[resolution];
+  if(!secondsPerCandle)throw new Error(`Unsupported candle resolution: ${resolution}`);
+  const to=Math.floor(Date.now()/1000),from=to-count*secondsPerCandle;
   const u=new URL(`/api/charts/v1/trade/${encodeURIComponent(symbol)}/${resolution}`,BASE);
   u.searchParams.set("from",String(from));u.searchParams.set("to",String(to));u.searchParams.set("count",String(count));
   const j=await json(u);
   if(!Array.isArray(j.candles))throw new Error("Unexpected Kraken candles payload");
   return j.candles.map(x=>({time:Number(x.time),open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume}))
-    .filter(x=>[x.time,x.open,x.high,x.low,x.close].every(Number.isFinite))
+    .filter(x=>x.time+(secondsPerCandle*1000)<=Date.now() && [x.time,x.open,x.high,x.low,x.close].every(Number.isFinite))
     .sort((a,b)=>a.time-b.time);
 }
 async function main(){
@@ -24,7 +26,7 @@ async function main(){
   const universe=scannerAgent(instruments,tickers,{maxMarkets:MAX_MARKETS});
   const btcInstrument=instruments.find(x=>/^PF_(XBT|BTC)USD$/i.test(x.symbol||""));
   if(!btcInstrument)throw new Error("Kraken BTC perpetual not found.");
-  const btc=await candles(btcInstrument.symbol);
+  const btc=await candles(btcInstrument.symbol,"4h",60);
   const regime=regimeAgent(btc);
   const marketResults=await pool(universe,async m=>{
     const cs=await candles(m.symbol);
