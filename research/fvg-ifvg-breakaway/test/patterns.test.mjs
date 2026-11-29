@@ -7,12 +7,12 @@ function fixture() {
   for (let i = 0; i < 29; i++) {
     rows.push({
       time: i * 60_000, open: 100, high: 101, low: 99, close: 100,
-      baseVol: 10, quoteVol: 1000
+      volume: 10
     });
   }
   rows.push({
     time: 29 * 60_000, open: 102.5, high: 103.5, low: 102, close: 103.2,
-    baseVol: 20, quoteVol: 2064
+    volume: 20
   });
   return rows;
 }
