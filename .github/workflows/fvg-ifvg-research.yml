@@ -1,4 +1,4 @@
-name: FVG-iFVG research replay
+name: FVG-iFVG Kraken strategy backtest
 
 on:
   push:
@@ -8,26 +8,14 @@ on:
       - research/fvg-ifvg-breakaway/**
       - .github/workflows/fvg-ifvg-research.yml
   workflow_dispatch:
-    inputs:
-      tick_type:
-        description: Kraken Futures chart tick type
-        required: true
-        type: choice
-        options:
-          - trade
-          - mark
-          - spot
-        default: trade
 
 permissions:
   contents: read
 
 jobs:
-  replay:
+  backtest:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: research/fvg-ifvg-breakaway
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,15 +24,17 @@ jobs:
         with:
           node-version: 22
       - name: Run unit tests
+        working-directory: research/fvg-ifvg-breakaway
         run: npm test
-      - name: Probe GoCharting symbol availability\n        run: node src/gocharting-probe.mjs\n      - name: Fetch Kraken Futures historical candles and reconstruct signal-time features
+      - name: Run original FVG-iFVG-Breakaway rules on Kraken Futures
+        working-directory: research/fvg-ifvg-breakaway
         env:
-          KRAKEN_TICK_TYPE: ${{ inputs.tick_type || 'trade' }}
-        run: npm run analyze
-      - name: Upload research report
+          BACKTEST_DAYS: "30"
+        run: node src/backtest-kraken.mjs
+      - name: Upload backtest report
         uses: actions/upload-artifact@v4
         with:
-          name: market-data-source-probe-and-kraken-report
-          path: research/fvg-ifvg-breakaway/reports/*.json
+          name: kraken-fvg-ifvg-breakaway-backtest
+          path: research/fvg-ifvg-breakaway/reports/kraken-strategy-backtest.json
           if-no-files-found: error
           retention-days: 14
