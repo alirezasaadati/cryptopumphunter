@@ -1,0 +1,31 @@
+name: Kraken Pin Bar Long Variants 30-day
+on:
+  push:
+    branches:
+      - experiment/fvg-quality-filters-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/backtest-pinbar-long-variants.mjs
+      - .github/workflows/pinbar-long-variants.yml
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-quality-filters-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: node --check research/fvg-ifvg-breakaway/src/backtest-pinbar-long-variants.mjs
+      - name: Run 30-day Kraken long variants
+        run: node research/fvg-ifvg-breakaway/src/backtest-pinbar-long-variants.mjs
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-pinbar-long-variants-30d
+          path: research/fvg-ifvg-breakaway/reports/kraken-pinbar-long-variants-30d.json
+          if-no-files-found: error
+          retention-days: 14
