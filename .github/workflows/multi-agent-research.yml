@@ -1,5 +1,12 @@
 name: Multi-agent Kraken research scan
 on:
+  push:
+    branches:
+      - experiment/fvg-short-optimization-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/multi-agent/**
+      - research/fvg-ifvg-breakaway/test/multi-agent.test.mjs
+      - .github/workflows/multi-agent-research.yml
   workflow_dispatch:
     inputs:
       max_markets:
@@ -24,6 +31,7 @@ jobs:
       - name: Run research tests
         run: node --test test/*.test.mjs
   scan:
+    if: github.event_name == 'workflow_dispatch'
     needs: tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
