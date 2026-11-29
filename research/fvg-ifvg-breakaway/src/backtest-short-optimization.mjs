@@ -119,7 +119,7 @@ function backtest(symbol,c,btcBear,mode) {
       }
     }
     let signal=null;
-    if(a!==null && htf[i]!==null && (mode!=="btc" || btcBear[i])){
+    if(a!==null && htf[i]!==null && ((mode!=="btc" && mode!=="both") || btcBear[i])){
       for(const z of zones){
         if(!z.active) continue;
         if(i-z.idx>MAX_AGE){z.active=false;continue;}
