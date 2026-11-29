@@ -1,0 +1,47 @@
+[
+  {
+    "id": 1,
+    "symbol": "EVAAUSDT",
+    "side": "LONG",
+    "time_iran": "2026-11-29T11:22:00+03:30",
+    "entry": [1.71],
+    "targets": [1.75, 1.83, 2.00],
+    "stop": 1.61
+  },
+  {
+    "id": 2,
+    "symbol": "TAGUSDT",
+    "side": "LONG",
+    "time_iran": "2026-11-29T11:34:00+03:30",
+    "entry": [0.0005860],
+    "targets": [0.0005990, 0.0006090, 0.0006200],
+    "stop": 0.0005400
+  },
+  {
+    "id": 3,
+    "symbol": "TAGUSDT",
+    "side": "LONG",
+    "time_iran": "2026-11-29T10:31:00+03:30",
+    "entry": [0.00053, 0.00050],
+    "targets": [0.00055, 0.00060, 0.00070],
+    "stop": 0.00047
+  },
+  {
+    "id": 4,
+    "symbol": "PARTIUSDT",
+    "side": "LONG",
+    "time_iran": "2026-11-29T10:31:00+03:30",
+    "entry": [0.04270],
+    "targets": [0.04350, 0.04560, 0.04900],
+    "stop": 0.04000
+  },
+  {
+    "id": 5,
+    "symbol": "EVAAUSDT",
+    "side": "LONG",
+    "time_iran": "2026-11-29T13:19:00+03:30",
+    "entry": [2.16],
+    "targets": [2.22, 2.34, 2.54],
+    "stop": 2.00
+  }
+]
