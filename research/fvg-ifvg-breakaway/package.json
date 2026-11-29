@@ -5,7 +5,10 @@
   "type": "module",
   "scripts": {
     "analyze": "node src/index.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "multi-agent": "node src/multi-agent/run.mjs"
   },
-  "engines": { "node": ">=20" }
+  "engines": {
+    "node": ">=20"
+  }
 }
