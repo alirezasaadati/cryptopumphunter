@@ -1,0 +1,35 @@
+name: Validate FVG short Version C combined parameters
+on:
+  push:
+    branches:
+      - experiment/fvg-short-optimization-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/validate-fvg-short-c-combo.mjs
+      - .github/workflows/validate-fvg-short-c-combo.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: node --check research/fvg-ifvg-breakaway/src/validate-fvg-short-c-combo.mjs
+      - name: Run independent 30-day holdout validation
+        env:
+          BACKTEST_DAYS: "70"
+        run: node research/fvg-ifvg-breakaway/src/validate-fvg-short-c-combo.mjs
+      - name: Upload validation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: fvg-short-c-combo-validation
+          path: research/fvg-ifvg-breakaway/reports/kraken-fvg-short-c-combo-validation.json
+          if-no-files-found: error
+          retention-days: 14
