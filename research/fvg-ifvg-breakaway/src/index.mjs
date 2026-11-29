@@ -164,7 +164,7 @@ async function main() {
   let overrides = {};
   if (process.env.KRAKEN_SYMBOL_MAP) {
     try { overrides = JSON.parse(process.env.KRAKEN_SYMBOL_MAP); }
-    catch { throw new Error("KRAKEN_SYMBOL_MAP must be valid JSON, e.g. {\\"TAGUSDT\\":\\"PF_TAGUSD\\"}."); }
+    catch { throw new Error("KRAKEN_SYMBOL_MAP must be valid JSON."); }
   }
 
   const report = {
