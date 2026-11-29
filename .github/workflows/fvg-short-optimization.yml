@@ -1,0 +1,40 @@
+name: FVG short optimization comparison
+
+on:
+  push:
+    branches:
+      - experiment/fvg-short-optimization-20261129
+    paths:
+      - research/fvg-ifvg-breakaway/src/backtest-short-optimization.mjs
+      - .github/workflows/fvg-short-optimization.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/fvg-short-optimization-20261129
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        working-directory: research/fvg-ifvg-breakaway
+        run: node --check src/backtest-short-optimization.mjs
+      - name: Run 30-day Kraken Futures comparison
+        working-directory: research/fvg-ifvg-breakaway
+        env:
+          BACKTEST_DAYS: "30"
+        run: node src/backtest-short-optimization.mjs
+      - name: Upload report
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-fvg-short-optimization-30d
+          path: research/fvg-ifvg-breakaway/reports/kraken-fvg-short-optimization-30d.json
+          if-no-files-found: error
+          retention-days: 14
