@@ -65,7 +65,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
       let cursor;
       let pages = 0;
       const collected = new Map();
-      let reachedCheckpoint = !state.lastTradeId;
+      let reachedCheckpoint = false;
       let oldestTime = null;
       let newestTradeId = state.lastTradeId ?? null;
       let newestTime = state.lastTime ?? null;
@@ -85,7 +85,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
             }
           }
         }
-        const times = page.map(x => Date.parse(x.time)).filter(Number.isFinite);
+        if (!state.lastTradeId) { reachedCheckpoint = true; break; }\n        const times = page.map(x => Date.parse(x.time)).filter(Number.isFinite);
         if (!times.length) break;
         const pageOldest = Math.min(...times);
         if (oldestTime !== null && pageOldest >= oldestTime) break;
