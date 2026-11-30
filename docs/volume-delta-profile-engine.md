@@ -67,10 +67,10 @@ node scripts/collect-kraken-futures-data.mjs --once --limit 25 --since 2025-11-3
 Continuous collection (15-second polling):
 
 ```sh
-node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000 --request-delay-ms 250 --retries 4 --min-quote-volume 100000
+node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000 --request-delay-ms 250 --retries 4 --max-pages-per-symbol 1000 --min-quote-volume 100000
 ```
 
-Raw executions are appended to `data/order-flow/raw-executions/{symbol}.ndjson`; per-symbol checkpoints and recent execution UIDs are stored under `data/order-flow/checkpoints/`. The collector uses a one-second overlap, recent-UID deduplication, bounded retries for rate-limit/transient network failures, and a configurable delay between public API requests. It must run on a persistent host; GitHub Actions is used for tests, not as an always-on collector. Review API retention, missing pages and data gaps before admitting any period into a backtest.
+Raw executions are appended to `data/order-flow/raw-executions/{symbol}.ndjson`; per-symbol checkpoints and recent execution UIDs are stored under `data/order-flow/checkpoints/`. The collector uses a one-second overlap, recent-UID deduplication, bounded retries for rate-limit/transient network failures, and a configurable delay between public API requests. It persists Kraken continuation tokens and resumes paginated backfills across cycles instead of discarding progress when the per-cycle page cap is reached. It must run on a persistent host; GitHub Actions is used for tests, not as an always-on collector. Review API retention, missing pages and data gaps before admitting any period into a backtest.
 
 
 ## Offline replay / backtest runner
