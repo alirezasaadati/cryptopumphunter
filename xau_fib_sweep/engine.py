@@ -87,7 +87,6 @@ def candle_triggers(row, prev):
 def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
     m15 = add_indicators(resample(m5, "15min"))
     htf = htf_confirmed(m15)
-    m5_ns = m5.index.asi8
     signals = []
     diag = {k:0 for k in ["indicator_ready","session_ok","long_trend","long_location","long_trigger","long_risk_ok","long_rr_ok","short_trend","short_location","short_trigger","short_risk_ok","short_rr_ok"]}
     for i in range(1, len(m15)):
@@ -126,7 +125,7 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
                 if rr >= min_rr:
                     diag["long_rr_ok"] += 1
                     t = row.name
-                    k = int(np.searchsorted(m5_ns, t.value, side="left"))
+                    k = int(m5.index.searchsorted(t, side="left"))
                     if k < len(m5):
                         signals.append(dict(side="long", signal_time=t.isoformat(),
                             entry_time=m5.index[k].isoformat(), entry=float(m5.open.iloc[k]),
