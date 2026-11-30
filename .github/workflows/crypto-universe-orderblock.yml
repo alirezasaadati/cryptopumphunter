@@ -1,0 +1,52 @@
+name: Kraken Futures Crypto Universe — Order Block backtest
+
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "experimental/xaut-orderblock-engine.mjs"
+      - "experimental/backtest-crypto-universe.mjs"
+      - ".github/workflows/crypto-universe-orderblock.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical backtest days (90–365)"
+        required: false
+        default: "180"
+      max_symbols:
+        description: "Number of contracts including BTC"
+        required: false
+        default: "8"
+
+permissions:
+  contents: read
+
+jobs:
+  crypto-universe-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate engine and runner
+        run: |
+          node --check experimental/xaut-orderblock-engine.mjs
+          node --check experimental/backtest-crypto-universe.mjs
+          node --test scripts/xaut-orderblock-engine.test.mjs
+      - name: Run multi-asset historical backtest on Kraken Futures
+        env:
+          CRYPTO_DAYS: ${{ inputs.days || '180' }}
+          CRYPTO_MAX_SYMBOLS: ${{ inputs.max_symbols || '8' }}
+          CRYPTO_FEE: "0.0005"
+          CRYPTO_SLIPPAGE: "0.0002"
+        run: node experimental/backtest-crypto-universe.mjs
+      - name: Upload crypto universe report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crypto-universe-orderblock-backtest
+          path: artifacts/
+          if-no-files-found: warn
