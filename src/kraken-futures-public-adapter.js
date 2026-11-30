@@ -145,6 +145,11 @@ export class KrakenFuturesPublicAdapter {
     }).sort((a, b) => a.timestamp - b.timestamp);
   }
 
+  /**
+   * Legacy history fill normalization only. The API does not define `side`
+   * as taker/aggressor direction, so the result is intentionally `reportedSide`
+   * and must never be fed into Delta Profile as an aggressor classification.
+   */
   normalizeFills(fills, { baseQuantityMultiplier } = {}) {
     if (!Array.isArray(fills)) throw new TypeError("fills must be an array");
     const multiplier = positiveNumber(baseQuantityMultiplier, "baseQuantityMultiplier");
@@ -153,8 +158,8 @@ export class KrakenFuturesPublicAdapter {
       .map((fill, index) => {
         const price = positiveNumber(fill.price, `fills[${index}].price`);
         const size = positiveNumber(fill.size, `fills[${index}].size`);
-        const aggressorSide = String(fill.side || "").toLowerCase();
-        if (aggressorSide !== "buy" && aggressorSide !== "sell") {
+        const reportedSide = String(fill.side || "").toLowerCase();
+        if (reportedSide !== "buy" && reportedSide !== "sell") {
           throw new TypeError(`fills[${index}].side must be buy or sell`);
         }
         const timestamp = Date.parse(fill.time);
