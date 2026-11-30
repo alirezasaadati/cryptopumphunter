@@ -4,6 +4,7 @@ compatibility_date = "2026-11-16"
 
 [vars]
 SIGNAL_ARCHIVE_CHANNEL_ID = "-1004299421807"
+TOOBIT_PAPER_ENABLED = "true"
 
 [[kv_namespaces]]
 binding = "APP_KV"
