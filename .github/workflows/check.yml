@@ -2,7 +2,7 @@ name: Code checks
 
 on:
   push:
-    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124]
+    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124, experimental/volume-delta-profile-engine]
   pull_request:
   workflow_dispatch:
 
