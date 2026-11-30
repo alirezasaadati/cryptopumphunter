@@ -55,7 +55,23 @@ export function buildCandles(executions, intervalMinutes = 60) {
     candle.close = trade.price;
     candle.trades.push(trade);
   }
-  return [...map.values()].sort((a, b) => a.openTime - b.openTime);
+  const observed = [...map.values()].sort((a, b) => a.openTime - b.openTime);
+  if (!observed.length) return [];
+  const complete = [];
+  for (const candle of observed) {
+    const previous = complete[complete.length - 1];
+    if (previous) {
+      for (let time = previous.openTime + intervalMs; time < candle.openTime; time += intervalMs) {
+        complete.push({
+          openTime: time, closeTime: time + intervalMs,
+          open: previous.close, high: previous.close, low: previous.close, close: previous.close,
+          trades: [], synthetic: true
+        });
+      }
+    }
+    complete.push(candle);
+  }
+  return complete;
 }
 function simulateTrade(signal, entryBar, futureCandles, options) {
   const entry = entryBar.open;
