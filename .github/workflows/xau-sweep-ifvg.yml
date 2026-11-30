@@ -1,4 +1,4 @@
-name: XAU PF_XAUUSD experimental backtest
+name: XAU PF_XAUUSD BOS Sweep FVG backtest
 on:
   push:
     branches:
@@ -9,6 +9,10 @@ on:
         description: Historical days
         required: true
         default: "60"
+      rr:
+        description: Reward-to-risk target
+        required: true
+        default: "2.0"
 permissions:
   contents: read
 jobs:
@@ -17,6 +21,7 @@ jobs:
     timeout-minutes: 20
     env:
       DAYS: ${{ inputs.days || '60' }}
+      RR: ${{ inputs.rr || '2.0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,10 +29,10 @@ jobs:
           python-version: "3.12"
       - name: Install dependencies
         run: pip install -r xau_sweep_ifvg/requirements.txt
-      - name: Run backtest
-        run: python xau_sweep_ifvg/backtest.py --days "$DAYS" --out "reports/xau_pf_xauusd_${DAYS}d"
+      - name: Run BOS sweep FVG backtest
+        run: python xau_sweep_ifvg/bos_sweep_fvg.py --days "$DAYS" --rr "$RR" --out "reports/xau_bos_sweep_fvg_${DAYS}d"
       - name: Upload report
         uses: actions/upload-artifact@v4
         with:
-          name: xau-pf-xauusd-${{ inputs.days || '60' }}d-report
+          name: xau-bos-sweep-fvg-${{ inputs.days || '60' }}d
           path: reports/
