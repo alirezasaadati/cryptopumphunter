@@ -32,7 +32,7 @@ test("requests public history using symbol and lastTime", async () => {
     fetchImpl: mockFetch({ result: "success", error: [], history: [] }, calls)
   });
   await adapter.getTradeHistory({ symbol: "PF_XBTUSD", lastTime: "2026-11-01T00:00:00.000Z" });
-  assert.match(calls[0].url, /symbol=PF_XBTUSD/);
+  assert.ok(calls[0].url.includes("/api/history/v3/market/PF_XBTUSD/executions"));
   assert.match(calls[0].url, /lastTime=2026-11-01T00%3A00%3A00.000Z/);
 });
 
