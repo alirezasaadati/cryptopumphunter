@@ -1,0 +1,44 @@
+name: XAUT Five-Analyst SHORT-only — 180d backtest
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "experimental/xaut-five-analyst-short-backtest.mjs"
+      - ".github/workflows/xaut-five-analyst-short-backtest.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical days (30–365)"
+        required: false
+        default: "180"
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax checks
+        run: |
+          node --check experimental/xaut-multi-agent.mjs
+          node --check experimental/xaut-five-analyst-short-backtest.mjs
+      - name: Unit tests
+        run: node --test scripts/xaut-five-analyst.test.mjs
+      - name: Kraken Futures SHORT-only historical backtest
+        env:
+          XAUT_DAYS: ${{ inputs.days || '180' }}
+          XAUT_FEE: "0.0005"
+          XAUT_SLIPPAGE: "0.0002"
+        run: node experimental/xaut-five-analyst-short-backtest.mjs
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xaut-five-analyst-short-only-180d-report
+          path: artifacts/
+          if-no-files-found: warn
