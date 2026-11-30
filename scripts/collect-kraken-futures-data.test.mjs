@@ -5,56 +5,69 @@ import os from "node:os";
 import path from "node:path";
 import { collectCycle } from "./collect-kraken-futures-data.mjs";
 
-const fill = (id, seconds, price = 100) => ({
-  trade_id: id, type: "fill", time: new Date(seconds * 1000).toISOString(),
-  price, size: "2", side: "buy"
+const execution = (uid, ms, direction = "Buy", usdValue = "200") => ({
+  uid: `outer-${uid}`, timestamp: ms,
+  event: { Execution: { execution: {
+    uid, timestamp: ms, price: "100", quantity: "2", usdValue,
+    takerOrder: { direction }
+  } } }
 });
 
-test("first collector cycle persists the latest public fills and universe snapshot", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-collector-"));
+test("initial collection persists public execution events and checkpoint", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-execution-"));
   try {
     const api = {
       getDynamicPerpetualUniverse: async () => [{ symbol: "PF_XBTUSD", quoteVolume24h: 123 }],
-      getTradeHistory: async ({ symbol, lastTime }) => {
-        assert.equal(symbol, "PF_XBTUSD");
-        assert.equal(lastTime, undefined);
-        return [fill("12", 12), fill("11", 11)];
-      }
+      getPublicExecutionEvents: async args => {
+        assert.equal(args.tradeable, "PF_XBTUSD");
+        assert.equal(args.sort, "asc");
+        return { elements: [execution("u2", 2000, "Sell"), execution("u1", 1000)], continuationToken: null };
+      },
+      normalizePublicExecutionEvents: events => events.map(e => ({
+        executionUid: e.event.Execution.execution.uid,
+        timestamp: e.timestamp,
+        price: Number(e.event.Execution.execution.price),
+        quoteVolume: Number(e.event.Execution.execution.usdValue),
+        aggressorSide: e.event.Execution.execution.takerOrder.direction.toLowerCase()
+      }))
     };
-    const result = await collectCycle({ api, dataDir: dir, limit: 1 });
+    const result = await collectCycle({ api, dataDir: dir, limit: 1, initialSinceMs: 0 });
     assert.equal(result.appended, 2);
-    const raw = await readFile(path.join(dir, "raw-fills", "PF_XBTUSD.ndjson"), "utf8");
-    assert.equal(raw.trim().split("\n").length, 2);
+    const raw = await readFile(path.join(dir, "raw-executions", "PF_XBTUSD.ndjson"), "utf8");
+    assert.deepEqual(raw.trim().split("\n").map(line => JSON.parse(line).executionUid), ["u1", "u2"]);
     const checkpoint = JSON.parse(await readFile(path.join(dir, "checkpoints", "PF_XBTUSD.json"), "utf8"));
-    assert.equal(checkpoint.lastTradeId, "12");
+    assert.equal(checkpoint.lastTimestamp, 2000);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test("collector pages backward to the saved checkpoint without duplicating it", async () => {
-  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-collector-"));
+test("incremental collection overlaps checkpoint and deduplicates execution UIDs", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-execution-"));
   try {
     await mkdir(path.join(dir, "checkpoints"), { recursive: true });
     await writeFile(path.join(dir, "checkpoints", "PF_XBTUSD.json"), JSON.stringify({
-      lastTradeId: "10", lastTime: new Date(10_000).toISOString()
+      lastTimestamp: 2000, recentUids: ["u2"]
     }));
-    const calls = [];
     const api = {
       getDynamicPerpetualUniverse: async () => [{ symbol: "PF_XBTUSD" }],
-      getTradeHistory: async ({ lastTime }) => {
-        calls.push(lastTime);
-        return lastTime
-          ? [fill("10", 10), fill("9", 9)]
-          : [fill("12", 12), fill("11", 11)];
-      }
+      getPublicExecutionEvents: async args => {
+        assert.equal(args.since, 1000);
+        return { elements: [execution("u2", 2000), execution("u3", 3000, "Sell")], continuationToken: null };
+      },
+      normalizePublicExecutionEvents: events => events.map(e => ({
+        executionUid: e.event.Execution.execution.uid,
+        timestamp: e.timestamp,
+        price: 100,
+        quoteVolume: 200,
+        aggressorSide: e.event.Execution.execution.takerOrder.direction.toLowerCase()
+      }))
     };
-    const result = await collectCycle({ api, dataDir: dir, limit: 1 });
-    assert.equal(calls.length, 2);
-    assert.equal(result.appended, 2);
-    const raw = await readFile(path.join(dir, "raw-fills", "PF_XBTUSD.ndjson"), "utf8");
-    const ids = raw.trim().split("\n").map(line => JSON.parse(line).fill.trade_id);
-    assert.deepEqual(ids, ["11", "12"]);
+    const result = await collectCycle({ api, dataDir: dir, limit: 1, initialSinceMs: 0 });
+    assert.equal(result.appended, 1);
+    const raw = await readFile(path.join(dir, "raw-executions", "PF_XBTUSD.ndjson"), "utf8");
+    assert.equal(raw.trim().split("\n").length, 1);
+    assert.equal(JSON.parse(raw).executionUid, "u3");
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
