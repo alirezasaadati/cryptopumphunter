@@ -46,7 +46,7 @@ export async function discoverToobitTradableFutures(fetchImpl = fetch) {
   const payload = await response.json();
   const contracts = Array.isArray(payload.contracts) ? payload.contracts : [];
   return contracts.map(normalizeContract)
-    .filter(c => c.symbol && c.status === "TRADING" && c.type === "FUTURE")
+    .filter(c => c.symbol && c.status === "TRADING" && c.type === "FUTURE" && c.raw.inverse !== true && String(c.raw.quoteAsset ?? "USDT").toUpperCase() === "USDT")
     .map(c => ({ symbol: c.symbol, status: c.status, type: c.type, metadata: c.raw }));
 }
 
