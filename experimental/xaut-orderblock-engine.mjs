@@ -353,7 +353,7 @@ export function runXautOrderBlockBacktest(h1, m15, options = {}) {
   const longs = trades.filter(t => t.side === "LONG");
   const shorts = trades.filter(t => t.side === "SHORT");
   return {
-    symbol: "PF_XAUTUSD",
+    symbol: options.symbol || "PF_XAUTUSD",
     settings: cfg,
     candles: { h1: h1.length, m15: m15.length },
     orderBlocks: zones.length,
