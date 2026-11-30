@@ -95,7 +95,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
         ? Math.max(0, Number(state.lastTimestamp) - 1000)
         : initialSinceMs;
       do {
-        const page = await getExecutionPageWithRetry(api({
+        const page = await getExecutionPageWithRetry(api, {
           tradeable: symbol, since, sort: "asc", count: pageSize, continuationToken
         });
         pages += 1;
