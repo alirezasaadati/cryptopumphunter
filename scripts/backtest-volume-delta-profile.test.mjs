@@ -30,3 +30,14 @@ test("replay harness evaluates closed candles and returns a stable empty result 
   assert.equal(result.trades.length, 0);
   assert.equal(result.netR, 0);
 });
+
+test("fills missing time buckets with flat synthetic candles", () => {
+  const candles = buildCandles([
+    { timestamp: 1000, price: 100, quoteVolume: 100, aggressorSide: "buy", executionUid: "x" },
+    { timestamp: 3 * 3600000 + 1000, price: 103, quoteVolume: 103, aggressorSide: "sell", executionUid: "y" }
+  ], 60);
+  assert.equal(candles.length, 4);
+  assert.equal(candles[1].synthetic, true);
+  assert.equal(candles[1].open, 100);
+  assert.equal(candles[1].closeTime, 7200000);
+});
