@@ -1,0 +1,56 @@
+name: Kraken order-flow 60d pilot
+
+on:
+  push:
+    branches: [experimental/volume-delta-profile-engine]
+    paths:
+      - ".github/workflows/kraken-orderflow-pilot.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  collect-and-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect public Kraken execution history (top 5 perpetuals)
+        shell: bash
+        run: |
+          SINCE="$(date -u -d '60 days ago' '+%Y-%m-%dT%H:%M:%S.000Z')"
+          echo "Backfill start: $SINCE"
+          node scripts/collect-kraken-futures-data.mjs \
+            --once \
+            --limit 5 \
+            --since "$SINCE" \
+            --page-size 1000 \
+            --max-pages-per-symbol 300 \
+            --request-delay-ms 250
+      - name: Run 60-day VP / Delta / Absorption backtest
+        run: |
+          node scripts/backtest-volume-delta-profile.mjs \
+            --days 60 \
+            --profile-hours 24 \
+            --interval-minutes 60 \
+            --min-score 70 \
+            --rr 1.5 \
+            --fee-bps 5 \
+            --slippage-bps 2 \
+            --out reports/order-flow-backtest-60d-pilot.json
+      - name: Upload raw data and backtest report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-orderflow-60d-pilot
+          path: |
+            data/order-flow/
+            reports/order-flow-backtest-60d-pilot.json
+          if-no-files-found: warn
+          retention-days: 7
