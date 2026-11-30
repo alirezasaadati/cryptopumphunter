@@ -36,10 +36,7 @@ def confirmed_pivots(d,left=2,right=2):
 
 def build_setups(m5,rr=2.0,max_stop_pct=1.0):
     m15=resample(m5,"15min"); h1=resample(m5,"1h")
-    sh,sl=confirmed_pivots(m15); hh,hl=confirmed_pivots(h1)
-    # H1 pivots are contextual only; only pivots confirmed before the M15 event are visible.
-    h1_ns=h1.index.asi8; m15_ns=m15.index.asi8
-    h1_map=np.searchsorted(h1_ns,m15_ns,side="right")-1
+    sh,sl=confirmed_pivots(m15)
     ph_by_confirm={i:v for i,v in sh}; pl_by_confirm={i:v for i,v in sl}
     hph_by_confirm={i:v for i,v in hh}; hpl_by_confirm={i:v for i,v in hl}
     setups=[]; state=None; last_bos=None
@@ -87,7 +84,7 @@ def build_setups(m5,rr=2.0,max_stop_pct=1.0):
             for r in range(confirm_i+1,min(confirm_i+25,len(m15))):
                 rb=m15.iloc[r]
                 if rb.high>=zlo and rb.low<=zhi and rb.close<zhi:
-                    t=m15.index[r]+pd.Timedelta(minutes=15)
+                    t=m15.index[r]
                     k=int(np.searchsorted(m5_ns,t.value,side="left"))
                     if k>=len(m5): break
                     entry=float(m5.open.iloc[k]); stop=sweep_extreme
@@ -121,7 +118,7 @@ def build_setups(m5,rr=2.0,max_stop_pct=1.0):
             for r in range(confirm_i+1,min(confirm_i+25,len(m15))):
                 rb=m15.iloc[r]
                 if rb.high>=zlo and rb.low<=zhi and rb.close>zlo:
-                    t=m15.index[r]+pd.Timedelta(minutes=15)
+                    t=m15.index[r]
                     k=int(np.searchsorted(m5_ns,t.value,side="left"))
                     if k>=len(m5): break
                     entry=float(m5.open.iloc[k]); stop=sweep_extreme
@@ -174,7 +171,7 @@ def main():
     p.add_argument("--max-stop-pct",type=float,default=1.0); p.add_argument("--out",default="reports/xau_bos_sweep_fvg_60d")
     a=p.parse_args(); d=download(a.days); setups=build_setups(d,a.rr,a.max_stop_pct); trades=execute(d,setups)
     report={"strategy":"BOS + Liquidity Grab + Supply/Demand/FVG Retest","symbol":"PF_XAUUSD",
-      "source":"Kraken Futures public trade candles","timeframe":"M15 signal, 5m execution; H1 context pivots",
+      "source":"Kraken Futures public trade candles","timeframe":"M15 signal, 5m execution",
       "days_requested":a.days,"data_start":d.index.min().isoformat(),"data_end":d.index.max().isoformat(),
       "candles":len(d),"missing_5m_intervals":int(max(0,(d.index[-1]-d.index[0]).total_seconds()/300+1-len(d))),
       "assumptions":{"target":f"{a.rr}R","max_stop_distance_pct":a.max_stop_pct,"fee_per_side_pct":.05,
