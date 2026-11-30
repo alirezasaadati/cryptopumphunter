@@ -37,4 +37,4 @@ jobs:
         with:
           node-version: 22
       - name: Test isolated order-flow components
-        run: node --test scripts/order-flow-engine.test.mjs scripts/kraken-futures-public-adapter.test.mjs scripts/collect-kraken-futures-data.test.mjs
+        run: node --check scripts/backtest-volume-delta-profile.mjs && node --test scripts/order-flow-engine.test.mjs scripts/kraken-futures-public-adapter.test.mjs scripts/collect-kraken-futures-data.test.mjs scripts/backtest-volume-delta-profile.test.mjs
