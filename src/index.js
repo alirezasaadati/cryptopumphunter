@@ -234,6 +234,26 @@ export default {
       });
     }
 
+    if (request.method === "GET" && url.pathname === "/paper/report") {
+      if (!authorizedSetup(url, env)) return json({ ok: false, error: "Unauthorized" }, 401);
+      if (!env.SIGNAL_DELIVERY || !env.SIGNAL_DELIVERY_AUTH_SECRET) {
+        return json({ ok: false, error: "Paper persistence is not configured." }, 503);
+      }
+      const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("toobit-paper-portfolio-v1"));
+      const response = await stub.fetch("https://paper-state.internal/paper/report/latest", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-signal-delivery-secret": env.SIGNAL_DELIVERY_AUTH_SECRET
+        },
+        body: "{}"
+      });
+      return new Response(response.body, {
+        status: response.status,
+        headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+      });
+    }
+
     if (request.method === "GET" && url.pathname === "/testdata") {
       if (!authorizedSetup(url, env)) {
         return json({ ok: false, error: "Unauthorized" }, 401);
