@@ -2,8 +2,9 @@
  * Experimental Volume Profile + Delta Profile engine.
  *
  * Input trades must be normalized by the exchange adapter:
- * { timestamp, price, quantity, aggressorSide: "buy" | "sell" }
- * quantity is base-asset quantity (not contract count); quote notional is price*quantity.
+ * { timestamp, price, quoteVolume, aggressorSide: "buy" | "sell" }
+ * quoteVolume is quote-currency notional; alternatively verified base quantity
+ * may be supplied as quantity and is multiplied by price.
  * Only closed candles should be passed to detectOrderFlowSignals.
  */
 
