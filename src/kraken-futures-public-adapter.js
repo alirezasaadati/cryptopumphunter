@@ -31,7 +31,7 @@ export class KrakenFuturesPublicAdapter {
       throw new Error(`Kraken Futures HTTP error: ${response?.status ?? "no response"}`);
     }
     const payload = await response.json();
-    if (payload?.error) throw new Error(`Kraken Futures API error: ${JSON.stringify(payload.error)}`);
+    if (Array.isArray(payload?.error) ? payload.error.length > 0 : Boolean(payload?.error)) throw new Error(`Kraken Futures API error: ${JSON.stringify(payload.error)}`);
     if (payload?.result && payload.result !== "success") {
       throw new Error(`Kraken Futures API result: ${String(payload.result)}`);
     }
