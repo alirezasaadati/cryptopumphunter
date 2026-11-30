@@ -73,6 +73,25 @@ node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000 --re
 Raw executions are appended to `data/order-flow/raw-executions/{symbol}.ndjson`; per-symbol checkpoints and recent execution UIDs are stored under `data/order-flow/checkpoints/`. The collector uses a one-second overlap, recent-UID deduplication, bounded retries for rate-limit/transient network failures, and a configurable delay between public API requests. It persists Kraken continuation tokens and resumes paginated backfills across cycles instead of discarding progress when the per-cycle page cap is reached. It must run on a persistent host; GitHub Actions is used for tests, not as an always-on collector. Review API retention, missing pages and data gaps before admitting any period into a backtest.
 
 
+
+## Isolated Cloudflare scheduled collector
+
+A separate Cloudflare Worker implementation is provided for persistent collection; it is not the production signal bot:
+
+- Worker entrypoint: `src/order-flow-collector-worker.js`
+- Dedicated config: `wrangler.order-flow.toml`
+- R2 bucket binding: `RAW_EXECUTIONS` → `kraken-orderflow-raw`
+- Durable Object: `CollectorState` for per-symbol pagination checkpoints, a run lease, and recent-UID deduplication
+- Schedule: every 5 minutes; each run refreshes the dynamic top-25 perpetual universe and requests one execution page per symbol
+- Raw normalized executions are stored as immutable NDJSON page objects in R2; checkpoint advances only after the R2 write succeeds
+- The collector has no Kraken credentials, Telegram integration, KV dependency, order endpoint, or trading capability
+
+Before deployment, enable R2 for the target Cloudflare account in the Cloudflare Dashboard and create/activate the account's R2 service. The first bucket cannot be provisioned through the API while R2 activation is pending. Then create the dedicated bucket and deploy only this Worker using the dedicated config. Do not deploy the root `wrangler.toml` as part of this process; it describes the existing bot.
+
+The scheduled collector is a capture-forward/backfill attempt, not proof that Kraken retains a full year of executions. Verify the oldest retrievable timestamp for representative contracts, track gaps, and report actual coverage per symbol before running any requested historical window. Cloudflare R2 usage and Worker/DO invocations may incur charges; review the current account pricing before sustained collection.
+
+Worker tests: `node --check src/order-flow-collector-worker.js` and `node --test scripts/order-flow-collector-worker.test.mjs`.
+
 ## Offline replay / backtest runner
 
 After enough raw executions have been collected, run:
