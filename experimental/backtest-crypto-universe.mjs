@@ -20,28 +20,39 @@ async function getJson(url) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 function getVolumeUsd(x) {
-  const vol = Number(x.volume24h ?? x.volume24hBase ?? x.volume);
-  const px = Number(x.lastPrice ?? x.markPrice ?? x.indexPrice);
+  const vol = Number(x.volume24h ?? x.volume ?? x.vol24h);
+  const px = Number(x.last ?? x.lastPrice ?? x.markPrice ?? x.indexPrice);
   return Number.isFinite(vol) && Number.isFinite(px) && vol > 0 && px > 0 ? vol * px : 0;
 }
 async function getUniverse() {
-  const data = await getJson(BASE + "/derivatives/api/v3/instruments");
+  const [data, tickerData] = await Promise.all([
+    getJson(BASE + "/derivatives/api/v3/instruments"),
+    getJson(BASE + "/derivatives/api/v3/tickers"),
+  ]);
   const instruments = data.instruments || data.result?.instruments || [];
+  const tickers = tickerData.tickers || tickerData.result?.tickers || [];
+  const tickerBySymbol = new Map(tickers.map(x => [x.symbol, x]));
   const candidates = instruments.filter(x =>
     /^PF_[A-Z0-9]+USD$/.test(String(x.symbol || "")) &&
+    String(x.quote || "").toUpperCase() === "USD" &&
     x.tradeable !== false &&
     !/(USDT|USDC|DAI|XAUT|XBT|BTC|ETH)USD$/.test(String(x.symbol || "").replace(/^PF_/, ""))
-  ).map(x => ({ symbol: x.symbol, volumeUsd24h: getVolumeUsd(x), underlying: x.underlying, type: x.type }));
+  ).map(x => {
+    const ticker = tickerBySymbol.get(x.symbol) || {};
+    return { symbol: x.symbol, volumeUsd24h: getVolumeUsd(ticker),
+      underlying: x.underlying || x.base, type: x.type };
+  });
   if (!candidates.length || candidates.every(x => !x.volumeUsd24h)) {
-    throw new Error("Could not rank Kraken USD perpetuals by 24h notional volume. Instrument fields observed: " +
-      Object.keys(instruments[0] || {}).join(", "));
+    throw new Error("Could not rank Kraken USD perpetuals by 24h ticker volume. Ticker fields observed: " +
+      Object.keys(tickers[0] || {}).join(", "));
   }
   candidates.sort((a, b) => b.volumeUsd24h - a.volumeUsd24h);
-  const btc = instruments.find(x => x.symbol === "PF_XBTUSD" && x.tradeable !== false);
-  if (!btc) throw new Error("Kraken Futures PF_XBTUSD is missing or not tradeable.");
-  const selected = [{ symbol: btc.symbol, volumeUsd24h: getVolumeUsd(btc), underlying: btc.underlying, type: btc.type },
-    ...candidates.filter(x => x.symbol !== "PF_XBTUSD").slice(0, MAX_SYMBOLS - 1)];
-  return selected;
+  const btcInstrument = instruments.find(x => x.symbol === "PF_XBTUSD" && x.tradeable !== false);
+  if (!btcInstrument) throw new Error("Kraken Futures PF_XBTUSD is missing or not tradeable.");
+  const btcTicker = tickerBySymbol.get("PF_XBTUSD") || {};
+  const btc = { symbol: btcInstrument.symbol, volumeUsd24h: getVolumeUsd(btcTicker),
+    underlying: btcInstrument.underlying || btcInstrument.base, type: btcInstrument.type };
+  return [btc, ...candidates.filter(x => x.symbol !== "PF_XBTUSD").slice(0, MAX_SYMBOLS - 1)];
 }
 async function fetchCandles(symbol, resolution, interval, fromMs, toMs) {
   const rows = [], chunkMs = interval * 1400;
