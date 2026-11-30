@@ -64,6 +64,7 @@ export class PaperTradingEngine {
     this.config = Object.freeze(cfg);
     this.balance = cfg.initialBalance;
     this.peakBalance = this.balance;
+    this.maxDrawdownPct = 0;
     this.positions = new Map();
     this.closedTrades = [];
     this.events = [];
@@ -96,7 +97,7 @@ export class PaperTradingEngine {
       winRatePct: this.closedTrades.length ? round(100 * wins.length / this.closedTrades.length, 2) : 0,
       netPnl: round(this.closedTrades.reduce((s,t) => s + t.netPnl, 0), 8),
       profitFactor: grossLoss ? round(grossWin / grossLoss, 4) : grossWin ? null : 0,
-      maxDrawdownPct: this.peakBalance ? round(100 * (this.peakBalance - this.balance) / this.peakBalance, 2) : 0,
+      maxDrawdownPct: round(this.maxDrawdownPct, 2),
       usedMargin: round(this.usedMargin, 8),
       availableMargin: round(this.availableMargin, 8),
       halted: this.halted,
@@ -127,6 +128,7 @@ export class PaperTradingEngine {
 
     this.#checkDailyStop(candle.time);
     this.peakBalance = Math.max(this.peakBalance, this.balance);
+    if (this.peakBalance > 0) this.maxDrawdownPct = Math.max(this.maxDrawdownPct, 100 * (this.peakBalance - this.balance) / this.peakBalance);
     return { summary: this.summary, events: this.events.splice(0) };
   }
 
@@ -216,7 +218,7 @@ export class PaperTradingEngine {
 
   exportState() {
     return JSON.parse(JSON.stringify({
-      mode: "paper", config: this.config, balance: this.balance, peakBalance: this.peakBalance,
+      mode: "paper", config: this.config, balance: this.balance, peakBalance: this.peakBalance, maxDrawdownPct: this.maxDrawdownPct,
       dayKey: this.dayKey, dayStartBalance: this.dayStartBalance, halted: this.halted,
       positions: [...this.positions.entries()], closedTrades: this.closedTrades,
     }));
