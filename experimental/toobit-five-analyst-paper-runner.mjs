@@ -60,7 +60,8 @@ export class XautFiveAnalystPaperTrader {
     if (lastTime !== undefined && next15mCandle.time <= lastTime) {
       return { skipped: true, reason: "duplicate_or_old_candle", summary: this.engine.summary, events: [] };
     }
-    const analysis = analyzeXautEnsemble({ h1, m15, h4 });
+    const rawAnalysis = analyzeXautEnsemble({ h1, m15, h4 });
+    const analysis = { ...rawAnalysis, symbol };
     let decision = null;
     if (analysis.decision === "LONG" || analysis.decision === "SHORT") {
       const stop = makeStop(analysis.decision, m15, next15mCandle.open);
