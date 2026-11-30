@@ -15,7 +15,7 @@ const TELEGRAM_API = "https://api.telegram.org";
 
 // Temporary global pause requested by the owner. Keep all signal issuance
 // disabled until explicitly re-enabled by a separate owner request.
-const SIGNAL_ISSUANCE_PAUSED = false;
+const SIGNAL_ISSUANCE_PAUSED = true;
 
 function getSignalDeliverySecret(env) {
   return env.SIGNAL_DELIVERY_AUTH_SECRET || "";
