@@ -107,7 +107,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
           if (execution.timestamp > maxTimestamp) maxTimestamp = execution.timestamp;
         }
         continuationToken = page.continuationToken || undefined;
-        if (continuationToken && requestDelayMs > 0) await sleep(requestDelayMs);
+        if (requestDelayMs > 0) await sleep(requestDelayMs);
         if (pages >= 1000 && continuationToken) throw new Error("pagination safety limit reached; cycle stopped before checkpoint update");
       } while (continuationToken);
 
