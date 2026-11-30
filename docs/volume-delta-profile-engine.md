@@ -72,7 +72,19 @@ node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000 --mi
 
 Raw executions are appended to `data/order-flow/raw-executions/{symbol}.ndjson`; per-symbol checkpoints and recent execution UIDs are stored under `data/order-flow/checkpoints/`. The collector uses a one-second overlap and UID deduplication. It must run on a persistent host; GitHub Actions is used for tests, not as an always-on collector. Review API retention, missing pages and data gaps before admitting any period into a backtest.
 
-## Current validation status
+
+## Offline replay / backtest runner
+
+After enough raw executions have been collected, run:
+
+```sh
+node scripts/backtest-volume-delta-profile.mjs --days 60,90,180,365 --interval-minutes 60 --profile-hours 24 --rr 1.5 --fee-bps 0 --slippage-bps 0
+```
+
+It replays each eligible symbol for `vp_only`, `vp_delta`, and `vp_delta_absorption`, reports LONG and SHORT separately, and writes `reports/order-flow-backtest.json`. Entries use the next candle open; the stop uses the signal invalidation reference; target defaults to 1.5R; if TP and SL are both touched inside one candle, stop is assumed first. Fees and slippage are configurable in basis points. These are explicit provisional assumptions, not calibrated exchange fills.
+
+A requested window is replayed only when observed timestamp duration covers at least 98% of the requested days. This duration check is not a full event-gap audit. The report marks insufficient windows rather than inventing performance. No backtest result exists until the collector has supplied enough historical executions.
+\n## Current validation status
 
 - Unit tests cover profile calculations, taker-side normalization, public-execution pagination response handling, and collector checkpoint/deduplication behavior.
 - The repository-wide `npm test` suite currently has unrelated pre-existing integration failures in signal-ledger tests. The isolated order-flow test job is tracked separately.
