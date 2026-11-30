@@ -8,9 +8,10 @@ BACKFILL_SINCE = "2025-11-30T00:00:00Z"
 UNIVERSE_LIMIT = "25"
 REQUEST_DELAY_MS = "200"
 
-[[r2_buckets]]
-binding = "RAW_EXECUTIONS"
-bucket_name = "kraken-orderflow-raw"
+[[d1_databases]]
+binding = "ORDERFLOW_DB"
+database_name = "kraken-orderflow-research"
+database_id = "7542e84c-225c-456c-a933-bfb40956f078"
 
 [[durable_objects.bindings]]
 name = "COLLECTOR_STATE"
