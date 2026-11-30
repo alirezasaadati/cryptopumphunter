@@ -23,7 +23,7 @@ test("selects eligible perpetuals dynamically by quote volume", async () => {
   const universe = await adapter.getDynamicPerpetualUniverse({ limit: 2 });
   assert.deepEqual(universe.map(x => x.symbol), ["PF_BUSD", "PF_AUSD"]);
   assert.equal(calls.length, 1);
-  assert.ok(calls[0].url.includes("/api/history/v3/market/PF_XBTUSD/executions"));
+  assert.match(calls[0].url, /\\/tickers$/);
 });
 
 test("requests public history using symbol and lastTime", async () => {
@@ -32,7 +32,7 @@ test("requests public history using symbol and lastTime", async () => {
     fetchImpl: mockFetch({ result: "success", error: [], history: [] }, calls)
   });
   await adapter.getTradeHistory({ symbol: "PF_XBTUSD", lastTime: "2026-11-01T00:00:00.000Z" });
-  assert.ok(calls[0].url.includes("/api/history/v3/market/PF_XBTUSD/executions"));
+  assert.match(calls[0].url, /symbol=PF_XBTUSD/);
   assert.match(calls[0].url, /lastTime=2026-11-01T00%3A00%3A00.000Z/);
 });
 
@@ -82,7 +82,7 @@ test("reads public execution events and normalizes taker direction as aggressor 
   });
   const page = await adapter.getPublicExecutionEvents({ tradeable: "PF_XBTUSD", since: 1761955200000, sort: "asc", count: 1000 });
   assert.equal(page.continuationToken, "page-2");
-  assert.match(calls[0].url, /\\/api\\/history\\/v3\\/market\\/PF_XBTUSD\\/executions/);
+  assert.ok(calls[0].url.includes("/api/history/v3/market/PF_XBTUSD/executions"));
   const normalized = adapter.normalizePublicExecutionEvents(page.elements);
   assert.deepEqual(normalized[0], {
     timestamp: 1761955200000, price: 100, quoteVolume: 200,
