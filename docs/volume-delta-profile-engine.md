@@ -34,6 +34,30 @@ The exchange adapter must normalize each trade to:
 - No live orders are placed.
 - Stops/targets and backtest execution assumptions must be separately specified and include fees, slippage, funding, and intrabar ambiguity.
 
+
+## Kraken Futures public adapter
+
+`src/kraken-futures-public-adapter.js` provides read-only access to the public v3 REST API:
+
+- `GET /tickers`: dynamically ranks instruments tagged `perpetual` by `volumeQuote`, excluding suspended markets and (by default) post-only markets.
+- `GET /instruments`: exposes the raw instrument metadata for a later contract-specification audit.
+- `GET /history?symbol=...`: retrieves public trade fills and passes through Kraken's `lastTime` cursor.
+- `normalizeFills(..., { baseQuantityMultiplier })`: converts fill size to base quantity only when a verified multiplier is explicitly supplied. It does not guess contract multipliers and ignores non-`fill` event types.
+
+Example:
+
+```js
+import { KrakenFuturesPublicAdapter } from "../src/kraken-futures-public-adapter.js";
+
+const kraken = new KrakenFuturesPublicAdapter();
+const universe = await kraken.getDynamicPerpetualUniverse({ limit: 30, minQuoteVolume: 100000 });
+const rawFills = await kraken.getTradeHistory({ symbol: universe[0].symbol });
+```
+
+**Historical-data limitation:** Kraken's documented public Futures trade-history endpoint returns at most 100 records per response and covers no more than the previous 7 days (or since the most recent trading-engine restart, whichever is sooner). It is not a source for a complete 60/90/180/365-day tick backtest. A separate licensed/archived data source or continuous collection must be established before those backtests can be run. Do not silently extrapolate or label partial history as a full-period test.
+
+The adapter is deliberately dependency-injected (`fetchImpl`) so it can be tested with deterministic fixtures. The reported `size` must not be assumed to equal base-asset quantity: validate the instrument's contract specification and supply the correct multiplier for each contract before using normalized fills in delta calculations.
+
 ## Next integration steps
 
 1. Verify Kraken Futures public trade feed fields and contract multipliers.
