@@ -1,0 +1,49 @@
+name: Toobit Five Analyst Historical Backtest
+
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "scripts/backtest-toobit-five-analyst.mjs"
+      - "experimental/xaut-multi-agent.mjs"
+      - "experimental/toobit-paper-engine.mjs"
+      - ".github/workflows/toobit-five-analyst-backtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toobit-five-analyst-historical-backtest
+  cancel-in-progress: false
+
+jobs:
+  historical-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout experimental branch
+        uses: actions/checkout@v4
+        with:
+          ref: experiment/xaut-orderblock-engine-v1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run paper engine regression tests
+        run: node --test scripts/toobit-paper-engine.test.mjs
+
+      - name: Download Toobit public historical candles and run backtest
+        run: node scripts/backtest-toobit-five-analyst.mjs
+
+      - name: Upload full report and trade ledger
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: toobit-five-analyst-historical-backtest
+          path: toobit-five-analyst-backtest/
+          if-no-files-found: warn
+          retention-days: 30
