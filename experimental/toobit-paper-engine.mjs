@@ -117,9 +117,10 @@ export class PaperTradingEngine {
 
     const normalized = String(symbol || "").toUpperCase();
     const existing = this.positions.get(normalized);
+    const hadPositionAtCandleStart = Boolean(existing);
     if (existing) this.#managePosition(existing, candle);
 
-    if (!this.halted && !this.positions.has(normalized) && decision &&
+    if (!hadPositionAtCandleStart && !this.halted && !this.positions.has(normalized) && decision &&
         (decision.decision === "LONG" || decision.decision === "SHORT")) {
       this.#tryOpen(normalized, candle, decision);
       const opened = this.positions.get(normalized);
