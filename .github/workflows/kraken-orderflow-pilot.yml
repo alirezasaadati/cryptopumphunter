@@ -1,4 +1,4 @@
-name: Kraken order-flow 60d pilot
+name: Kraken order-flow 30d pilot
 
 on:
   push:
@@ -24,7 +24,7 @@ jobs:
       - name: Collect public Kraken execution history (top 5 perpetuals)
         shell: bash
         run: |
-          SINCE="$(date -u -d '60 days ago' '+%Y-%m-%dT%H:%M:%S.000Z')"
+          SINCE="$(date -u -d '30 days ago' '+%Y-%m-%dT%H:%M:%S.000Z')"
           echo "Backfill start: $SINCE"
           node scripts/collect-kraken-futures-data.mjs \
             --once \
@@ -33,24 +33,24 @@ jobs:
             --page-size 1000 \
             --max-pages-per-symbol 300 \
             --request-delay-ms 250
-      - name: Run 60-day VP / Delta / Absorption backtest
+      - name: Run 30-day VP / Delta / Absorption backtest
         run: |
           node scripts/backtest-volume-delta-profile.mjs \
-            --days 60 \
+            --days 30 \
             --profile-hours 24 \
             --interval-minutes 60 \
             --min-score 70 \
             --rr 1.5 \
             --fee-bps 5 \
             --slippage-bps 2 \
-            --out reports/order-flow-backtest-60d-pilot.json
+            --out reports/order-flow-backtest-30d-pilot.json
       - name: Upload raw data and backtest report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kraken-orderflow-60d-pilot
+          name: kraken-orderflow-30d-pilot
           path: |
             data/order-flow/
-            reports/order-flow-backtest-60d-pilot.json
+            reports/order-flow-backtest-30d-pilot.json
           if-no-files-found: warn
           retention-days: 7
