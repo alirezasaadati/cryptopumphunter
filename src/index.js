@@ -2460,7 +2460,7 @@ export class SignalDeliveryCoordinator {
   }
   async fetch(request){
     const url=new URL(request.url);
-    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/signals/register","/signals/list","/trades/list","/trades/update","/paper/state/load","/paper/state/save","/paper/report/latest"].includes(url.pathname))return new Response("Not found",{status:404});
+    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/signals/register","/signals/list","/trades/list","/trades/update","/paper/state/load","/paper/state/save","/paper/report/latest","/paper/lock/acquire","/paper/lock/release"].includes(url.pathname))return new Response("Not found",{status:404});
     const expectedSecret=getSignalDeliverySecret(this.env);
     const suppliedSecret=request.headers.get("x-signal-delivery-secret");
     if(!(await verifySignalDeliverySecret(suppliedSecret,expectedSecret)))return Response.json({ok:false,error:"Unauthorized."},{status:401});
@@ -2468,6 +2468,19 @@ export class SignalDeliveryCoordinator {
     try{payload=await request.json()}catch{return Response.json({ok:false,error:"Invalid JSON payload."},{status:400});}
     return this.serial(async()=>{
       try{
+        if(url.pathname==="/paper/lock/acquire"){
+          const current=await this.ctx.storage.get("toobit-paper-lock-v1");
+          const now=Date.now();
+          if(current&&Number(current.expiresAt)>now)return Response.json({ok:true,acquired:false});
+          if(!payload.token)return Response.json({ok:false,error:"Paper lock token is required."},{status:400});
+          await this.ctx.storage.put("toobit-paper-lock-v1",{token:String(payload.token),acquiredAt:now,expiresAt:now+20*60*1000});
+          return Response.json({ok:true,acquired:true});
+        }
+        if(url.pathname==="/paper/lock/release"){
+          const current=await this.ctx.storage.get("toobit-paper-lock-v1");
+          if(current&&current.token===payload.token)await this.ctx.storage.delete("toobit-paper-lock-v1");
+          return Response.json({ok:true,released:!current||current.token===payload.token});
+        }
         if(url.pathname==="/paper/state/load"){
           const state=await this.ctx.storage.get("toobit-paper-state-v1")||null;
           const report=await this.ctx.storage.get("toobit-paper-report-latest")||null;
