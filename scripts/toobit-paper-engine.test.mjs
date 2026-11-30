@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PaperTradingEngine, discoverToobitTradableFutures } from "../experimental/toobit-paper-engine.mjs";
+import { fetchToobitCandles, XautFiveAnalystPaperTrader } from "../experimental/toobit-five-analyst-paper-runner.mjs";
 
 const candle = (time, open, high, low, close) => ({ time, open, high, low, close });
 const signal = (decision, stop, score = 90) => ({ decision, stop, decisionScore: score, vetoed: false });
@@ -39,7 +40,8 @@ test("Toobit universe discovery uses public exchangeInfo and only TRADING future
   const fetchMock = async url => {
     requested = url;
     return { ok: true, json: async () => ({ contracts: [
-      { symbol: "BTC-SWAP-USDT", status: "TRADING", type: "FUTURE" },
+      { symbol: "BTC-SWAP-USDT", status: "TRADING", type: "FUTURE", inverse: false, quoteAsset: "USDT" },
+      { symbol: "BTC-SWAP", status: "TRADING", type: "FUTURE", inverse: true, quoteAsset: "BTC" },
       { symbol: "OLD-SWAP-USDT", status: "OFFLINE", type: "FUTURE" },
       { symbol: "SPOTONLY", status: "TRADING", type: "SPOT" },
     ] }) };
@@ -47,4 +49,23 @@ test("Toobit universe discovery uses public exchangeInfo and only TRADING future
   const symbols = await discoverToobitTradableFutures(fetchMock);
   assert.match(requested, /exchangeInfo/);
   assert.deepEqual(symbols.map(x => x.symbol), ["BTC-SWAP-USDT"]);
+});
+
+test("Toobit candle adapter parses closed public OHLCV candles", async () => {
+  let called = "";
+  const fetchMock = async url => {
+    called = String(url);
+    return { ok: true, json: async () => [
+      [Date.UTC(2026,0,1), "100", "102", "99", "101", "50"],
+      [Date.UTC(2026,0,1,0,15), "101", "103", "100", "102", "60"],
+    ] };
+  };
+  const rows = await fetchToobitCandles("BTC-SWAP-USDT", "15m", 100, fetchMock, Date.UTC(2026,0,1,0,20));
+  assert.match(called, /quote\/v1\/klines/);
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].close, 101);
+});
+
+test("paper runner cannot be switched to live mode", () => {
+  assert.throws(() => new XautFiveAnalystPaperTrader({ mode: "live" }), /only mode='paper'/);
 });
