@@ -58,6 +58,25 @@ const rawFills = await kraken.getTradeHistory({ symbol: universe[0].symbol });
 
 The adapter is deliberately dependency-injected (`fetchImpl`) so it can be tested with deterministic fixtures. The reported `size` must not be assumed to equal base-asset quantity: validate the instrument's contract specification and supply the correct multiplier for each contract before using normalized fills in delta calculations.
 
+
+## Continuous raw-fill collector
+
+`scripts/collect-kraken-futures-data.mjs` is a Node 22, read-only collector. Run once:
+
+```sh
+node scripts/collect-kraken-futures-data.mjs --once --limit 25
+```
+
+Run continuously (15-second polling by default):
+
+```sh
+node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000 --min-quote-volume 100000
+```
+
+It writes newline-delimited raw fills under `data/order-flow/raw-fills/`, universe snapshots, and per-symbol trade-ID checkpoints. It pages backward to the last checkpoint where possible and reports unbridged checkpoints as gaps. It stores raw contract size and never invents a base-asset multiplier. The collector must run continuously on a persistent host; GitHub Actions is not a suitable always-on data store/collector. Review reported gaps before admitting a symbol/window into any backtest.
+
+The initial bootstrap only retrieves the endpoint's currently available recent history. It cannot reconstruct months of missing tick data. A full-period price-level Volume Profile backtest requires a complete tick archive from a licensed/independent vendor or a previously running collector. Kraken's public history endpoint is explicitly limited to the latest 100 trades before `lastTime`, within at most the prior 7 days or since the latest trading-engine restart. See the official [Get trade history API documentation](https://docs.kraken.com/api/docs/futures-api/trading/get-history).
+
 ## Next integration steps
 
 1. Verify Kraken Futures public trade feed fields and contract multipliers.
