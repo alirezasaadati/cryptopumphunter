@@ -121,11 +121,11 @@ export function replayVariant(executions, options) {
   while (i < candles.length - 1) {
     const current = candles[i];
     const cutoff = current.closeTime;
-    const profileTrades = executions.filter(t => t.timestamp <= cutoff && t.timestamp >= cutoff - options.profileHours * 3600000);
+    const windowStart = cutoff - options.profileHours * 3600000;\n    while (tradeEnd < executions.length && executions[tradeEnd].timestamp <= cutoff) tradeEnd += 1;\n    while (tradeStart < tradeEnd && executions[tradeStart].timestamp < windowStart) tradeStart += 1;\n    const profileTrades = executions.slice(tradeStart, tradeEnd);
     if (profileTrades.length < options.minProfileTrades) { i += 1; continue; }
     const binSize = current.close * options.binPercent / 100;
     const result = detectOrderFlowSignals({
-      trades: profileTrades, candles: candles.slice(0, i + 1), binSize,
+      trades: profileTrades, candles: [candles[i - 1], current], binSize,
       minScore: options.minScore, variant: options.variant, decisionTime: cutoff
     });
     const signal = result.signals[0];
@@ -169,7 +169,7 @@ async function main() {
     slippageBps: numberArg("slippage-bps", 0, 0)
   };
   const datasets = await loadExecutions(rawDir, selectedSymbols);
-  const report = { generatedAt: new Date().toISOString(), assumptions: base, requestedDays: daysList, data: {}, results: [] };
+  const report = { generatedAt: new Date().toISOString(), assumptions: base, requestedDays: daysList, data: {}, results: [], aggregates: [] };\n  const aggregateBuckets = new Map();
   for (const dataset of datasets) {
     const timestamps = dataset.executions.map(t => t.timestamp);
     report.data[dataset.symbol] = {
@@ -203,7 +203,7 @@ async function main() {
       }
     }
   }
-  const out = path.resolve(arg("out", "reports/order-flow-backtest.json"));
+  for (const days of daysList) {\n    for (const variant of VARIANTS) {\n      const aggregateTrades = aggregateBuckets.get(`${days}:${variant}`) || [];\n      const byDirection = {};\n      for (const direction of ["LONG", "SHORT"]) byDirection[direction] = summarize(aggregateTrades.filter(t => t.direction === direction));\n      report.aggregates.push({ days, variant, overall: summarize(aggregateTrades), byDirection });\n    }\n  }\n  const out = path.resolve(arg("out", "reports/order-flow-backtest.json"));
   await mkdir(path.dirname(out), { recursive: true });
   await writeFile(out, JSON.stringify(report, null, 2) + "\n");
   console.log(JSON.stringify({ output: out, symbols: datasets.length, replayed: report.results.filter(r => r.status === "replayed").length, insufficient: report.results.filter(r => r.status !== "replayed").length }));
