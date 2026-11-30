@@ -17,14 +17,14 @@ function normalizeTrades(trades) {
   if (!Array.isArray(trades)) throw new TypeError("trades must be an array");
   return trades.map((trade, index) => {
     const price = finitePositive(trade.price, `trades[${index}].price`);
-    const quantity = finitePositive(trade.quantity, `trades[${index}].quantity`);
+    const quoteVolume = trade.quoteVolume === undefined ? null : finitePositive(trade.quoteVolume, `trades[${index}].quoteVolume`);\n    const quantity = quoteVolume === null ? finitePositive(trade.quantity, `trades[${index}].quantity`) : null;
     const side = String(trade.aggressorSide || "").toLowerCase();
     if (side !== "buy" && side !== "sell") {
       throw new TypeError(`trades[${index}].aggressorSide must be buy or sell`);
     }
     const timestamp = Number(trade.timestamp);
     if (!Number.isFinite(timestamp)) throw new TypeError(`trades[${index}].timestamp must be finite`);
-    return { timestamp, price, quantity, quoteVolume: price * quantity, aggressorSide: side };
+    return { timestamp, price, quantity, quoteVolume: quoteVolume ?? price * quantity, aggressorSide: side };
   }).sort((a, b) => a.timestamp - b.timestamp);
 }
 
