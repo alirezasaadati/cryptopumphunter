@@ -26,7 +26,7 @@ function positiveInt(value, label) {
 const DATA_DIR = path.resolve(arg("data-dir", "data/order-flow"));
 const LIMIT = positiveInt(arg("limit", "25"), "limit");
 const INTERVAL_MS = positiveInt(arg("interval-ms", "15000"), "interval-ms");
-const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));
+const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));\nconst MAX_PAGES_PER_SYMBOL = positiveInt(arg("max-pages-per-symbol", "1000"), "max-pages-per-symbol");
 const MIN_QUOTE_VOLUME = Number(arg("min-quote-volume", "0"));
 const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOString());
 const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
@@ -69,14 +69,14 @@ function safeSymbol(symbol) {
   return String(symbol).replace(/[^A-Za-z0-9_.-]/g, "_");
 }
 
-export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT, requestDelayMs = REQUEST_DELAY_MS } = {}) {
+export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT, requestDelayMs = REQUEST_DELAY_MS, maxPagesPerSymbol = MAX_PAGES_PER_SYMBOL } = {}) {
   const rawDir = path.join(dataDir, "raw-executions");
   await mkdir(rawDir, { recursive: true });
   const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
   await appendFile(path.join(dataDir, "universe-snapshots.ndjson"),
     JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
 
-  const summary = { symbols: universe.length, received: 0, appended: 0, pages: 0, errors: [] };
+  const summary = { symbols: universe.length, received: 0, appended: 0, pages: 0, continuationsPending: 0, errors: [] };
   for (const instrument of universe) {
     const symbol = instrument.symbol;
     const stateFile = path.join(dataDir, "checkpoints", `${safeSymbol(symbol)}.json`);
@@ -84,16 +84,14 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
     await mkdir(path.dirname(stateFile), { recursive: true });
     const state = await readState(stateFile);
     const recentUids = new Set((state.recentUids || []).map(String));
-    const pending = new Map();
-    let continuationToken = undefined;
     let maxTimestamp = Number(state.lastTimestamp || 0);
     let pages = 0;
+    const since = state.continuationToken && Number.isFinite(Number(state.continuationSince))
+      ? Number(state.continuationSince)
+      : state.lastTimestamp ? Math.max(0, Number(state.lastTimestamp) - 1000) : initialSinceMs;
+    let continuationToken = state.continuationToken || undefined;
+
     try {
-      // Re-read a one-second overlap so events sharing a millisecond are not
-      // lost at the checkpoint boundary. UID deduplication removes repeats.
-      const since = state.lastTimestamp
-        ? Math.max(0, Number(state.lastTimestamp) - 1000)
-        : initialSinceMs;
       do {
         const page = await getExecutionPageWithRetry(api, {
           tradeable: symbol, since, sort: "asc", count: pageSize, continuationToken
@@ -102,26 +100,42 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
         summary.pages += 1;
         summary.received += page.elements.length;
         const normalized = api.normalizePublicExecutionEvents(page.elements);
+        const pageRows = new Map();
         for (const execution of normalized) {
-          if (!recentUids.has(execution.executionUid)) pending.set(execution.executionUid, { symbol, source: "kraken_public_execution_events", capturedAt: new Date().toISOString(), ...execution });
+          if (!recentUids.has(execution.executionUid)) {
+            pageRows.set(execution.executionUid, {
+              symbol, source: "kraken_public_execution_events",
+              capturedAt: new Date().toISOString(), ...execution
+            });
+          }
           if (execution.timestamp > maxTimestamp) maxTimestamp = execution.timestamp;
         }
-        continuationToken = page.continuationToken || undefined;
-        if (requestDelayMs > 0) await sleep(requestDelayMs);
-        if (pages >= 1000 && continuationToken) throw new Error("pagination safety limit reached; cycle stopped before checkpoint update");
-      } while (continuationToken);
+        const rows = [...pageRows.values()].sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
+        if (rows.length) {
+          await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
+          summary.appended += rows.length;
+          for (const row of rows) recentUids.add(row.executionUid);
+        }
+        while (recentUids.size > 5000) recentUids.delete(recentUids.values().next().value);
 
-      const rows = [...pending.values()].sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
-      if (rows.length) {
-        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
-        summary.appended += rows.length;
-      }
-      const nextUids = [...recentUids, ...rows.map(row => row.executionUid)].slice(-5000);
-      await atomicJson(stateFile, {
-        lastTimestamp: maxTimestamp || state.lastTimestamp || null,
-        recentUids: nextUids,
-        updatedAt: new Date().toISOString()
-      });
+        continuationToken = page.continuationToken || undefined;
+        const nextState = {
+          lastTimestamp: maxTimestamp || state.lastTimestamp || null,
+          recentUids: [...recentUids],
+          updatedAt: new Date().toISOString()
+        };
+        if (continuationToken) {
+          nextState.continuationSince = since;
+          nextState.continuationToken = continuationToken;
+        }
+        await atomicJson(stateFile, nextState);
+
+        if (requestDelayMs > 0) await sleep(requestDelayMs);
+        if (continuationToken && pages >= maxPagesPerSymbol) {
+          summary.continuationsPending += 1;
+          break;
+        }
+      } while (continuationToken);
     } catch (error) {
       summary.errors.push({ symbol, error: String(error?.message || error) });
     }
