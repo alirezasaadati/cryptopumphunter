@@ -67,3 +67,34 @@ test("keeps VP-only and VP+Delta signal variants distinct", () => {
   assert.ok(vpOnly.signals.some(signal => signal.pattern === "POC_RECLAIM"));
   assert.equal(withDelta.signals.some(signal => signal.pattern === "POC_RECLAIM"), false);
 });
+
+test("value area spans empty price bins between traded levels", () => {
+  const p = buildVolumeDeltaProfile([
+    { timestamp: 1, price: 100, quantity: 1, aggressorSide: "buy" },
+    { timestamp: 2, price: 103, quantity: 1, aggressorSide: "buy" }
+  ], { binSize: 1, valueAreaPercent: 0.70 });
+  assert.equal(p.val, 100);
+  assert.equal(p.vah, 104);
+});
+
+test("decision-time cutoff excludes later trades and candles", () => {
+  const result = detectOrderFlowSignals({
+    trades: [
+      ...trades,
+      { timestamp: 999, price: 1000, quantity: 100, aggressorSide: "buy" }
+    ],
+    candles: [
+      { open: 99, high: 100, low: 98, close: 99.5, closeTime: 2, trades: [] },
+      { open: 100, high: 102, low: 99.5, close: 102, closeTime: 5,
+        trades: [{ timestamp: 5, price: 101, quantity: 5, aggressorSide: "buy" },
+          { timestamp: 999, price: 1000, quantity: 100, aggressorSide: "buy" }] },
+      { open: 102, high: 1001, low: 101, close: 1000, closeTime: 999, trades: [] }
+    ],
+    binSize: 1,
+    minScore: 65,
+    decisionTime: 5,
+    variant: "vp_delta"
+  });
+  assert.equal(result.profile.tradeCount, trades.length);
+  assert.equal(result.profile.totalVolume, 100*3 + 101*3 + 102*2);
+});
