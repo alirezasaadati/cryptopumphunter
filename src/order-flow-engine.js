@@ -130,7 +130,9 @@ function candleDelta(rawTrades) {
  * trades must cover the same profile/session window and carry true aggressor side.
  * Returns candidates only; it does not execute trades or publish signals.
  */
-export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPercent = 0.70, minScore = 70 } = {}) {
+export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPercent = 0.70, minScore = 70, variant = "vp_delta_absorption" } = {}) {
+  const variants = new Set(["vp_only", "vp_delta", "vp_delta_absorption"]);
+  if (!variants.has(variant)) throw new RangeError("variant must be vp_only, vp_delta, or vp_delta_absorption");
   if (!Array.isArray(candles) || candles.length < 2) {
     throw new TypeError("at least two closed candles are required");
   }
@@ -151,38 +153,38 @@ export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPerc
   const closeLocation = candleRange ? (last.close - last.low) / candleRange : 0.5;
   const deltaPct = lastDelta.total ? (lastDelta.delta / lastDelta.total) * 100 : 0;
   const signals = [];
+  const useDelta = variant !== "vp_only";
+  const useAbsorption = variant === "vp_delta_absorption";
 
-  // VAL sell absorption: aggressive selling, but the candle reclaims value.
-  if (last.low <= profile.val && last.close > profile.val && lastDelta.delta < 0 && closeLocation >= 0.60) {
+  if (useAbsorption && last.low <= profile.val && last.close > profile.val && lastDelta.delta < 0 && closeLocation >= 0.60) {
     const score = Math.min(100, 60 + Math.min(20, Math.abs(deltaPct) * 0.4) + Math.min(20, closeLocation * 20));
     if (score >= minScore) signals.push({ direction: "LONG", pattern: "VAL_SELL_ABSORPTION", score, confirmation: "closed candle reclaimed VAL after negative delta", entryReference: last.close, invalidationReference: last.low });
   }
 
-  // VAH buy absorption: aggressive buying, but the candle is rejected back into value.
-  if (last.high >= profile.vah && last.close < profile.vah && lastDelta.delta > 0 && closeLocation <= 0.40) {
+  if (useAbsorption && last.high >= profile.vah && last.close < profile.vah && lastDelta.delta > 0 && closeLocation <= 0.40) {
     const score = Math.min(100, 60 + Math.min(20, Math.abs(deltaPct) * 0.4) + Math.min(20, (1 - closeLocation) * 20));
     if (score >= minScore) signals.push({ direction: "SHORT", pattern: "VAH_BUY_ABSORPTION", score, confirmation: "closed candle rejected VAH after positive delta", entryReference: last.close, invalidationReference: last.high });
   }
 
-  // POC reclaim with directional delta confirmation.
-  if (previous.close < profile.poc && last.close > profile.poc && lastDelta.delta > 0) {
-    const score = Math.min(100, 65 + Math.min(25, Math.abs(deltaPct) * 0.5));
-    if (score >= minScore) signals.push({ direction: "LONG", pattern: "POC_RECLAIM", score, confirmation: "closed candle reclaimed POC with positive delta", entryReference: last.close, invalidationReference: Math.min(last.low, profile.poc) });
+  const longPoc = previous.close < profile.poc && last.close > profile.poc && (!useDelta || lastDelta.delta > 0);
+  if (longPoc) {
+    const score = variant === "vp_only" ? 70 : Math.min(100, 65 + Math.min(25, Math.abs(deltaPct) * 0.5));
+    if (score >= minScore) signals.push({ direction: "LONG", pattern: "POC_RECLAIM", score, confirmation: useDelta ? "closed candle reclaimed POC with positive delta" : "closed candle reclaimed POC", entryReference: last.close, invalidationReference: Math.min(last.low, profile.poc) });
   }
-  if (previous.close > profile.poc && last.close < profile.poc && lastDelta.delta < 0) {
-    const score = Math.min(100, 65 + Math.min(25, Math.abs(deltaPct) * 0.5));
-    if (score >= minScore) signals.push({ direction: "SHORT", pattern: "POC_REJECTION", score, confirmation: "closed candle lost POC with negative delta", entryReference: last.close, invalidationReference: Math.max(last.high, profile.poc) });
-  }
-
-  // Value-area breakouts require close outside value and delta in the same direction.
-  if (last.close > profile.vah && lastDelta.delta > 0) {
-    const score = Math.min(100, 62 + Math.min(28, Math.abs(deltaPct) * 0.5));
-    if (score >= minScore) signals.push({ direction: "LONG", pattern: "VAH_BREAKOUT", score, confirmation: "closed above VAH with positive delta", entryReference: last.close, invalidationReference: profile.vah });
-  }
-  if (last.close < profile.val && lastDelta.delta < 0) {
-    const score = Math.min(100, 62 + Math.min(28, Math.abs(deltaPct) * 0.5));
-    if (score >= minScore) signals.push({ direction: "SHORT", pattern: "VAL_BREAKDOWN", score, confirmation: "closed below VAL with negative delta", entryReference: last.close, invalidationReference: profile.val });
+  const shortPoc = previous.close > profile.poc && last.close < profile.poc && (!useDelta || lastDelta.delta < 0);
+  if (shortPoc) {
+    const score = variant === "vp_only" ? 70 : Math.min(100, 65 + Math.min(25, Math.abs(deltaPct) * 0.5));
+    if (score >= minScore) signals.push({ direction: "SHORT", pattern: "POC_REJECTION", score, confirmation: useDelta ? "closed candle lost POC with negative delta" : "closed candle lost POC", entryReference: last.close, invalidationReference: Math.max(last.high, profile.poc) });
   }
 
-  return { profile, signals: signals.sort((a, b) => b.score - a.score) };
+  if (last.close > profile.vah && (!useDelta || lastDelta.delta > 0)) {
+    const score = variant === "vp_only" ? 72 : Math.min(100, 62 + Math.min(28, Math.abs(deltaPct) * 0.5));
+    if (score >= minScore) signals.push({ direction: "LONG", pattern: "VAH_BREAKOUT", score, confirmation: useDelta ? "closed above VAH with positive delta" : "closed above VAH", entryReference: last.close, invalidationReference: profile.vah });
+  }
+  if (last.close < profile.val && (!useDelta || lastDelta.delta < 0)) {
+    const score = variant === "vp_only" ? 72 : Math.min(100, 62 + Math.min(28, Math.abs(deltaPct) * 0.5));
+    if (score >= minScore) signals.push({ direction: "SHORT", pattern: "VAL_BREAKDOWN", score, confirmation: useDelta ? "closed below VAL with negative delta" : "closed below VAL", entryReference: last.close, invalidationReference: profile.val });
+  }
+
+  return { profile, signals: signals.sort((a, b) => b.score - a.score), variant };
 }
