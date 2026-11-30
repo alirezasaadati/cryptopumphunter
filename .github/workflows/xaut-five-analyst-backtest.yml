@@ -1,4 +1,4 @@
-name: XAUT Five-Analyst Ensemble — 180d backtest
+name: XAUT Five-Analyst SHORT-only — 180d backtest
 on:
   push:
     branches:
@@ -32,16 +32,16 @@ jobs:
           node --check experimental/xaut-five-analyst-backtest.mjs
       - name: Unit tests
         run: node --test scripts/xaut-five-analyst.test.mjs
-      - name: Kraken Futures historical backtest
+      - name: Kraken Futures SHORT-only historical backtest
         env:
           XAUT_DAYS: ${{ inputs.days || '180' }}
           XAUT_FEE: "0.0005"
           XAUT_SLIPPAGE: "0.0002"
-        run: node experimental/xaut-five-analyst-backtest.mjs
+        run: node experimental/xaut-five-analyst-short-backtest.mjs
       - name: Upload reports
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: xaut-five-analyst-180d-report
+          name: xaut-five-analyst-short-only-180d-report
           path: artifacts/
           if-no-files-found: warn
