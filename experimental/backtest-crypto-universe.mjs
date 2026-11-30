@@ -146,3 +146,5 @@ const md=["# Kraken Futures Crypto Universe — Order Block backtest","",
 "","Failures: "+(failures.length?JSON.stringify(failures):"none")];
 await writeFile("artifacts/crypto-universe-report.md",md.join("\n"));
 console.log("\n"+md.join("\n"));
+
+// Multi-asset Kraken Futures research runner.
