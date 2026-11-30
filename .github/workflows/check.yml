@@ -44,3 +44,17 @@ jobs:
           node-version: 22
       - name: Test isolated order-flow components
         run: node --check scripts/backtest-volume-delta-profile.mjs && node --test scripts/order-flow-engine.test.mjs scripts/kraken-futures-public-adapter.test.mjs scripts/collect-kraken-futures-data.test.mjs scripts/backtest-volume-delta-profile.test.mjs
+
+  kraken-public-smoke:
+    if: github.ref == 'refs/heads/experimental/volume-delta-profile-engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify live public perpetual and execution endpoints
+        run: node scripts/smoke-kraken-public-executions.mjs
