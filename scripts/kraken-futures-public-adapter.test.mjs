@@ -18,7 +18,7 @@ test("selects eligible perpetuals dynamically by quote volume", async () => {
       { symbol: "FI_CUSD", tag: "futures_inverse", volumeQuote: 9000, suspended: false },
       { symbol: "PF_DUSD", tag: "perpetual", volumeQuote: 8000, suspended: true },
       { symbol: "PF_EUSD", tag: "perpetual", volumeQuote: 7000, suspended: false, postOnly: true }
-    ]), calls
+    ] }, calls)
   });
   const universe = await adapter.getDynamicPerpetualUniverse({ limit: 2 });
   assert.deepEqual(universe.map(x => x.symbol), ["PF_BUSD", "PF_AUSD"]);
