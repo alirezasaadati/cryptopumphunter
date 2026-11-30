@@ -29,7 +29,7 @@ function normalizeTrades(trades) {
   }).sort((a, b) => a.timestamp - b.timestamp);
 }
 
-function valueArea(bins, pocIndex, targetFraction) {
+function valueArea(bins, pocIndex, targetFraction, binSize) {
   const indices = [...bins.keys()].sort((a, b) => a - b);
   if (!indices.length) return { vah: null, val: null };
   const total = indices.reduce((sum, index) => sum + bins.get(index).volume, 0);
@@ -49,7 +49,7 @@ function valueArea(bins, pocIndex, targetFraction) {
       accumulated += lower;
     }
   }
-  return { vah: bins.get(high).high, val: bins.get(low).low };
+  return { vah: bins.get(high)?.high ?? (high + 1) * binSize, val: bins.get(low)?.low ?? low * binSize };
 }
 
 export function buildVolumeDeltaProfile(rawTrades, options = {}) {
@@ -94,7 +94,7 @@ export function buildVolumeDeltaProfile(rawTrades, options = {}) {
 
   const sorted = [...bins.values()].sort((a, b) => a.index - b.index);
   const pocBin = sorted.reduce((best, bin) => bin.volume > best.volume ? bin : best, sorted[0]);
-  const area = valueArea(bins, pocBin.index, valueAreaPercent);
+  const area = valueArea(bins, pocBin.index, valueAreaPercent, binSize);
   const publicBins = sorted.map(bin => ({
     ...bin,
     deltaPercent: bin.volume ? (bin.delta / bin.volume) * 100 : 0
@@ -130,17 +130,29 @@ function candleDelta(rawTrades) {
  * trades must cover the same profile/session window and carry true aggressor side.
  * Returns candidates only; it does not execute trades or publish signals.
  */
-export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPercent = 0.70, minScore = 70, variant = "vp_delta_absorption" } = {}) {
+export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPercent = 0.70, minScore = 70, variant = "vp_delta_absorption", decisionTime } = {}) {
   const variants = new Set(["vp_only", "vp_delta", "vp_delta_absorption"]);
   if (!variants.has(variant)) throw new RangeError("variant must be vp_only, vp_delta, or vp_delta_absorption");
   if (!Array.isArray(candles) || candles.length < 2) {
     throw new TypeError("at least two closed candles are required");
   }
-  const profile = buildVolumeDeltaProfile(trades, { binSize, valueAreaPercent });
+  let eligibleCandles = candles;
+  let eligibleTrades = trades;
+  if (decisionTime !== undefined && decisionTime !== null) {
+    const cutoff = Number(decisionTime);
+    if (!Number.isFinite(cutoff)) throw new TypeError("decisionTime must be a finite timestamp in milliseconds");
+    if (candles.some(candle => !Number.isFinite(Number(candle.closeTime)))) {
+      throw new TypeError("every candle must include closeTime when decisionTime is supplied");
+    }
+    eligibleCandles = candles.filter(candle => Number(candle.closeTime) <= cutoff);
+    eligibleTrades = (Array.isArray(trades) ? trades : []).filter(trade => Number(trade.timestamp) <= cutoff);
+    if (eligibleCandles.length < 2) throw new TypeError("at least two candles closed by decisionTime are required");
+  }
+  const profile = buildVolumeDeltaProfile(eligibleTrades, { binSize, valueAreaPercent });
   if (!profile.tradeCount) return { profile, signals: [] };
 
-  const last = candles[candles.length - 1];
-  const previous = candles[candles.length - 2];
+  const last = eligibleCandles[eligibleCandles.length - 1];
+  const previous = eligibleCandles[eligibleCandles.length - 2];
   for (const [key, candle] of [["last", last], ["previous", previous]]) {
     for (const field of ["open", "high", "low", "close"]) finitePositive(candle[field], `${key}.${field}`);
     if (candle.high < candle.low || candle.high < Math.max(candle.open, candle.close) || candle.low > Math.min(candle.open, candle.close)) {
@@ -148,7 +160,7 @@ export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPerc
     }
   }
 
-  const lastDelta = candleDelta(last.trades || []);
+  const candleTrades = decisionTime === undefined || decisionTime === null\n    ? (last.trades || [])\n    : (last.trades || []).filter(trade => Number(trade.timestamp) <= Number(decisionTime));\n  const lastDelta = candleDelta(candleTrades);
   const candleRange = last.high - last.low;
   const closeLocation = candleRange ? (last.close - last.low) / candleRange : 0.5;
   const deltaPct = lastDelta.total ? (lastDelta.delta / lastDelta.total) * 100 : 0;
