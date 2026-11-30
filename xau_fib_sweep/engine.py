@@ -153,7 +153,7 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
                 if rr >= min_rr:
                     diag["short_rr_ok"] += 1
                     t = row.name
-                    k = int(np.searchsorted(m5_ns, t.value, side="left"))
+                    k = int(m5.index.searchsorted(t, side="left"))
                     if k < len(m5):
                         signals.append(dict(side="short", signal_time=t.isoformat(),
                             entry_time=m5.index[k].isoformat(), entry=float(m5.open.iloc[k]),
