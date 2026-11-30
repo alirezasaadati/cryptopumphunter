@@ -23,7 +23,7 @@ test("selects eligible perpetuals dynamically by quote volume", async () => {
   const universe = await adapter.getDynamicPerpetualUniverse({ limit: 2 });
   assert.deepEqual(universe.map(x => x.symbol), ["PF_BUSD", "PF_AUSD"]);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\\/tickers$/);
+  assert.ok(calls[0].url.endsWith("/tickers"));
 });
 
 test("requests public history using symbol and lastTime", async () => {
@@ -32,8 +32,8 @@ test("requests public history using symbol and lastTime", async () => {
     fetchImpl: mockFetch({ result: "success", error: [], history: [] }, calls)
   });
   await adapter.getTradeHistory({ symbol: "PF_XBTUSD", lastTime: "2026-11-01T00:00:00.000Z" });
-  assert.match(calls[0].url, /symbol=PF_XBTUSD/);
-  assert.match(calls[0].url, /lastTime=2026-11-01T00%3A00%3A00.000Z/);
+  assert.ok(calls[0].url.includes("symbol=PF_XBTUSD"));
+  assert.ok(calls[0].url.includes("lastTime=2026-11-01T00%3A00%3A00.000Z"));
 });
 
 test("normalizes fills with an explicit base quantity multiplier", () => {
