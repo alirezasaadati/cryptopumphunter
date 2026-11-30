@@ -116,12 +116,17 @@ function summarize(trades) {
 }
 export function replayVariant(executions, options) {
   const candles = buildCandles(executions, options.intervalMinutes);
-  const trades = [];
+  const closedTrades = [];
+  let tradeStart = 0;
+  let tradeEnd = 0;
   let i = 1;
   while (i < candles.length - 1) {
     const current = candles[i];
     const cutoff = current.closeTime;
-    const windowStart = cutoff - options.profileHours * 3600000;\n    while (tradeEnd < executions.length && executions[tradeEnd].timestamp <= cutoff) tradeEnd += 1;\n    while (tradeStart < tradeEnd && executions[tradeStart].timestamp < windowStart) tradeStart += 1;\n    const profileTrades = executions.slice(tradeStart, tradeEnd);
+    const windowStart = cutoff - options.profileHours * 3600000;
+    while (tradeEnd < executions.length && executions[tradeEnd].timestamp <= cutoff) tradeEnd += 1;
+    while (tradeStart < tradeEnd && executions[tradeStart].timestamp < windowStart) tradeStart += 1;
+    const profileTrades = executions.slice(tradeStart, tradeEnd);
     if (profileTrades.length < options.minProfileTrades) { i += 1; continue; }
     const binSize = current.close * options.binPercent / 100;
     const result = detectOrderFlowSignals({
@@ -133,10 +138,10 @@ export function replayVariant(executions, options) {
     const entryBar = candles[i + 1];
     const trade = simulateTrade(signal, entryBar, candles.slice(i + 1), options);
     if (!trade) { i += 1; continue; }
-    trades.push({ ...trade, signalTime: cutoff, entryTime: entryBar.openTime });
+    closedTrades.push({ ...trade, signalTime: cutoff, entryTime: entryBar.openTime });
     i += trade.holdBars + 1;
   }
-  return { candles: candles.length, ...summarize(trades), trades };
+  return { candles: candles.length, ...summarize(closedTrades), trades: closedTrades };
 }
 async function loadExecutions(directory, selectedSymbols) {
   const files = (await readdir(directory)).filter(name => name.endsWith(".ndjson"));
@@ -169,14 +174,24 @@ async function main() {
     slippageBps: numberArg("slippage-bps", 0, 0)
   };
   const datasets = await loadExecutions(rawDir, selectedSymbols);
-  const report = { generatedAt: new Date().toISOString(), assumptions: base, requestedDays: daysList, data: {}, results: [], aggregates: [] };\n  const aggregateBuckets = new Map();
+  const report = {
+    generatedAt: new Date().toISOString(),
+    assumptions: base,
+    coverageNote: "Duration coverage is checked; event-level gap completeness is not yet audited.",
+    requestedDays: daysList,
+    data: {},
+    results: [],
+    aggregates: []
+  };
+  const aggregateBuckets = new Map();
   for (const dataset of datasets) {
-    const timestamps = dataset.executions.map(t => t.timestamp);
+    const firstTimestamp = dataset.executions[0].timestamp;
+    const lastTimestamp = dataset.executions[dataset.executions.length - 1].timestamp;
     report.data[dataset.symbol] = {
       executions: dataset.executions.length,
-      first: new Date(Math.min(...timestamps)).toISOString(),
-      last: new Date(Math.max(...timestamps)).toISOString(),
-      coverageDays: (Math.max(...timestamps) - Math.min(...timestamps)) / DAY_MS
+      first: new Date(firstTimestamp).toISOString(),
+      last: new Date(lastTimestamp).toISOString(),
+      coverageDays: (lastTimestamp - firstTimestamp) / DAY_MS
     };
   }
   for (const days of daysList) {
@@ -184,28 +199,49 @@ async function main() {
       const latest = dataset.executions[dataset.executions.length - 1].timestamp;
       const start = latest - days * DAY_MS;
       const windowTrades = dataset.executions.filter(t => t.timestamp >= start && t.timestamp <= latest);
-      const coverageDays = windowTrades.length ? (windowTrades[windowTrades.length - 1].timestamp - windowTrades[0].timestamp) / DAY_MS : 0;
-      const eligible = coverageDays >= days * 0.98;
+      const coverageDays = windowTrades.length
+        ? (windowTrades[windowTrades.length - 1].timestamp - windowTrades[0].timestamp) / DAY_MS
+        : 0;
+      const durationEligible = coverageDays >= days * 0.98;
       for (const variant of VARIANTS) {
-        if (!eligible) {
-          report.results.push({ symbol: dataset.symbol, days, variant, status: "insufficient_coverage", coverageDays, trades: null });
+        if (!durationEligible) {
+          report.results.push({ symbol: dataset.symbol, days, variant, status: "insufficient_duration", coverageDays, overall: null });
           continue;
         }
         const replay = replayVariant(windowTrades, { ...base, variant });
+        const key = `${days}:${variant}`;
+        if (!aggregateBuckets.has(key)) aggregateBuckets.set(key, []);
+        aggregateBuckets.get(key).push(...replay.trades);
         const byDirection = {};
         for (const direction of ["LONG", "SHORT"]) {
           byDirection[direction] = summarize(replay.trades.filter(t => t.direction === direction));
         }
         report.results.push({
-          symbol: dataset.symbol, days, variant, status: "replayed",
-          coverageDays, candles: replay.candles, overall: summarize(replay.trades), byDirection
+          symbol: dataset.symbol, days, variant,
+          status: "replayed_duration_eligible",
+          coverageDays, candles: replay.candles,
+          overall: summarize(replay.trades), byDirection
         });
       }
     }
   }
-  for (const days of daysList) {\n    for (const variant of VARIANTS) {\n      const aggregateTrades = aggregateBuckets.get(`${days}:${variant}`) || [];\n      const byDirection = {};\n      for (const direction of ["LONG", "SHORT"]) byDirection[direction] = summarize(aggregateTrades.filter(t => t.direction === direction));\n      report.aggregates.push({ days, variant, overall: summarize(aggregateTrades), byDirection });\n    }\n  }\n  const out = path.resolve(arg("out", "reports/order-flow-backtest.json"));
+  for (const days of daysList) {
+    for (const variant of VARIANTS) {
+      const aggregateTrades = aggregateBuckets.get(`${days}:${variant}`) || [];
+      const byDirection = {};
+      for (const direction of ["LONG", "SHORT"]) {
+        byDirection[direction] = summarize(aggregateTrades.filter(t => t.direction === direction));
+      }
+      report.aggregates.push({ days, variant, overall: summarize(aggregateTrades), byDirection });
+    }
+  }
+  const out = path.resolve(arg("out", "reports/order-flow-backtest.json"));
   await mkdir(path.dirname(out), { recursive: true });
   await writeFile(out, JSON.stringify(report, null, 2) + "\n");
-  console.log(JSON.stringify({ output: out, symbols: datasets.length, replayed: report.results.filter(r => r.status === "replayed").length, insufficient: report.results.filter(r => r.status !== "replayed").length }));
+  console.log(JSON.stringify({
+    output: out, symbols: datasets.length,
+    replayed: report.results.filter(r => r.status === "replayed_duration_eligible").length,
+    insufficient: report.results.filter(r => r.status !== "replayed_duration_eligible").length
+  }));
 }
 if (import.meta.url === `file://${process.argv[1]}`) await main();
