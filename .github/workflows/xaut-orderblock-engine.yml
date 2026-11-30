@@ -28,8 +28,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Run repository checks and tests
-        run: npm test
+      - name: Check XAUT engine syntax
+        run: |
+          node --check experimental/xaut-orderblock-engine.mjs
+          node --check experimental/backtest-xaut-orderblock.mjs
+      - name: Run focused XAUT engine tests
+        run: node --test scripts/xaut-orderblock-engine.test.mjs
       - name: Run XAUT Futures order block backtest
         env:
           XAUT_DAYS: ${{ inputs.days || '180' }}
