@@ -1,0 +1,36 @@
+name = "kraken-orderflow-collector"
+main = "src/order-flow-collector-worker.js"
+compatibility_date = "2026-11-30"
+workers_dev = true
+
+[vars]
+BACKFILL_SINCE = "2025-11-30T00:00:00Z"
+UNIVERSE_LIMIT = "25"
+REQUEST_DELAY_MS = "200"
+
+[[r2_buckets]]
+binding = "RAW_EXECUTIONS"
+bucket_name = "kraken-orderflow-raw"
+
+[[durable_objects.bindings]]
+name = "COLLECTOR_STATE"
+class_name = "CollectorState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["CollectorState"]
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
