@@ -286,6 +286,7 @@ export function runXautOrderBlockBacktest(h1, m15, options = {}) {
       const trade = { ...signal, exitTime: null, exitPrice: null, exitReason: null,
         target1Hit: false, target2Hit: false, netR: 0, remaining: 1 };
       const maxTime = entryBar.time + cfg.maxHoldHours * HOUR;
+      let target1BarTime = null;
       for (let k = entryIndex; k < m15.length && m15[k].time <= maxTime; k++) {
         const b = m15[k];
         const stopGap = direction === 1 ? b.open <= stop : b.open >= stop;
@@ -307,8 +308,9 @@ export function runXautOrderBlockBacktest(h1, m15, options = {}) {
           trade.netR += cfg.target1Fraction * (r - feeR);
           trade.remaining -= cfg.target1Fraction;
           trade.target1Hit = true;
+          target1BarTime = b.time;
         }
-        if (trade.target1Hit && !trade.target2Hit &&
+        if (trade.target1Hit && !trade.target2Hit && b.time > target1BarTime &&
             (direction === 1 ? b.high >= trade.target2 : b.low <= trade.target2)) {
           const fill = trade.target2 * (1 - direction * cfg.slippagePerSide);
           const r = direction * (fill - entry) / risk;
@@ -329,7 +331,11 @@ export function runXautOrderBlockBacktest(h1, m15, options = {}) {
         }
       }
       if (!trade.exitTime) {
-        const last = m15[Math.min(m15.length - 1, Math.floor((maxTime - m15[0].time) / M15))];
+        let last = null;
+        for (let j = m15.length - 1; j >= entryIndex; j--) {
+          if (m15[j].time <= maxTime) { last = m15[j]; break; }
+        }
+        if (!last) last = m15[m15.length - 1];
         const fill = last.close * (1 - direction * cfg.slippagePerSide);
         const r = direction * (fill - entry) / risk;
         const feeR = cfg.feePerSide * (entry + fill) / risk;
