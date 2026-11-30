@@ -63,6 +63,10 @@ async function processSymbol(trader, symbol, now) {
 }
 
 export async function runToobitPaperCycle(env, now = Date.now()) {
+  const lockToken = crypto.randomUUID();
+  const lock = await durableRequest(env, "/paper/lock/acquire", { token: lockToken });
+  if (!lock.acquired) return { mode: "paper", skipped: true, reason: "another_cycle_is_running" };
+  try {
   const startedAt = new Date(now).toISOString();
   const stored = await durableRequest(env, "/paper/state/load");
   const trader = new XautFiveAnalystPaperTrader(INITIAL_OPTIONS);
@@ -111,4 +115,9 @@ export async function runToobitPaperCycle(env, now = Date.now()) {
   await durableRequest(env, "/paper/state/save", { state: snapshot, report });
   console.log("TOOBIT_PAPER_CYCLE", JSON.stringify(report));
   return report;
+  } finally {
+    await durableRequest(env, "/paper/lock/release", { token: lockToken }).catch(error => {
+      console.error("TOOBIT_PAPER_LOCK_RELEASE_FAILED", String(error?.message || error));
+    });
+  }
 }
