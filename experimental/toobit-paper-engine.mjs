@@ -73,6 +73,22 @@ export class PaperTradingEngine {
     this.halted = false;
   }
 
+  restoreState(snapshot) {
+    if (!snapshot || snapshot.mode !== "paper" || snapshot.config?.mode !== "paper") throw new Error("Invalid paper state snapshot");
+    if (Number(snapshot.config.leverage) > 10 || Number(snapshot.config.leverage) !== this.config.leverage) throw new Error("Persisted leverage does not match the approved paper configuration");
+    if (!Number.isFinite(snapshot.balance) || snapshot.balance <= 0 || !Array.isArray(snapshot.positions) || !Array.isArray(snapshot.closedTrades)) throw new Error("Corrupt paper state snapshot");
+    this.balance = snapshot.balance;
+    this.peakBalance = Number(snapshot.peakBalance) || this.balance;
+    this.maxDrawdownPct = Number(snapshot.maxDrawdownPct) || 0;
+    this.dayKey = snapshot.dayKey || null;
+    this.dayStartBalance = Number(snapshot.dayStartBalance) || this.balance;
+    this.halted = snapshot.halted === true;
+    this.positions = new Map(snapshot.positions);
+    this.closedTrades = snapshot.closedTrades.slice(-500);
+    this.events = [];
+    return this;
+  }
+
   get usedMargin() {
     return [...this.positions.values()].reduce((sum, p) => sum + p.margin, 0);
   }
@@ -203,6 +219,7 @@ export class PaperTradingEngine {
       this.positions.delete(p.symbol);
       this.closedTrades.push({ symbol: p.symbol, side: p.side, openedAt: p.openedAt, closedAt: time,
         entry: p.entry, exit: exitPrice, netPnl: p.realizedPnl, reason, decisionScore: p.decisionScore });
+      if (this.closedTrades.length > 500) this.closedTrades.splice(0, this.closedTrades.length - 500);
       this.events.push({ type: "CLOSE", symbol: p.symbol, reason, netPnl: p.realizedPnl, time });
     }
     this.#checkDailyStop(time);
