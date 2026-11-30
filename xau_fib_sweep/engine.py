@@ -89,6 +89,7 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
     htf = htf_confirmed(m15)
     m5_ns = m5.index.asi8
     signals = []
+    diag = {k:0 for k in ["indicator_ready","session_ok","long_trend","long_location","long_trigger","long_risk_ok","long_rr_ok","short_trend","short_location","short_trigger","short_risk_ok","short_rr_ok"]}
     for i in range(1, len(m15)):
         row, prev = m15.iloc[i], m15.iloc[i-1]
         if not np.isfinite(row.atr) or not np.isfinite(row.ema) or not np.isfinite(row.hh):
@@ -96,10 +97,12 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
         h = htf.iloc[i]
         if not np.isfinite(h.ema50):
             continue
+        diag["indicator_ready"] += 1
         atr = float(row.atr)
         in_session = row.name.hour in range(8,16) or row.name.hour in range(13,21)
         if not in_session:
             continue
+        diag["session_ok"] += 1
         bull_trigger, bear_trigger = candle_triggers(row, prev)
         # LONG: same conditions as Pine v3 (defaults retained).
         near_support = np.isfinite(row.last_pl) and row.close <= row.last_pl + .8*atr
@@ -107,15 +110,21 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
         in_fib_long = abs(row.close-row.fib_long) <= .15*atr
         location_long = near_support or sweep_low or in_fib_long
         htf_up = h.close > h.ema50 and h.close > h.open
-        if row.close > row.ema and htf_up and location_long and bull_trigger:
+        long_trend = row.close > row.ema and htf_up
+        if long_trend: diag["long_trend"] += 1
+        if long_trend and location_long: diag["long_location"] += 1
+        if long_trend and location_long and bull_trigger: diag["long_trigger"] += 1
+        if long_trend and location_long and bull_trigger:
             sl = min(row.low, prev.low)-1.5*atr
             risk = row.close-sl
             if risk > 0 and risk/row.close*100 <= max_stop_pct:
+                diag["long_risk_ok"] += 1
                 resistance = float(row.hh) if row.hh > row.close+risk*min_rr else np.nan
                 fallback = row.close+risk*rr_fallback
                 tp = min(resistance, fallback) if np.isfinite(resistance) else fallback
                 rr = (tp-row.close)/risk
                 if rr >= min_rr:
+                    diag["long_rr_ok"] += 1
                     t = row.name
                     k = int(np.searchsorted(m5_ns, t.value, side="left"))
                     if k < len(m5):
@@ -129,15 +138,21 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
         in_fib_short = abs(row.close-row.fib_short) <= .15*atr
         location_short = near_resistance or sweep_high or in_fib_short
         htf_down = h.close < h.ema50 and h.close < h.open
-        if row.close < row.ema and htf_down and location_short and bear_trigger:
+        short_trend = row.close < row.ema and htf_down
+        if short_trend: diag["short_trend"] += 1
+        if short_trend and location_short: diag["short_location"] += 1
+        if short_trend and location_short and bear_trigger: diag["short_trigger"] += 1
+        if short_trend and location_short and bear_trigger:
             sl = max(row.high, prev.high)+1.5*atr
             risk = sl-row.close
             if risk > 0 and risk/row.close*100 <= max_stop_pct:
+                diag["short_risk_ok"] += 1
                 support = float(row.ll) if row.ll < row.close-risk*min_rr else np.nan
                 fallback = row.close-risk*rr_fallback
                 tp = max(support, fallback) if np.isfinite(support) else fallback
                 rr = (row.close-tp)/risk
                 if rr >= min_rr:
+                    diag["short_rr_ok"] += 1
                     t = row.name
                     k = int(np.searchsorted(m5_ns, t.value, side="left"))
                     if k < len(m5):
@@ -145,7 +160,7 @@ def build_signals(m5, min_rr=2.0, rr_fallback=2.5, max_stop_pct=1.0):
                             entry_time=m5.index[k].isoformat(), entry=float(m5.open.iloc[k]),
                             stop=float(sl), target=float(tp), signal_close=float(row.close),
                             risk_pct=float(risk/row.close*100), rr=float(rr)))
-    return sorted(signals, key=lambda z:z["entry_time"])
+    return sorted(signals, key=lambda z:z["entry_time"]), diag
 
 def execute(m5, signals, fee=.0005, slippage=.0002, max_hold=288):
     trades, next_free = [], 0
@@ -202,7 +217,7 @@ def main():
     p.add_argument("--out",default="reports/xau_fib_sweep_60d")
     a=p.parse_args()
     m5=download(a.days)
-    signals=build_signals(m5,a.min_rr,a.rr_fallback,a.max_stop_pct)
+    signals,diag=build_signals(m5,a.min_rr,a.rr_fallback,a.max_stop_pct)
     trades=execute(m5,signals)
     report={"strategy":"XAU PA Long Engine v3 (Fib + Sweep) + mirrored Short",
       "symbol":"PF_XAUUSD","source":"Kraken Futures public 5m candles",
@@ -221,7 +236,7 @@ def main():
         "same_bar_SL_TP":"SL first","max_holding_5m_bars":288,
         "one_position_at_a_time":True,"entry":"first 5m open after closed 15m signal bar",
         "short_rules":"directional mirror of long; not present in supplied Pine source"},
-      "signals_detected":len(signals),"overall":summary(trades),
+      "signals_detected":len(signals),"diagnostics":diag,"overall":summary(trades),
       "long":summary([t for t in trades if t["side"]=="long"]),
       "short":summary([t for t in trades if t["side"]=="short"]),"trades":trades}
     out=Path(a.out); out.parent.mkdir(parents=True,exist_ok=True)
