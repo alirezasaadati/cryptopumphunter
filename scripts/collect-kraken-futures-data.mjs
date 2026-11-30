@@ -1,14 +1,14 @@
 #!/usr/bin/env node
 /**
- * Kraken Futures public fill collector.
+ * Persistent, read-only Kraken Futures public execution collector.
  *
- * Run:
- *   node scripts/collect-kraken-futures-data.mjs --once
+ * One pass:
+ *   node scripts/collect-kraken-futures-data.mjs --once --limit 25 --since 2026-11-23T00:00:00Z
+ * Continuous:
  *   node scripts/collect-kraken-futures-data.mjs --limit 25 --interval-ms 15000
  *
- * Stores raw fills only. It deliberately does not guess contract multipliers.
- * A gap is reported if the public 100-fill history window cannot bridge the
- * last saved trade_id checkpoint.
+ * Uses public execution events (taker direction + USD notional), not the
+ * legacy history[].side field. No orders, authentication, KV, or Telegram.
  */
 import { appendFile, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -26,8 +26,12 @@ function positiveInt(value, label) {
 const DATA_DIR = path.resolve(arg("data-dir", "data/order-flow"));
 const LIMIT = positiveInt(arg("limit", "25"), "limit");
 const INTERVAL_MS = positiveInt(arg("interval-ms", "15000"), "interval-ms");
+const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));
 const MIN_QUOTE_VOLUME = Number(arg("min-quote-volume", "0"));
+const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOString());
+const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
 if (!Number.isFinite(MIN_QUOTE_VOLUME) || MIN_QUOTE_VOLUME < 0) throw new Error("--min-quote-volume must be >= 0");
+if (!Number.isFinite(INITIAL_SINCE_MS)) throw new Error("--since must be a valid ISO date");
 const ONCE = process.argv.includes("--once");
 const adapter = new KrakenFuturesPublicAdapter();
 
@@ -43,71 +47,59 @@ async function atomicJson(file, value) {
 function safeSymbol(symbol) {
   return String(symbol).replace(/[^A-Za-z0-9_.-]/g, "_");
 }
-function tradeId(fill) {
-  return fill.trade_id === undefined || fill.trade_id === null ? null : String(fill.trade_id);
-}
 
-export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME } = {}) {
-  const rawDir = path.join(dataDir, "raw-fills");
+export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT } = {}) {
+  const rawDir = path.join(dataDir, "raw-executions");
   await mkdir(rawDir, { recursive: true });
   const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
-  const universeFile = path.join(dataDir, "universe-snapshots.ndjson");
-  await appendFile(universeFile, JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
+  await appendFile(path.join(dataDir, "universe-snapshots.ndjson"),
+    JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
 
-  const summary = { symbols: universe.length, received: 0, appended: 0, gaps: [], errors: [] };
+  const summary = { symbols: universe.length, received: 0, appended: 0, pages: 0, errors: [] };
   for (const instrument of universe) {
     const symbol = instrument.symbol;
     const stateFile = path.join(dataDir, "checkpoints", `${safeSymbol(symbol)}.json`);
     const outputFile = path.join(rawDir, `${safeSymbol(symbol)}.ndjson`);
     await mkdir(path.dirname(stateFile), { recursive: true });
     const state = await readState(stateFile);
+    const recentUids = new Set((state.recentUids || []).map(String));
+    const pending = new Map();
+    let continuationToken = undefined;
+    let maxTimestamp = Number(state.lastTimestamp || 0);
+    let pages = 0;
     try {
-      let cursor;
-      let pages = 0;
-      const collected = new Map();
-      let reachedCheckpoint = false;
-      let oldestTime = null;
-      let newestTradeId = state.lastTradeId ?? null;
-      let newestTime = state.lastTime ?? null;
-      while (pages < 20 && !reachedCheckpoint) {
-        const page = await api.getTradeHistory({ symbol, lastTime: cursor });
+      // Re-read a one-second overlap so events sharing a millisecond are not
+      // lost at the checkpoint boundary. UID deduplication removes repeats.
+      const since = state.lastTimestamp
+        ? Math.max(0, Number(state.lastTimestamp) - 1000)
+        : initialSinceMs;
+      do {
+        const page = await api.getPublicExecutionEvents({
+          tradeable: symbol, since, sort: "asc", count: pageSize, continuationToken
+        });
         pages += 1;
-        if (!page.length) break;
-        summary.received += page.length;
-        for (const fill of page) {
-          const id = tradeId(fill);
-          if (id && id === String(state.lastTradeId)) reachedCheckpoint = true;
-          if (id && (!state.lastTradeId || BigInt(id) > BigInt(state.lastTradeId))) {
-            collected.set(id, fill);
-            if (newestTradeId === null || BigInt(id) > BigInt(newestTradeId)) {
-              newestTradeId = id;
-              newestTime = fill.time;
-            }
-          }
+        summary.pages += 1;
+        summary.received += page.elements.length;
+        const normalized = api.normalizePublicExecutionEvents(page.elements);
+        for (const execution of normalized) {
+          if (!recentUids.has(execution.executionUid)) pending.set(execution.executionUid, { symbol, source: "kraken_public_execution_events", capturedAt: new Date().toISOString(), ...execution });
+          if (execution.timestamp > maxTimestamp) maxTimestamp = execution.timestamp;
         }
-        if (!state.lastTradeId) { reachedCheckpoint = true; break; }\n        const times = page.map(x => Date.parse(x.time)).filter(Number.isFinite);
-        if (!times.length) break;
-        const pageOldest = Math.min(...times);
-        if (oldestTime !== null && pageOldest >= oldestTime) break;
-        oldestTime = pageOldest;
-        cursor = new Date(pageOldest - 1).toISOString();
-        // The page is descending. Once it is older than the checkpoint time,
-        // the checkpoint should have appeared unless the endpoint has a gap.
-        if (state.lastTime && pageOldest < Date.parse(state.lastTime)) break;
-      }
-      if (state.lastTradeId && !reachedCheckpoint) {
-        summary.gaps.push({ symbol, reason: "checkpoint_not_found_within_public_history_pages", lastTradeId: state.lastTradeId });
-      }
-      const rows = [...collected.entries()]
-        .sort((a, b) => BigInt(a[0]) < BigInt(b[0]) ? -1 : 1)
-        .map(([, fill]) => JSON.stringify({ symbol, source: "kraken_futures_public_history", capturedAt: new Date().toISOString(), fill }));
+        continuationToken = page.continuationToken || undefined;
+        if (pages >= 1000 && continuationToken) throw new Error("pagination safety limit reached; cycle stopped before checkpoint update");
+      } while (continuationToken);
+
+      const rows = [...pending.values()].sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
       if (rows.length) {
-        await appendFile(outputFile, rows.join("\n") + "\n");
+        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
         summary.appended += rows.length;
       }
-      if (newestTradeId !== null) {
-        await atomicJson(stateFile, { lastTradeId: newestTradeId, lastTime: newestTime, updatedAt: new Date().toISOString() });
-      }
+      const nextUids = [...recentUids, ...rows.map(row => row.executionUid)].slice(-5000);
+      await atomicJson(stateFile, {
+        lastTimestamp: maxTimestamp || state.lastTimestamp || null,
+        recentUids: nextUids,
+        updatedAt: new Date().toISOString()
+      });
     } catch (error) {
       summary.errors.push({ symbol, error: String(error?.message || error) });
     }
@@ -118,10 +110,8 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
 async function main() {
   do {
     const started = Date.now();
-    try {
-      const result = await collectCycle({});
-      console.log(JSON.stringify({ at: new Date().toISOString(), ...result }));
-    } catch (error) {
+    try { console.log(JSON.stringify({ at: new Date().toISOString(), ...(await collectCycle({})) })); }
+    catch (error) {
       console.error(JSON.stringify({ at: new Date().toISOString(), fatal: String(error?.message || error) }));
       if (ONCE) process.exitCode = 1;
     }
