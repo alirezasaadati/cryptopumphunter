@@ -42,6 +42,21 @@ function contractSymbols(payload) {
     .map(c => ({ symbol: c.symbol, metadata: c.raw }));
 }
 
+function dataCoverage(data, start, end) {
+  const result = {};
+  for (const [key, step] of Object.entries(INTERVALS)) {
+    const candles = data[key === "15m" ? "m15" : key === "1h" ? "h1" : "h4"] || [];
+    result[key] = candles.length ? {
+      count: candles.length,
+      first: new Date(candles[0].time).toISOString(),
+      last: new Date(candles[candles.length - 1].time).toISOString(),
+      firstGapDays: +((candles[0].time - start) / DAY).toFixed(2),
+      lastGapDays: +((end - (candles[candles.length - 1].time + step)) / DAY).toFixed(2),
+    } : { count: 0, first: null, last: null, firstGapDays: null, lastGapDays: null };
+  }
+  return result;
+}
+
 function parseKline(row) {
   return {
     time: Number(row[0]), open: Number(row[1]), high: Number(row[2]),
@@ -52,33 +67,38 @@ function parseKline(row) {
 async function fetchHistory(symbol, interval, start, end) {
   const step = INTERVALS[interval];
   const all = new Map();
+  // Toobit caps klines at 1000 rows. Request bounded 999-candle windows
+  // rather than a single 240-day range, which silently truncates at the cap.
+  const windowBars = 999;
   let cursor = start;
   let pages = 0;
-  while (cursor < end && pages < 100) {
+  const maxPages = Math.ceil((end - start) / (step * windowBars)) + 2;
+  while (cursor < end && pages < maxPages) {
+    const windowEnd = Math.min(end - 1, cursor + step * (windowBars - 1));
     const url = new URL("https://api.toobit.com/quote/v1/klines");
     url.searchParams.set("symbol", symbol);
     url.searchParams.set("interval", interval);
     url.searchParams.set("startTime", String(cursor));
-    url.searchParams.set("endTime", String(end));
+    url.searchParams.set("endTime", String(windowEnd));
     url.searchParams.set("limit", "1000");
     const payload = await publicJson(url);
     if (!Array.isArray(payload)) throw new Error("Unexpected " + interval + " kline payload for " + symbol);
-    if (!payload.length) break;
     const rows = payload.map(parseKline).filter(c =>
       [c.time,c.open,c.high,c.low,c.close,c.volume].every(Number.isFinite) &&
-      c.time >= start && c.time < end && c.low > 0 && c.high >= c.low &&
+      c.time >= cursor && c.time <= windowEnd && c.time < end &&
+      c.low > 0 && c.high >= c.low &&
       c.open >= c.low && c.open <= c.high && c.close >= c.low && c.close <= c.high
     );
-    for (const c of rows) all.set(c.time, c);
-    const last = Math.max(...payload.map(r => Number(r[0])).filter(Number.isFinite));
-    if (!Number.isFinite(last) || last < cursor) break;
-    cursor = last + step;
+    for (const candle of rows) all.set(candle.time, candle);
+    cursor = windowEnd + step;
     pages++;
-    if (payload.length < 1000) break;
   }
-  return [...all.values()].sort((a,b) => a.time - b.time);
+  const result = [...all.values()].sort((a,b) => a.time - b.time);
+  if (result.length > 1000 && pages < 2) {
+    throw new Error("Pagination validation failed for " + symbol + " " + interval);
+  }
+  return result;
 }
-
 function upperBoundClosed(candles, timestamp, intervalMs) {
   let lo = 0, hi = candles.length;
   while (lo < hi) {
@@ -212,8 +232,11 @@ async function main() {
         ]);
         datasets.set(item.symbol, { m15,h1,h4 });
         completed++;
+        const coverage = dataCoverage({ m15, h1, h4 }, DATA_START, DATA_END);
+        datasets.set(item.symbol, { m15, h1, h4, coverage });
         console.log("HISTORY " + completed + "/" + universe.length + " " + item.symbol +
-          " 15m=" + m15.length + " 1h=" + h1.length + " 4h=" + h4.length);
+          " 15m=" + m15.length + " 1h=" + h1.length + " 4h=" + h4.length +
+          " coverage=" + JSON.stringify(coverage));
       } catch (error) {
         datasets.set(item.symbol, { error: String(error?.message || error) });
         completed++;
@@ -286,8 +309,14 @@ async function main() {
     universe: {
       activeContractsAtRunTime: universe.length,
       successfullyFetched: [...datasets.values()].filter(x => x.m15).length,
+      coverageSummary: Object.fromEntries(["15m","1h","4h"].map(tf => {
+        const key = tf === "15m" ? "m15" : tf === "1h" ? "h1" : "h4";
+        const counts = [...datasets.values()].filter(x => x[key]).map(x => x[key].length);
+        return [tf, counts.length ? { minCandles: Math.min(...counts), maxCandles: Math.max(...counts), medianCandles: counts.sort((a,b)=>a-b)[Math.floor(counts.length/2)] } : null];
+      })),
       failed: [...datasets.entries()].filter(([,x]) => x.error).map(([symbol,x]) => ({symbol,error:x.error})),
       symbols: universe.map(x => x.symbol),
+      coverageBySymbol: Object.fromEntries([...datasets.entries()].filter(([,x])=>x.coverage).map(([symbol,x])=>[symbol,x.coverage])),
       caveat: "Current active contracts only; delisted historical contracts are not reconstructed, so survivorship bias is possible.",
     },
     methodology: {
