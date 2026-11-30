@@ -43,7 +43,7 @@ jobs:
         with:
           node-version: 22
       - name: Test isolated order-flow components
-        run: node --check scripts/backtest-volume-delta-profile.mjs && node --test scripts/order-flow-engine.test.mjs scripts/kraken-futures-public-adapter.test.mjs scripts/collect-kraken-futures-data.test.mjs scripts/backtest-volume-delta-profile.test.mjs
+        run: node --check scripts/backtest-volume-delta-profile.mjs && node --check src/order-flow-collector-worker.js && node --test scripts/order-flow-engine.test.mjs scripts/kraken-futures-public-adapter.test.mjs scripts/collect-kraken-futures-data.test.mjs scripts/backtest-volume-delta-profile.test.mjs scripts/order-flow-collector-worker.test.mjs
 
   kraken-public-smoke:
     if: github.ref == 'refs/heads/experimental/volume-delta-profile-engine'
