@@ -1,0 +1,31 @@
+name: Toobit Paper Engine Tests
+
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "experimental/toobit-paper-engine.mjs"
+      - "experimental/toobit-five-analyst-paper-runner.mjs"
+      - "experimental/xaut-multi-agent.mjs"
+      - "scripts/toobit-paper-engine.test.mjs"
+      - ".github/workflows/toobit-paper-tests.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  paper-engine-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check
+        run: |
+          node --check experimental/toobit-paper-engine.mjs
+          node --check experimental/toobit-five-analyst-paper-runner.mjs
+      - name: Run paper engine tests
+        run: node --test scripts/toobit-paper-engine.test.mjs
