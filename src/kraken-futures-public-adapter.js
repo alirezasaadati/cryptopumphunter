@@ -102,6 +102,49 @@ export class KrakenFuturesPublicAdapter {
    * Pass the verified base-asset quantity per reported size unit from the
    * instrument specification. No multiplier is guessed by this adapter.
    */
+  /**
+   * Read-only execution tape with maker/taker order directions.
+   * Taker direction is the aggressor side; unlike history[].side this is
+   * explicitly sourced from the taker order in the public execution event.
+   */
+  async getPublicExecutionEvents({ tradeable, since, before, sort = "asc", count = 1000, continuationToken } = {}) {
+    if (!tradeable) throw new TypeError("tradeable is required");
+    if (!Number.isInteger(count) || count < 1 || count > 1000) throw new RangeError("count must be an integer from 1 to 1000");
+    if (!["asc", "desc"].includes(sort)) throw new TypeError("sort must be asc or desc");
+    const url = new URL(`https://futures.kraken.com/api/history/v3/market/${encodeURIComponent(tradeable)}/executions`);
+    for (const [key, value] of Object.entries({ since, before, sort, count, continuation_token: continuationToken })) {
+      if (value !== undefined && value !== null && value !== "") url.searchParams.set(key, String(value));
+    }
+    const response = await this.fetchImpl(url.toString(), { method: "GET", headers: { accept: "application/json" } });
+    if (!response || !response.ok) throw new Error(`Kraken Futures execution history HTTP error: ${response?.status ?? "no response"}`);
+    const payload = await response.json();
+    if (!Array.isArray(payload?.elements)) throw new TypeError("Kraken public executions response is missing elements[]");
+    const headerToken = response.headers?.get?.("Next-Continuation-Token");
+    return { elements: payload.elements, continuationToken: headerToken || payload.continuationToken || null };
+  }
+
+  /**
+   * Convert public execution events into quote-notional order flow.
+   * Taker direction identifies aggressor side; usdValue is used directly as
+   * quote notional, avoiding an unverified base-asset contract multiplier.
+   */
+  normalizePublicExecutionEvents(elements) {
+    if (!Array.isArray(elements)) throw new TypeError("elements must be an array");
+    return elements.map((element, index) => {
+      const execution = element?.event?.Execution?.execution;
+      if (!execution) throw new TypeError(`elements[${index}] is not an Execution event`);
+      const price = positiveNumber(execution.price, `elements[${index}].execution.price`);
+      const quoteVolume = positiveNumber(execution.usdValue, `elements[${index}].execution.usdValue`);
+      const direction = String(execution.takerOrder?.direction || "").toLowerCase();
+      if (direction !== "buy" && direction !== "sell") throw new TypeError(`elements[${index}].execution.takerOrder.direction must be Buy or Sell`);
+      const timestamp = Number(execution.timestamp ?? element.timestamp);
+      if (!Number.isFinite(timestamp)) throw new TypeError(`elements[${index}].execution.timestamp must be milliseconds`);
+      const uid = execution.uid || element.uid;
+      if (!uid) throw new TypeError(`elements[${index}] is missing execution uid`);
+      return { timestamp, price, quoteVolume, aggressorSide: direction, executionUid: String(uid) };
+    }).sort((a, b) => a.timestamp - b.timestamp);
+  }
+
   normalizeFills(fills, { baseQuantityMultiplier } = {}) {
     if (!Array.isArray(fills)) throw new TypeError("fills must be an array");
     const multiplier = positiveNumber(baseQuantityMultiplier, "baseQuantityMultiplier");
