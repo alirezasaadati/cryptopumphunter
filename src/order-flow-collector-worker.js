@@ -29,7 +29,9 @@ async function collectSymbol(symbol, env, state, stats) {
   const url = `${EXECUTIONS_BASE}${encodeURIComponent(symbol)}/executions?${params}`;
   const { body, response } = await fetchJson(url);
   if (!Array.isArray(body?.elements)) throw new Error("Kraken executions response missing elements[]");
-  const rows = normalizeExecutionEvents(body.elements, symbol);
+  let rows = normalizeExecutionEvents(body.elements, symbol);
+  const unseen = new Set(await state.filterSeenUids(symbol, rows.map(row => row.executionUid)));
+  rows = rows.filter(row => unseen.has(row.executionUid));
   const nextToken = response.headers.get("Next-Continuation-Token") || body.continuationToken || null;
   const next = nextExecutionCursor({ since: cursor.since, continuationToken: nextToken, rows });
   const pageIdentity = cursor.continuationToken || `initial:${cursor.since}`;
@@ -53,7 +55,7 @@ async function collectSymbol(symbol, env, state, stats) {
     continuationToken: next.continuationToken,
     lastTimestamp: rows.at(-1)?.timestamp || cursor.lastTimestamp || null,
     lastObjectKey: rows.length ? objectKey : cursor.lastObjectKey || null
-  });
+  }, rows.map(row => row.executionUid));
   stats.pages += 1;
   stats.events += rows.length;
   if (next.continuationToken) stats.backfillPending += 1;
@@ -71,6 +73,12 @@ export class CollectorState extends DurableObject {
           last_timestamp INTEGER,
           last_object_key TEXT,
           updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS recent_uids (
+          symbol TEXT NOT NULL,
+          uid TEXT NOT NULL,
+          seen_at INTEGER NOT NULL,
+          PRIMARY KEY (symbol, uid)
         );
         CREATE TABLE IF NOT EXISTS run_lock (
           id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -109,7 +117,18 @@ export class CollectorState extends DurableObject {
     return { since: initialSince, continuationToken: null, lastTimestamp: null, lastObjectKey: null };
   }
 
-  async commitCursor(symbol, value) {
+  async filterSeenUids(symbol, uids) {
+    if (!uids.length) return [];
+    const placeholders = uids.map(() => "?").join(",");
+    const found = this.ctx.storage.sql.exec(
+      `SELECT uid FROM recent_uids WHERE symbol = ? AND uid IN (${placeholders})`,
+      symbol, ...uids
+    ).toArray().map(row => row.uid);
+    const seen = new Set(found);
+    return uids.filter(uid => !seen.has(uid));
+  }
+
+  async commitCursor(symbol, value, uids = []) {
     this.ctx.storage.sql.exec(
       `INSERT INTO cursors (symbol, since_ms, continuation_token, last_timestamp, last_object_key, updated_at)
        VALUES (?, ?, ?, ?, ?, ?)
@@ -118,6 +137,18 @@ export class CollectorState extends DurableObject {
        last_object_key=excluded.last_object_key, updated_at=excluded.updated_at`,
       symbol, value.since, value.continuationToken, value.lastTimestamp,
       value.lastObjectKey, new Date().toISOString()
+    );
+    const now = Date.now();
+    for (const uid of uids) {
+      this.ctx.storage.sql.exec(
+        "INSERT OR IGNORE INTO recent_uids (symbol, uid, seen_at) VALUES (?, ?, ?)",
+        symbol, uid, now
+      );
+    }
+    this.ctx.storage.sql.exec(
+      `DELETE FROM recent_uids WHERE symbol = ? AND uid NOT IN
+       (SELECT uid FROM recent_uids WHERE symbol = ? ORDER BY seen_at DESC LIMIT 5000)`,
+      symbol, symbol
     );
   }
 
