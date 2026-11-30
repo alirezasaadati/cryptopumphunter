@@ -74,11 +74,20 @@ export class XautFiveAnalystPaperTrader {
     return { skipped: false, analysis, acceptedForPaperEntry: Boolean(decision), ...result };
   }
 
+  restore(snapshot) {
+    if (!snapshot || snapshot.mode !== "paper" || !Array.isArray(snapshot.lastProcessed)) throw new Error("Invalid paper runner snapshot");
+    this.engine.restoreState(snapshot.state);
+    this.lastProcessed = new Map(snapshot.lastProcessed);
+    this.universe = Array.isArray(snapshot.universe) ? snapshot.universe.map(symbol => ({ symbol })) : [];
+    return this;
+  }
+
   snapshot() {
     return {
       mode: "paper",
       universeCount: this.universe.length,
       universe: this.universe.map(x => x.symbol),
+      lastProcessed: [...this.lastProcessed.entries()],
       portfolio: this.engine.summary,
       state: this.engine.exportState(),
     };
