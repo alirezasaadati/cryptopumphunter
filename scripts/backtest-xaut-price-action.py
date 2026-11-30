@@ -61,13 +61,7 @@ def download_archive_history():
             with zipfile.ZipFile(io.BytesIO(resp.content)) as zf:
                 matches = [n for n in zf.namelist()
                            if n.lower().endswith((".csv", ".txt"))
-                           and PAIR.lower() in n.lower()
-                           and re.search(r"[_-]1(?:m)?\.(?:csv|txt)$", n.lower())]
-                # Some archive variants put the interval in a parent folder.
-                if not matches:
-                    matches = [n for n in zf.namelist()
-                               if n.lower().endswith(".csv") and PAIR.lower() in n.lower()
-                               and ("1" in n.lower().split("/")[-1])]
+                           and re.fullmatch(r"xautusd[_-]1(?:m)?\.(?:csv|txt)", n.rsplit("/", 1)[-1].lower())]
                 for name in matches:
                     part = read_archive_csv(zf, name)
                     if part is not None and len(part):
