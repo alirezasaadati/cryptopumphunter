@@ -32,9 +32,26 @@ const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOStri
 const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
 if (!Number.isFinite(MIN_QUOTE_VOLUME) || MIN_QUOTE_VOLUME < 0) throw new Error("--min-quote-volume must be >= 0");
 if (!Number.isFinite(INITIAL_SINCE_MS)) throw new Error("--since must be a valid ISO date");
-const ONCE = process.argv.includes("--once");
+const ONCE = process.argv.includes("--once");\nconst MAX_RETRIES = Number(arg("retries", "4"));\nconst REQUEST_DELAY_MS = Number(arg("request-delay-ms", "250"));\nif (!Number.isInteger(MAX_RETRIES) || MAX_RETRIES < 0) throw new Error("--retries must be a non-negative integer");\nif (!Number.isFinite(REQUEST_DELAY_MS) || REQUEST_DELAY_MS < 0) throw new Error("--request-delay-ms must be >= 0");
 const adapter = new KrakenFuturesPublicAdapter();
 
+async function sleep(ms) {
+  await new Promise(resolve => setTimeout(resolve, ms));
+}
+async function getExecutionPageWithRetry(api, args, maxRetries = MAX_RETRIES) {
+  let attempt = 0;
+  while (true) {
+    try {
+      return await api.getPublicExecutionEvents(args);
+    } catch (error) {
+      const message = String(error?.message || error);
+      const retryable = /HTTP error: (429|5\d\d)|fetch failed|network|timeout/i.test(message);
+      if (!retryable || attempt >= maxRetries) throw error;
+      await sleep(500 * (2 ** attempt));
+      attempt += 1;
+    }
+  }
+}
 async function readState(file) {
   try { return JSON.parse(await readFile(file, "utf8")); }
   catch (error) { if (error.code === "ENOENT") return {}; throw error; }
@@ -48,7 +65,7 @@ function safeSymbol(symbol) {
   return String(symbol).replace(/[^A-Za-z0-9_.-]/g, "_");
 }
 
-export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT } = {}) {
+export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT, requestDelayMs = REQUEST_DELAY_MS } = {}) {
   const rawDir = path.join(dataDir, "raw-executions");
   await mkdir(rawDir, { recursive: true });
   const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
@@ -85,7 +102,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
           if (!recentUids.has(execution.executionUid)) pending.set(execution.executionUid, { symbol, source: "kraken_public_execution_events", capturedAt: new Date().toISOString(), ...execution });
           if (execution.timestamp > maxTimestamp) maxTimestamp = execution.timestamp;
         }
-        continuationToken = page.continuationToken || undefined;
+        continuationToken = page.continuationToken || undefined;\n        if (continuationToken && requestDelayMs > 0) await sleep(requestDelayMs);
         if (pages >= 1000 && continuationToken) throw new Error("pagination safety limit reached; cycle stopped before checkpoint update");
       } while (continuationToken);
 
