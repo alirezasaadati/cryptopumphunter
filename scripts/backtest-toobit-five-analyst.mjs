@@ -225,19 +225,24 @@ async function main() {
 
   const train = newBook();
   const holdout = newBook();
-  const allTimes = new Set();
-  for (const data of datasets.values()) if (data.m15) {
-    for (const c of data.m15) if (c.time >= TRAIN_START && c.time < DATA_END) allTimes.add(c.time);
+  const eventsByTime = new Map();
+  for (const [symbol,data] of datasets.entries()) if (data.m15) {
+    for (let i = 1; i < data.m15.length; i++) {
+      const c = data.m15[i];
+      if (c.time < TRAIN_START || c.time + INTERVALS["15m"] > DATA_END) continue;
+      if (!eventsByTime.has(c.time)) eventsByTime.set(c.time, []);
+      eventsByTime.get(c.time).push({ symbol, index: i });
+    }
   }
-  const times = [...allTimes].sort((a,b) => a-b);
+  const times = [...eventsByTime.keys()].sort((a,b) => a-b);
   console.log("Simulating " + times.length + " synchronized 15m timestamps...");
   let processed = 0;
 
   for (const time of times) {
-    for (const [symbol,data] of datasets.entries()) {
-      if (!data.m15) continue;
-      const i = data.m15.findIndex(c => c.time === time);
-      if (i < 1) continue;
+    for (const item of eventsByTime.get(time)) {
+      const symbol = item.symbol;
+      const data = datasets.get(symbol);
+      const i = item.index;
       const candle = data.m15[i];
       const m15History = data.m15.slice(Math.max(0,i-60),i);
       const h1End = upperBoundClosed(data.h1,time,INTERVALS["1h"]);
