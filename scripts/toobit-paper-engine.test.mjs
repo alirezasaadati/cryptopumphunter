@@ -69,3 +69,11 @@ test("Toobit candle adapter parses closed public OHLCV candles", async () => {
 test("paper runner cannot be switched to live mode", () => {
   assert.throws(() => new XautFiveAnalystPaperTrader({ mode: "live" }), /only mode='paper'/);
 });
+
+test("does not reopen a position on the same candle that closed it", () => {
+  const engine = new PaperTradingEngine({ initialBalance: 1000, feePerSide: 0, slippagePerSide: 0 });
+  engine.onClosedCandle({ symbol: "SOL-SWAP-USDT", candle: candle(Date.UTC(2026,0,3), 100, 100.5, 99.5, 100), decision: signal("LONG", 99) });
+  engine.onClosedCandle({ symbol: "SOL-SWAP-USDT", candle: candle(Date.UTC(2026,0,3,0,15), 100, 102, 98, 100), decision: signal("LONG", 99) });
+  assert.equal(engine.summary.openPositions, 0);
+  assert.equal(engine.summary.closedTrades, 1);
+});
