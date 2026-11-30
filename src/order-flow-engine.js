@@ -32,14 +32,16 @@ function normalizeTrades(trades) {
 function valueArea(bins, pocIndex, targetFraction, binSize) {
   const indices = [...bins.keys()].sort((a, b) => a - b);
   if (!indices.length) return { vah: null, val: null };
+  const minIndex = indices[0];
+  const maxIndex = indices[indices.length - 1];
   const total = indices.reduce((sum, index) => sum + bins.get(index).volume, 0);
   const target = total * targetFraction;
   let low = pocIndex;
   let high = pocIndex;
   let accumulated = bins.get(pocIndex).volume;
   while (accumulated < target) {
-    const lower = bins.get(low - 1)?.volume ?? -1;
-    const upper = bins.get(high + 1)?.volume ?? -1;
+    const lower = low > minIndex ? (bins.get(low - 1)?.volume ?? 0) : -1;
+    const upper = high < maxIndex ? (bins.get(high + 1)?.volume ?? 0) : -1;
     if (lower < 0 && upper < 0) break;
     if (upper > lower) {
       high += 1;
@@ -49,7 +51,10 @@ function valueArea(bins, pocIndex, targetFraction, binSize) {
       accumulated += lower;
     }
   }
-  return { vah: bins.get(high)?.high ?? (high + 1) * binSize, val: bins.get(low)?.low ?? low * binSize };
+  return {
+    vah: bins.get(high)?.high ?? (high + 1) * binSize,
+    val: bins.get(low)?.low ?? low * binSize
+  };
 }
 
 export function buildVolumeDeltaProfile(rawTrades, options = {}) {
@@ -160,7 +165,10 @@ export function detectOrderFlowSignals({ trades, candles, binSize, valueAreaPerc
     }
   }
 
-  const candleTrades = decisionTime === undefined || decisionTime === null\n    ? (last.trades || [])\n    : (last.trades || []).filter(trade => Number(trade.timestamp) <= Number(decisionTime));\n  const lastDelta = candleDelta(candleTrades);
+  const candleTrades = decisionTime === undefined || decisionTime === null
+    ? (last.trades || [])
+    : (last.trades || []).filter(trade => Number(trade.timestamp) <= Number(decisionTime));
+  const lastDelta = candleDelta(candleTrades);
   const candleRange = last.high - last.low;
   const closeLocation = candleRange ? (last.close - last.low) / candleRange : 0.5;
   const deltaPct = lastDelta.total ? (lastDelta.delta / lastDelta.total) * 100 : 0;
