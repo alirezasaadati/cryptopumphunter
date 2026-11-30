@@ -46,7 +46,8 @@ test("normalizes fills with an explicit base quantity multiplier", () => {
   assert.equal(normalized.length, 2);
   assert.equal(normalized[0].quantity, 0.02);
   assert.equal(normalized[1].quantity, 0.03);
-  assert.equal(normalized[0].reportedSide, "buy");\n  assert.equal("aggressorSide" in normalized[0], false);
+  assert.equal(normalized[0].reportedSide, "buy");
+  assert.equal("aggressorSide" in normalized[0], false);
   assert.throws(() => adapter.normalizeFills([], {}), /baseQuantityMultiplier/);
 });
 
