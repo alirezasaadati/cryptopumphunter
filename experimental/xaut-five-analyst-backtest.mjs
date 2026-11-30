@@ -60,7 +60,7 @@ function tradeEnsemble(h1,m15,h4,from,to){
     while(h1i+1<h1.length&&h1[h1i+1].time+H1<=closeTime)h1i++;
     while(h4i+1<h4.length&&h4[h4i+1].time+H4<=closeTime)h4i++;
     if(closeTime<=activeUntil)continue;
-    const hh=h1.slice(0,h1i+1), mm=m15.slice(0,i+1), hhh=h4.slice(0,h4i+1);
+    const hh=h1.slice(Math.max(0,h1i-299),h1i+1), mm=m15.slice(Math.max(0,i-119),i+1), hhh=h4.slice(Math.max(0,h4i-249),h4i+1);
     if(hh.length<60||mm.length<60||hhh.length<55)continue;
     const decision=analyzeXautEnsemble({h1:hh,m15:mm,h4:hhh});
     decisions.push(decision); counts[decision.decision]++;
