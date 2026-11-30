@@ -38,3 +38,21 @@ node --test scripts/toobit-paper-engine.test.mjs
 ```
 
 Before any real exchange integration is considered, paper results must be independently audited and a separate explicitly approved execution design would be required.
+
+
+## Scheduled operation and durable recovery
+
+The experimental Worker branch enables `TOOBIT_PAPER_ENABLED=true` and uses the repository's existing five-minute Cron trigger. The paper cycle:
+
+1. Acquires a Durable Object lock so overlapping Cron events cannot update the same portfolio concurrently.
+2. Discovers active linear USDT-M contracts from public `exchangeInfo`.
+3. Reads closed 15m, 1h, and 4h candles from public market-data endpoints.
+4. Evaluates the existing five-analyst ensemble and simulates entries/exits only on closed candles.
+5. Saves the portfolio, open positions, closed-trade history, and per-symbol candle checkpoints in the existing SQLite-backed Durable Object.
+6. Writes a compact latest-cycle report and retains the last 100 reports.
+
+After a Worker restart, the next scheduled cycle reloads the persisted state and continues from the saved candle checkpoints. A read-only report endpoint is available at `GET /paper/report`; it requires the existing setup authorization and does not expose account credentials.
+
+## Important deployment boundary
+
+These changes are committed only to `experiment/xaut-orderblock-engine-v1`. They have not been deployed to Cloudflare. Deploying this branch is a separate action and will start the scheduled paper scanner; it will not place Toobit orders or touch a real account.
