@@ -3,6 +3,7 @@ import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertS
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
+import { runToobitPaperCycle } from "../experimental/toobit-paper-scheduler.mjs";
 
 const CONFIG = {
   VERSION: "11.2.0",
@@ -206,6 +207,11 @@ function mainMenuForChat(env, chatId) {
 export default {
   async scheduled(event, env, ctx) {
     env = withQuotaAwareKV(env);
+    if (env.TOOBIT_PAPER_ENABLED === "true") {
+      ctx.waitUntil(runToobitPaperCycle(env).catch(error => {
+        console.error("TOOBIT_PAPER_CYCLE_FAILED", String(error?.message || error));
+      }));
+    }
     if (SIGNAL_ISSUANCE_PAUSED) {
       console.log("SIGNAL_ISSUANCE_PAUSED: scheduled signal scan skipped.");
       return;
@@ -2434,7 +2440,7 @@ export class SignalDeliveryCoordinator {
   }
   async fetch(request){
     const url=new URL(request.url);
-    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/signals/register","/signals/list","/trades/list","/trades/update"].includes(url.pathname))return new Response("Not found",{status:404});
+    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/signals/register","/signals/list","/trades/list","/trades/update","/paper/state/load","/paper/state/save","/paper/report/latest"].includes(url.pathname))return new Response("Not found",{status:404});
     const expectedSecret=getSignalDeliverySecret(this.env);
     const suppliedSecret=request.headers.get("x-signal-delivery-secret");
     if(!(await verifySignalDeliverySecret(suppliedSecret,expectedSecret)))return Response.json({ok:false,error:"Unauthorized."},{status:401});
@@ -2442,6 +2448,31 @@ export class SignalDeliveryCoordinator {
     try{payload=await request.json()}catch{return Response.json({ok:false,error:"Invalid JSON payload."},{status:400});}
     return this.serial(async()=>{
       try{
+        if(url.pathname==="/paper/state/load"){
+          const state=await this.ctx.storage.get("toobit-paper-state-v1")||null;
+          const report=await this.ctx.storage.get("toobit-paper-report-latest")||null;
+          return Response.json({ok:true,state,report});
+        }
+        if(url.pathname==="/paper/state/save"){
+          const state=payload.state;
+          const report=payload.report;
+          if(!state||state.mode!=="paper"||state.state?.mode!=="paper"||
+            state.state?.config?.mode!=="paper"||Number(state.state?.config?.leverage)>10||
+            !Array.isArray(state.state?.positions)||!Array.isArray(state.state?.closedTrades)||
+            !report||report.mode!=="paper"){
+            return Response.json({ok:false,error:"Invalid or unsafe paper state payload."},{status:400});
+          }
+          const history=await this.ctx.storage.get("toobit-paper-report-history")||[];
+          await this.ctx.storage.transaction(async transaction=>{
+            await transaction.put("toobit-paper-state-v1",state);
+            await transaction.put("toobit-paper-report-latest",report);
+            await transaction.put("toobit-paper-report-history",[...history,report].slice(-100));
+          });
+          return Response.json({ok:true,saved:true,closedTrades:state.state.closedTrades.length,openPositions:state.state.positions.length});
+        }
+        if(url.pathname==="/paper/report/latest"){
+          return Response.json({ok:true,report:await this.ctx.storage.get("toobit-paper-report-latest")||null});
+        }
         if(url.pathname==="/kv-write/allow"){
           const today=quotaDayKey();
           const paused=await this.ctx.storage.get("kv-daily-write-pause");
