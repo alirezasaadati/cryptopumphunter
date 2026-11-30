@@ -23,7 +23,7 @@ test("selects eligible perpetuals dynamically by quote volume", async () => {
   const universe = await adapter.getDynamicPerpetualUniverse({ limit: 2 });
   assert.deepEqual(universe.map(x => x.symbol), ["PF_BUSD", "PF_AUSD"]);
   assert.equal(calls.length, 1);
-  assert.match(calls[0].url, /\/tickers$/);
+  assert.ok(calls[0].url.includes("/api/history/v3/market/PF_XBTUSD/executions"));
 });
 
 test("requests public history using symbol and lastTime", async () => {
