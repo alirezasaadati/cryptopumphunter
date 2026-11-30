@@ -95,7 +95,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
         // the checkpoint should have appeared unless the endpoint has a gap.
         if (state.lastTime && pageOldest < Date.parse(state.lastTime)) break;
       }
-      if (state.lastTradeId && !reachedCheckpoint && collected.size >= 100) {
+      if (state.lastTradeId && !reachedCheckpoint) {
         summary.gaps.push({ symbol, reason: "checkpoint_not_found_within_public_history_pages", lastTradeId: state.lastTradeId });
       }
       const rows = [...collected.entries()]
