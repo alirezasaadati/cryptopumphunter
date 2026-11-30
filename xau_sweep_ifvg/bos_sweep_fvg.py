@@ -37,8 +37,6 @@ def confirmed_pivots(d,left=2,right=2):
 def build_setups(m5,rr=2.0,max_stop_pct=1.0):
     m15=resample(m5,"15min"); h1=resample(m5,"1h")
     sh,sl=confirmed_pivots(m15)
-    ph_by_confirm={i:v for i,v in sh}; pl_by_confirm={i:v for i,v in sl}
-    hph_by_confirm={i:v for i,v in hh}; hpl_by_confirm={i:v for i,v in hl}
     setups=[]; state=None; last_bos=None
     # Evaluate only fully closed M15 bars; map signal to first M5 bar after close.
     m5_ns=m5.index.asi8
