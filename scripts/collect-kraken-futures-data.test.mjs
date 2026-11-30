@@ -72,3 +72,50 @@ test("incremental collection overlaps checkpoint and deduplicates execution UIDs
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("resumes a paginated backfill from its persisted continuation token", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-execution-"));
+  try {
+    const makeApi = (pageFn) => ({
+      getDynamicPerpetualUniverse: async () => [{ symbol: "PF_XBTUSD" }],
+      getPublicExecutionEvents: pageFn,
+      normalizePublicExecutionEvents: events => events.map(e => ({
+        executionUid: e.event.Execution.execution.uid,
+        timestamp: e.timestamp,
+        price: 100,
+        quoteVolume: 200,
+        aggressorSide: e.event.Execution.execution.takerOrder.direction.toLowerCase()
+      }))
+    });
+    const first = makeApi(async ({ continuationToken, since }) => {
+      assert.equal(continuationToken, undefined);
+      assert.equal(since, 0);
+      return { elements: [execution("page-1", 1000)], continuationToken: "cursor-2" };
+    });
+    const firstResult = await collectCycle({
+      api: first, dataDir: dir, limit: 1, initialSinceMs: 0,
+      maxPagesPerSymbol: 1, requestDelayMs: 0
+    });
+    assert.equal(firstResult.continuationsPending, 1);
+    const checkpoint = JSON.parse(await readFile(path.join(dir, "checkpoints", "PF_XBTUSD.json"), "utf8"));
+    assert.equal(checkpoint.continuationToken, "cursor-2");
+    assert.equal(checkpoint.continuationSince, 0);
+
+    const second = makeApi(async ({ continuationToken, since }) => {
+      assert.equal(continuationToken, "cursor-2");
+      assert.equal(since, 0);
+      return { elements: [execution("page-2", 2000, "Sell")], continuationToken: null };
+    });
+    const secondResult = await collectCycle({
+      api: second, dataDir: dir, limit: 1, initialSinceMs: 0,
+      maxPagesPerSymbol: 1, requestDelayMs: 0
+    });
+    assert.equal(secondResult.appended, 1);
+    const raw = await readFile(path.join(dir, "raw-executions", "PF_XBTUSD.ndjson"), "utf8");
+    assert.deepEqual(raw.trim().split("\n").map(line => JSON.parse(line).executionUid), ["page-1", "page-2"]);
+    const completed = JSON.parse(await readFile(path.join(dir, "checkpoints", "PF_XBTUSD.json"), "utf8"));
+    assert.equal("continuationToken" in completed, false);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
