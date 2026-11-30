@@ -32,7 +32,11 @@ const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOStri
 const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
 if (!Number.isFinite(MIN_QUOTE_VOLUME) || MIN_QUOTE_VOLUME < 0) throw new Error("--min-quote-volume must be >= 0");
 if (!Number.isFinite(INITIAL_SINCE_MS)) throw new Error("--since must be a valid ISO date");
-const ONCE = process.argv.includes("--once");\nconst MAX_RETRIES = Number(arg("retries", "4"));\nconst REQUEST_DELAY_MS = Number(arg("request-delay-ms", "250"));\nif (!Number.isInteger(MAX_RETRIES) || MAX_RETRIES < 0) throw new Error("--retries must be a non-negative integer");\nif (!Number.isFinite(REQUEST_DELAY_MS) || REQUEST_DELAY_MS < 0) throw new Error("--request-delay-ms must be >= 0");
+const ONCE = process.argv.includes("--once");
+const MAX_RETRIES = Number(arg("retries", "4"));
+const REQUEST_DELAY_MS = Number(arg("request-delay-ms", "250"));
+if (!Number.isInteger(MAX_RETRIES) || MAX_RETRIES < 0) throw new Error("--retries must be a non-negative integer");
+if (!Number.isFinite(REQUEST_DELAY_MS) || REQUEST_DELAY_MS < 0) throw new Error("--request-delay-ms must be >= 0");
 const adapter = new KrakenFuturesPublicAdapter();
 
 async function sleep(ms) {
@@ -58,7 +62,8 @@ async function readState(file) {
 }
 async function atomicJson(file, value) {
   const temp = `${file}.tmp`;
-  await writeFile(temp, JSON.stringify(value, null, 2) + "\n");
+  await writeFile(temp, JSON.stringify(value, null, 2) + "
+");
   await rename(temp, file);
 }
 function safeSymbol(symbol) {
@@ -70,7 +75,8 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
   await mkdir(rawDir, { recursive: true });
   const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
   await appendFile(path.join(dataDir, "universe-snapshots.ndjson"),
-    JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
+    JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "
+");
 
   const summary = { symbols: universe.length, received: 0, appended: 0, pages: 0, errors: [] };
   for (const instrument of universe) {
@@ -102,13 +108,16 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
           if (!recentUids.has(execution.executionUid)) pending.set(execution.executionUid, { symbol, source: "kraken_public_execution_events", capturedAt: new Date().toISOString(), ...execution });
           if (execution.timestamp > maxTimestamp) maxTimestamp = execution.timestamp;
         }
-        continuationToken = page.continuationToken || undefined;\n        if (continuationToken && requestDelayMs > 0) await sleep(requestDelayMs);
+        continuationToken = page.continuationToken || undefined;
+        if (continuationToken && requestDelayMs > 0) await sleep(requestDelayMs);
         if (pages >= 1000 && continuationToken) throw new Error("pagination safety limit reached; cycle stopped before checkpoint update");
       } while (continuationToken);
 
       const rows = [...pending.values()].sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
       if (rows.length) {
-        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
+        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("
+") + "
+");
         summary.appended += rows.length;
       }
       const nextUids = [...recentUids, ...rows.map(row => row.executionUid)].slice(-5000);
