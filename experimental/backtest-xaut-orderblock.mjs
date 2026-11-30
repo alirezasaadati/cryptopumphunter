@@ -113,6 +113,48 @@ const summarize = list => {
     profitFactor: grossLoss ? grossWin / grossLoss : grossWin ? null : 0,
   };
 };
+const splitAt = cutoff + Math.floor(DAYS * 2 / 3) * DAY;
+const variants = [
+  { name: "baseline_65_1.2", minimumObScore: 65, displacementAtr: 1.2 },
+  { name: "score_60", minimumObScore: 60, displacementAtr: 1.2 },
+  { name: "score_70", minimumObScore: 70, displacementAtr: 1.2 },
+  { name: "score_75", minimumObScore: 75, displacementAtr: 1.2 },
+  { name: "displacement_1.4", minimumObScore: 65, displacementAtr: 1.4 },
+  { name: "score70_disp1.4", minimumObScore: 70, displacementAtr: 1.4 },
+];
+const trainH1 = h1.filter(c => c.time < splitAt);
+const trainM15 = m15.filter(c => c.time < splitAt);
+const testH1 = h1.filter(c => c.time >= splitAt - WARMUP_DAYS * DAY);
+const testM15 = m15.filter(c => c.time >= splitAt - WARMUP_DAYS * DAY);
+const walkForward = variants.map(v => {
+  const trainResult = runXautOrderBlockBacktest(trainH1, trainM15, {
+    feePerSide: FEE, slippagePerSide: SLIPPAGE,
+    minimumObScore: v.minimumObScore, displacementAtr: v.displacementAtr,
+  });
+  const testResult = runXautOrderBlockBacktest(testH1, testM15, {
+    feePerSide: FEE, slippagePerSide: SLIPPAGE,
+    minimumObScore: v.minimumObScore, displacementAtr: v.displacementAtr,
+  });
+  const trainTrades = trainResult.trades.filter(t => t.entryTime >= cutoff && t.entryTime < splitAt);
+  const testTrades = testResult.trades.filter(t => t.entryTime >= splitAt && t.entryTime < now);
+  return {
+    name: v.name,
+    parameters: { minimumObScore: v.minimumObScore, displacementAtr: v.displacementAtr },
+    train: summarize(trainTrades),
+    holdout: summarize(testTrades),
+    trainLong: summarize(trainTrades.filter(t => t.side === "LONG")),
+    trainShort: summarize(trainTrades.filter(t => t.side === "SHORT")),
+    holdoutLong: summarize(testTrades.filter(t => t.side === "LONG")),
+    holdoutShort: summarize(testTrades.filter(t => t.side === "SHORT")),
+  };
+});
+const walkForwardPeriod = {
+  trainFrom: new Date(cutoff).toISOString(),
+  trainTo: new Date(splitAt).toISOString(),
+  holdoutFrom: new Date(splitAt).toISOString(),
+  holdoutTo: new Date(now).toISOString(),
+};
+
 const report = {
   symbol: SYMBOL,
   contract: {
@@ -145,6 +187,8 @@ const report = {
   long: summarize(long),
   short: summarize(short),
   rejected: result.rejected,
+  walkForwardPeriod,
+  walkForward,
   trades,
 };
 await mkdir("artifacts", { recursive: true });
@@ -166,6 +210,15 @@ const md = [
   "| Net R | " + n(report.summary.netR) + " | " + n(report.long.netR) + " | " + n(report.short.netR) + " |",
   "| Expectancy R | " + n(report.summary.expectancyR) + " | " + n(report.long.expectancyR) + " | " + n(report.short.expectancyR) + " |",
   "| Profit factor | " + (report.summary.profitFactor === null ? "∞" : n(report.summary.profitFactor)) + " | " + (report.long.profitFactor === null ? "∞" : n(report.long.profitFactor)) + " | " + (report.short.profitFactor === null ? "∞" : n(report.short.profitFactor)) + " |",
+  "",
+  "",
+  "## Walk-forward parameter sensitivity (in-sample train vs untouched holdout)",
+  "Train: " + walkForwardPeriod.trainFrom + " to " + walkForwardPeriod.trainTo,
+  "Holdout: " + walkForwardPeriod.holdoutFrom + " to " + walkForwardPeriod.holdoutTo,
+  "",
+  "| Variant | Train trades | Train Net R | Train PF | Holdout trades | Holdout Net R | Holdout PF |",
+  "|---|---:|---:|---:|---:|---:|---:|",
+  ...walkForward.map(v => "| " + v.name + " | " + v.train.trades + " | " + n(v.train.netR) + " | " + (v.train.profitFactor === null ? "∞" : n(v.train.profitFactor)) + " | " + v.holdout.trades + " | " + n(v.holdout.netR) + " | " + (v.holdout.profitFactor === null ? "∞" : n(v.holdout.profitFactor)) + " |"),
   "",
   "Costs include configured fees and slippage. Funding, liquidation, and account-specific margin rules are not modeled. No live orders are sent.",
   "",
