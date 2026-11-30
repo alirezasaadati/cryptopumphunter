@@ -159,7 +159,7 @@ export class KrakenFuturesPublicAdapter {
         }
         const timestamp = Date.parse(fill.time);
         if (!Number.isFinite(timestamp)) throw new TypeError(`fills[${index}].time must be a valid date`);
-        return { timestamp, price, quantity: size * multiplier, aggressorSide };
+        return { timestamp, price, quantity: size * multiplier, reportedSide };
       })
       .sort((a, b) => a.timestamp - b.timestamp);
   }
