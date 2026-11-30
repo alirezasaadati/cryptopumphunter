@@ -50,3 +50,20 @@ test("uses explicit exchange quote notional without guessing a contract multipli
   assert.equal(p.totalDelta, 100);
   assert.equal(p.deltaPercent, 25);
 });
+
+test("keeps VP-only and VP+Delta signal variants distinct", () => {
+  const input = {
+    trades,
+    candles: [
+      { open: 99, high: 100, low: 98, close: 99.5, trades: [] },
+      { open: 100, high: 102, low: 99.5, close: 102,
+        trades: [{ timestamp: 5, price: 101, quantity: 5, aggressorSide: "sell" }] }
+    ],
+    binSize: 1,
+    minScore: 70
+  };
+  const vpOnly = detectOrderFlowSignals({ ...input, variant: "vp_only" });
+  const withDelta = detectOrderFlowSignals({ ...input, variant: "vp_delta" });
+  assert.ok(vpOnly.signals.some(signal => signal.pattern === "POC_RECLAIM"));
+  assert.equal(withDelta.signals.some(signal => signal.pattern === "POC_RECLAIM"), false);
+});
