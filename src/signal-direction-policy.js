@@ -1,8 +1,8 @@
 // Central direction allowlist for all signal creation and delivery paths.
-// LONG and SHORT signals are both enabled; each direction keeps its own
-// existing strategy, scoring, risk, and entry-filter logic unchanged.
+// SHORT-only mode blocks LONG candidates before registration, archive, and delivery.
+// The existing SHORT strategy, scoring, risk, and entry filters remain unchanged.
 export function isAllowedSignalDirection(signal) {
-  return signal?.side === "LONG" || signal?.side === "SHORT";
+  return signal?.side === "SHORT";
 }
 
 export function filterAllowedSignals(signals) {
