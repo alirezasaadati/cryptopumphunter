@@ -1,0 +1,45 @@
+name: XAUT Order Block Engine — validation and backtest
+
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "experimental/xaut-orderblock-engine.mjs"
+      - "experimental/backtest-xaut-orderblock.mjs"
+      - "scripts/xaut-orderblock-engine.test.mjs"
+      - ".github/workflows/xaut-orderblock-engine.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical backtest days (30–365)"
+        required: false
+        default: "180"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-and-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run repository checks and tests
+        run: npm test
+      - name: Run XAUT Futures order block backtest
+        env:
+          XAUT_DAYS: ${{ inputs.days || '180' }}
+          XAUT_FEE: "0.0005"
+          XAUT_SLIPPAGE: "0.0002"
+        run: node experimental/backtest-xaut-orderblock.mjs
+      - name: Upload backtest artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xaut-orderblock-backtest
+          path: artifacts/
+          if-no-files-found: warn
