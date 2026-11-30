@@ -26,7 +26,8 @@ function positiveInt(value, label) {
 const DATA_DIR = path.resolve(arg("data-dir", "data/order-flow"));
 const LIMIT = positiveInt(arg("limit", "25"), "limit");
 const INTERVAL_MS = positiveInt(arg("interval-ms", "15000"), "interval-ms");
-const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));\nconst MAX_PAGES_PER_SYMBOL = positiveInt(arg("max-pages-per-symbol", "1000"), "max-pages-per-symbol");
+const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));
+const MAX_PAGES_PER_SYMBOL = positiveInt(arg("max-pages-per-symbol", "1000"), "max-pages-per-symbol");
 const MIN_QUOTE_VOLUME = Number(arg("min-quote-volume", "0"));
 const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOString());
 const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
