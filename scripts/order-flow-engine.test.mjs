@@ -40,3 +40,13 @@ test("detects a POC reclaim only after a closed candle and positive delta", () =
   assert.ok(result.profile.poc > 0);
   assert.ok(result.signals.some(s => s.pattern === "POC_RECLAIM" && s.direction === "LONG"));
 });
+
+test("uses explicit exchange quote notional without guessing a contract multiplier", () => {
+  const p = buildVolumeDeltaProfile([
+    { timestamp: 1, price: 100, quoteVolume: 250, aggressorSide: "buy" },
+    { timestamp: 2, price: 100, quoteVolume: 150, aggressorSide: "sell" }
+  ], { binSize: 1 });
+  assert.equal(p.totalVolume, 400);
+  assert.equal(p.totalDelta, 100);
+  assert.equal(p.deltaPercent, 25);
+});
