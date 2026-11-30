@@ -77,7 +77,15 @@ It writes newline-delimited raw fills under `data/order-flow/raw-fills/`, univer
 
 The initial bootstrap only retrieves the endpoint's currently available recent history. It cannot reconstruct months of missing tick data. A full-period price-level Volume Profile backtest requires a complete tick archive from a licensed/independent vendor or a previously running collector. Kraken's public history endpoint is explicitly limited to the latest 100 trades before `lastTime`, within at most the prior 7 days or since the latest trading-engine restart. See the official [Get trade history API documentation](https://docs.kraken.com/api/docs/futures-api/trading/get-history).
 
-## Next integration steps
+
+## Verified Kraken aggressor-side source
+
+For Delta Profile, do not interpret the legacy `history[].side` field as proven aggressor direction: Kraken's public schema lists the field but does not define it as maker or taker side. The collector now uses the public Market History **Get public execution events** endpoint instead. Each execution includes `makerOrder.direction` and `takerOrder.direction`; the taker direction is the aggressor-side input. It also uses the event's `usdValue` as quote notional, so it does not invent a base-asset contract multiplier.
+
+The public execution endpoint supports `since` / `before` timestamps in milliseconds, ascending or descending order, a page size up to 1,000, and a continuation token. The endpoint documentation does not state a retention horizon; availability of a complete 365-day archive must be verified empirically before claiming that period is backtestable. The separate legacy `/history` endpoint is explicitly limited to the latest 100 trades and up to 7 days (or since the latest trading-engine restart).
+
+Collector bootstrap defaults to the previous 7 days; use `--since 2025-11-30T00:00:00Z` to request an earlier start if Kraken has that history available. All raw events remain read-only and are stored locally as NDJSON.
+\n## Next integration steps
 
 1. Verify Kraken Futures public trade feed fields and contract multipliers.
 2. Build a dynamic universe selector from eligible perpetuals ranked by rolling quote volume.
