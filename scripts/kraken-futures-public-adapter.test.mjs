@@ -60,3 +60,42 @@ test("rejects malformed API responses and HTTP failures", async () => {
   });
   await assert.rejects(() => badHttp.getTickers(), /HTTP error: 429/);
 });
+
+test("reads public execution events and normalizes taker direction as aggressor side", async () => {
+  const calls = [];
+  const adapter = new KrakenFuturesPublicAdapter({
+    fetchImpl: async (url, init) => {
+      calls.push({ url, init });
+      return {
+        ok: true, status: 200,
+        headers: { get: name => name.toLowerCase() === "next-continuation-token" ? "page-2" : null },
+        json: async () => ({ len: 1, elements: [{
+          uid: "outer-uid", timestamp: 1761955200000,
+          event: { Execution: { execution: {
+            uid: "execution-uid", timestamp: 1761955200000,
+            price: "100", quantity: "2", usdValue: "200",
+            takerOrder: { direction: "Sell" }
+          } } }
+        }] })
+      };
+    }
+  });
+  const page = await adapter.getPublicExecutionEvents({ tradeable: "PF_XBTUSD", since: 1761955200000, sort: "asc", count: 1000 });
+  assert.equal(page.continuationToken, "page-2");
+  assert.match(calls[0].url, /\\/api\\/history\\/v3\\/market\\/PF_XBTUSD\\/executions/);
+  const normalized = adapter.normalizePublicExecutionEvents(page.elements);
+  assert.deepEqual(normalized[0], {
+    timestamp: 1761955200000, price: 100, quoteVolume: 200,
+    aggressorSide: "sell", executionUid: "execution-uid"
+  });
+});
+
+test("rejects public execution events without taker direction or USD notional", () => {
+  const adapter = new KrakenFuturesPublicAdapter({ fetchImpl: mockFetch({}) });
+  assert.throws(() => adapter.normalizePublicExecutionEvents([{
+    timestamp: 1, event: { Execution: { execution: {
+      uid: "x", timestamp: 1, price: "100", usdValue: "100",
+      takerOrder: { direction: "Unknown" }
+    } } }
+  }]), /takerOrder.direction/);
+});
