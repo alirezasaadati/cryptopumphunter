@@ -62,7 +62,7 @@ def download_archive_history():
                 matches = [n for n in zf.namelist()
                            if n.lower().endswith((".csv", ".txt"))
                            and PAIR.lower() in n.lower()
-                           and re.search(r"[_-]1(?:m)?\\.(?:csv|txt)$", n.lower())]
+                           and re.search(r"[_-]1(?:m)?\.(?:csv|txt)$", n.lower())]
                 # Some archive variants put the interval in a parent folder.
                 if not matches:
                     matches = [n for n in zf.namelist()
@@ -101,14 +101,15 @@ def fetch_api_fallback():
     return df, {"source":"Kraken public OHLC API","coverage":"LIMITED: API returns at most 720 recent candles","archives":[]}
 
 def rma(series, length):
-    # Wilder's RMA, matching ta.rma/ta.atr/ta.rsi behavior.
+    # Wilder RMA seeded with the first length non-NaN observations, as in Pine ta.rma.
     x = series.astype(float).to_numpy()
     out = np.full(len(x), np.nan)
-    if len(x) < length: return pd.Series(out, index=series.index)
-    seed = np.nanmean(x[:length])
-    out[length-1] = seed
+    valid = np.flatnonzero(np.isfinite(x))
+    if len(valid) < length: return pd.Series(out, index=series.index)
+    seed_idx = valid[length-1]
+    out[seed_idx] = float(np.mean(x[valid[:length]]))
     alpha = 1.0 / length
-    for i in range(length, len(x)):
+    for i in range(seed_idx + 1, len(x)):
         out[i] = out[i-1] + alpha * (x[i] - out[i-1]) if np.isfinite(x[i]) else out[i-1]
     return pd.Series(out, index=series.index)
 
@@ -174,7 +175,7 @@ def run_one(base, minutes):
     d["lastPL"],d["prevPL"] = pivot_levels(d,5)
     struct_up = d.lastPL.notna() & d.prevPL.notna() & (d.lastPL > d.prevPL)
     trend_up = (d.close > d.ema) & (struct_up | d.prevPL.isna())
-    htf = make_htf(d)
+    htf = make_htf(base)
     d = d.join(htf[["htf_up"]].reindex(d.index,method="ffill"))
     htf_up = d.htf_up.fillna(False)
     support = d.lastPL
