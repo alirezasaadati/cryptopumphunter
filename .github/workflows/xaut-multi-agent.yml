@@ -1,0 +1,25 @@
+name: XAUT Multi-Agent Ensemble — validation
+on:
+  push:
+    branches:
+      - experiment/xaut-orderblock-engine-v1
+    paths:
+      - "experimental/xaut-multi-agent.mjs"
+      - "scripts/xaut-multi-agent.test.mjs"
+      - ".github/workflows/xaut-multi-agent.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check
+        run: node --check experimental/xaut-multi-agent.mjs
+      - name: Run ensemble tests
+        run: node --test scripts/xaut-multi-agent.test.mjs
