@@ -62,8 +62,7 @@ async function readState(file) {
 }
 async function atomicJson(file, value) {
   const temp = `${file}.tmp`;
-  await writeFile(temp, JSON.stringify(value, null, 2) + "
-");
+  await writeFile(temp, JSON.stringify(value, null, 2) + "\n");
   await rename(temp, file);
 }
 function safeSymbol(symbol) {
@@ -75,8 +74,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
   await mkdir(rawDir, { recursive: true });
   const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
   await appendFile(path.join(dataDir, "universe-snapshots.ndjson"),
-    JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "
-");
+    JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
 
   const summary = { symbols: universe.length, received: 0, appended: 0, pages: 0, errors: [] };
   for (const instrument of universe) {
@@ -97,7 +95,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
         ? Math.max(0, Number(state.lastTimestamp) - 1000)
         : initialSinceMs;
       do {
-        const page = await api.getPublicExecutionEvents({
+        const page = await getExecutionPageWithRetry(api({
           tradeable: symbol, since, sort: "asc", count: pageSize, continuationToken
         });
         pages += 1;
@@ -115,9 +113,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
 
       const rows = [...pending.values()].sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
       if (rows.length) {
-        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("
-") + "
-");
+        await appendFile(outputFile, rows.map(row => JSON.stringify(row)).join("\n") + "\n");
         summary.appended += rows.length;
       }
       const nextUids = [...recentUids, ...rows.map(row => row.executionUid)].slice(-5000);
