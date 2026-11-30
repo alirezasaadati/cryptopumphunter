@@ -31,7 +31,7 @@ test("initial collection persists public execution events and checkpoint", async
         aggressorSide: e.event.Execution.execution.takerOrder.direction.toLowerCase()
       }))
     };
-    const result = await collectCycle({ api, dataDir: dir, limit: 1, initialSinceMs: 0 });
+    const result = await collectCycle({ api, dataDir: dir, limit: 1, initialSinceMs: 0, requestDelayMs: 0 });
     assert.equal(result.appended, 2);
     const raw = await readFile(path.join(dir, "raw-executions", "PF_XBTUSD.ndjson"), "utf8");
     assert.deepEqual(raw.trim().split("\n").map(line => JSON.parse(line).executionUid), ["u1", "u2"]);
