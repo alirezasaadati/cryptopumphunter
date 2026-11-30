@@ -7,6 +7,9 @@ on:
     paths:
       - "experimental/toobit-paper-engine.mjs"
       - "experimental/toobit-five-analyst-paper-runner.mjs"
+      - "experimental/toobit-paper-scheduler.mjs"
+      - "src/index.js"
+      - "wrangler.toml"
       - "experimental/xaut-multi-agent.mjs"
       - "scripts/toobit-paper-engine.test.mjs"
       - ".github/workflows/toobit-paper-tests.yml"
@@ -27,5 +30,7 @@ jobs:
         run: |
           node --check experimental/toobit-paper-engine.mjs
           node --check experimental/toobit-five-analyst-paper-runner.mjs
+          node --check experimental/toobit-paper-scheduler.mjs
+          node --check src/index.js
       - name: Run paper engine tests
         run: node --test scripts/toobit-paper-engine.test.mjs
