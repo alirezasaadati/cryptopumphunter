@@ -1,5 +1,8 @@
 name: XAU PF_XAUUSD experimental backtest
 on:
+  push:
+    branches:
+      - test/xau-sweep-ifvg
   workflow_dispatch:
     inputs:
       days:
@@ -12,6 +15,8 @@ jobs:
   backtest:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      DAYS: ${{ inputs.days || '60' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -20,9 +25,9 @@ jobs:
       - name: Install dependencies
         run: pip install -r xau_sweep_ifvg/requirements.txt
       - name: Run backtest
-        run: python xau_sweep_ifvg/backtest.py --days "${{ inputs.days }}" --out reports/xau_pf_xauusd_${{ inputs.days }}d
+        run: python xau_sweep_ifvg/backtest.py --days "$DAYS" --out "reports/xau_pf_xauusd_${DAYS}d"
       - name: Upload report
         uses: actions/upload-artifact@v4
         with:
-          name: xau-pf-xauusd-${{ inputs.days }}d-report
+          name: xau-pf-xauusd-${{ inputs.days || '60' }}d-report
           path: reports/
