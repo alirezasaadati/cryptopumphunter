@@ -77,3 +77,21 @@ test("does not reopen a position on the same candle that closed it", () => {
   assert.equal(engine.summary.openPositions, 0);
   assert.equal(engine.summary.closedTrades, 1);
 });
+
+test("paper state survives export and restore, including open positions", () => {
+  const original = new PaperTradingEngine({ initialBalance: 1000, feePerSide: 0, slippagePerSide: 0 });
+  original.onClosedCandle({ symbol: "BTC-SWAP-USDT", candle: candle(Date.UTC(2026,0,4), 100, 100.5, 99.5, 100), decision: signal("LONG", 99) });
+  const snapshot = original.exportState();
+  const restored = new PaperTradingEngine({ initialBalance: 1000, feePerSide: 0, slippagePerSide: 0 }).restoreState(snapshot);
+  assert.equal(restored.summary.openPositions, 1);
+  assert.equal(restored.positions.get("BTC-SWAP-USDT").entry, 100);
+  assert.equal(restored.summary.balance, original.summary.balance);
+});
+
+test("paper runner restores its per-symbol checkpoint", () => {
+  const first = new XautFiveAnalystPaperTrader();
+  const snap = first.snapshot();
+  snap.lastProcessed = [["BTC-SWAP-USDT", 123456789]];
+  const second = new XautFiveAnalystPaperTrader().restore(snap);
+  assert.equal(second.lastProcessed.get("BTC-SWAP-USDT"), 123456789);
+});
