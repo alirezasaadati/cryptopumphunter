@@ -1,4 +1,4 @@
-name: AMD FVG research tests
+name: AMD FVG research tests and smoke backtest
 on:
   push:
     branches: [research/amd-fvg-backtest]
@@ -16,3 +16,20 @@ jobs:
         with:
           node-version: 22
       - run: npm run test:amd-fvg
+  smoke-backtest:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download Kraken Futures candles and run 60-day baseline
+        run: node research/amd-fvg/run.mjs 60 10
+      - name: Upload raw trades and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: amd-fvg-kraken-60d-smoke
+          path: research/amd-fvg/output/
+          if-no-files-found: error
