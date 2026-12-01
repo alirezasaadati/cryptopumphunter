@@ -1,0 +1,30 @@
+name: Alpha Scalper Kraken 30d backtest
+on:
+  push:
+    branches: [research/alpha-scalper-kraken-30d]
+    paths:
+      - 'research/alpha-scalper-kraken-30d/**'
+      - '.github/workflows/alpha-scalper-kraken-30d.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pandas numpy requests
+      - name: Run Kraken Futures backtest
+        run: python research/alpha-scalper-kraken-30d/backtest.py
+      - name: Upload report and trades
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-scalper-kraken-30d
+          path: research/alpha-scalper-kraken-30d/output/
+          if-no-files-found: error
