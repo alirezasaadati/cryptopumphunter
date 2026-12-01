@@ -139,6 +139,7 @@ export function replayVariant(executions, options) {
   while (i < candles.length - 1) {
     const current = candles[i];
     const cutoff = current.closeTime;
+    if (options.signalStartTime !== undefined && cutoff < options.signalStartTime) { i += 1; continue; }
     const windowStart = cutoff - options.profileHours * 3600000;
     while (tradeEnd < executions.length && executions[tradeEnd].timestamp <= cutoff) tradeEnd += 1;
     while (tradeStart < tradeEnd && executions[tradeStart].timestamp < windowStart) tradeStart += 1;
@@ -193,7 +194,7 @@ async function main() {
   const report = {
     generatedAt: new Date().toISOString(),
     assumptions: base,
-    coverageNote: "Duration coverage is checked; event-level gap completeness is not yet audited.",
+    coverageNote: "Each requested window includes profile warm-up data before the scoring start. Duration coverage is checked; event-level gap completeness and historical listing/survivorship bias are not fully audited.",
     requestedDays: daysList,
     data: {},
     results: [],
@@ -214,17 +215,21 @@ async function main() {
     for (const dataset of datasets) {
       const latest = dataset.executions[dataset.executions.length - 1].timestamp;
       const start = latest - days * DAY_MS;
-      const windowTrades = dataset.executions.filter(t => t.timestamp >= start && t.timestamp <= latest);
-      const coverageDays = windowTrades.length
-        ? (windowTrades[windowTrades.length - 1].timestamp - windowTrades[0].timestamp) / DAY_MS
+      const windowTrades = dataset.executions.filter(t => t.timestamp >= start - base.profileHours * 3600000 && t.timestamp <= latest);
+      const inRequestedWindow = dataset.executions.filter(t => t.timestamp >= start && t.timestamp <= latest);
+      const observedStart = inRequestedWindow[0]?.timestamp;
+      const observedEnd = inRequestedWindow.at(-1)?.timestamp;
+      const coverageDays = observedStart !== undefined && observedEnd !== undefined
+        ? Math.max(0, (observedEnd - Math.max(start, observedStart)) / DAY_MS)
         : 0;
-      const durationEligible = coverageDays >= days * 0.98;
+      const durationEligible = observedStart !== undefined && observedStart <= start + days * DAY_MS * 0.02 &&
+        observedEnd !== undefined && observedEnd >= latest - DAY_MS;
       for (const variant of VARIANTS) {
         if (!durationEligible) {
           report.results.push({ symbol: dataset.symbol, days, variant, status: "insufficient_duration", coverageDays, overall: null });
           continue;
         }
-        const replay = replayVariant(windowTrades, { ...base, variant });
+        const replay = replayVariant(windowTrades, { ...base, variant, signalStartTime: start });
         const key = `${days}:${variant}`;
         if (!aggregateBuckets.has(key)) aggregateBuckets.set(key, []);
         aggregateBuckets.get(key).push(...replay.trades);
