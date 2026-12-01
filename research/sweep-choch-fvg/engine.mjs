@@ -33,14 +33,14 @@ export function detectSweeps(m15){
   }
   return out;
 }
-function findOpposingObTarget({m5,direction,entry,fvgTime}){
+function findOpposingObTarget({m5,direction,entry,fvgCloseTime}){
   const candidates=[];
   // Only OBs already confirmed by the FVG close are eligible; this avoids future leakage.
-  for(let i=1;i<m5.length-1&&m5[i].time<fvgTime;i++){
+  for(let i=1;i<m5.length-1&&m5[i].time+300000<=fvgCloseTime;i++){
     const ob=m5[i],bullish=ob.close>ob.open;
     const opposing=direction==='LONG'?!bullish:bullish;
     if(!opposing)continue;
-    for(let j=i+1;j<m5.length&&m5[j].time<=fvgTime;j++){
+    for(let j=i+1;j<m5.length&&m5[j].time+300000<=fvgCloseTime;j++){
       const confirmed=direction==='LONG'?m5[j].close<ob.low:m5[j].close>ob.high;
       if(confirmed){
         // The near edge is the first boundary price meets when approaching from entry.
@@ -76,8 +76,8 @@ export function findSetup({m15,m1,m5,feeBpsPerSide=5,slippageBpsPerSide=2}){
     const entry=(fvg.low+fvg.high)/2,stop=sw.extreme;
     const risk=Math.abs(entry-stop);
     if(!risk||(sw.direction==='LONG'?stop>=entry:stop<=entry))continue;
-    const fvgTime=m1[fvg.index].time;
-    const ob=findOpposingObTarget({m5,direction:sw.direction,entry,fvgTime});
+    const fvgTime=m1[fvg.index].time,fvgCloseTime=fvgTime+60000;
+    const ob=findOpposingObTarget({m5,direction:sw.direction,entry,fvgCloseTime});
     if(!ob)continue;
     const target=ob.level,reward=Math.abs(target-entry),rr=reward/risk;
     if(rr<=0)continue;
