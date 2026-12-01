@@ -1,0 +1,73 @@
+name: Kraken RIVER order-flow historical pilot
+
+on:
+  push:
+    branches: [experimental/volume-delta-profile-engine]
+    paths:
+      - ".github/workflows/river-orderflow-backtest.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  river-case-study:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Collect RIVER public executions from contract inception window
+        id: collect
+        shell: bash
+        run: |
+          node scripts/collect-kraken-futures-data.mjs \
+            --once \
+            --symbols PF_RIVERUSD \
+            --since 2025-11-30T00:00:00.000Z \
+            --page-size 1000 \
+            --max-pages-per-symbol 5000 \
+            --request-delay-ms 100
+      - name: Run 60/90/180/365-day RIVER backtests at 15m and 1h
+        if: always()
+        shell: bash
+        run: |
+          if [ ! -s data/order-flow/raw-executions/PF_RIVERUSD.ndjson ]; then
+            echo "No RIVER execution data was collected; cannot run historical replay."
+            exit 1
+          fi
+          node scripts/backtest-volume-delta-profile.mjs \
+            --symbols PF_RIVERUSD \
+            --days 60,90,180,365 \
+            --interval-minutes 15 \
+            --profile-hours 24 \
+            --min-score 70 \
+            --rr 1.5 \
+            --fee-bps 5 \
+            --slippage-bps 2 \
+            --out reports/river-orderflow-15m.json
+          node scripts/backtest-volume-delta-profile.mjs \
+            --symbols PF_RIVERUSD \
+            --days 60,90,180,365 \
+            --interval-minutes 60 \
+            --profile-hours 24 \
+            --min-score 70 \
+            --rr 1.5 \
+            --fee-bps 5 \
+            --slippage-bps 2 \
+            --out reports/river-orderflow-1h.json
+      - name: Upload RIVER raw data and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: river-orderflow-historical-pilot
+          path: |
+            data/order-flow/
+            reports/river-orderflow-15m.json
+            reports/river-orderflow-1h.json
+          if-no-files-found: warn
+          retention-days: 14
