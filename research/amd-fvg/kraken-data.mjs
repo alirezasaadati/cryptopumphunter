@@ -35,7 +35,7 @@ export async function getCandles(symbol,resolution,fromSec,toSec,fetcher=fetch){
   return [...all.values()].sort((a,b)=>a.time-b.time);
 }
 export function validateCandles(candles,resolution){
-  const step=(resolution==='15m'?900:3600)*1000, gaps=[];
+  const step=(resolution==='1m'?60:resolution==='5m'?300:resolution==='15m'?900:3600)*1000, gaps=[];
   for(let i=1;i<candles.length;i++){
     const delta=candles[i].time-candles[i-1].time;
     if(delta<=0) throw new Error('Duplicate/out-of-order candle timestamp');
