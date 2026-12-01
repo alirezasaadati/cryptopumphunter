@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {pivots,detectSweeps,simulate,backtest} from './engine.mjs';
+import {pivots,detectSweeps,findOpposingObTarget,simulate,backtest} from './engine.mjs';
 test('pivot becomes usable only after right-side confirmation candles close',()=>{
   const c=[{high:1,low:0},{high:2,low:1},{high:5,low:2},{high:3,low:1},{high:2,low:0}];
   const p=pivots(c,2,2)[0];assert.equal(p.high,5);assert.equal(p.confirmedAt,4);
@@ -27,4 +27,21 @@ test('same-candle entry and stop is conservatively recorded as stop',()=>{
 });
 test('empty input gives deterministic empty report',()=>{
   const r=backtest({m15:[],m1:[],m5:[]});assert.equal(r.trades,0);assert.equal(r.winRate,0);
+});
+
+test('M5 OB target requires a close through a previously confirmed swing',()=>{
+  const m5=Array.from({length:10},(_,i)=>({time:i*300000,open:10,high:11,low:6,close:10}));
+  m5[2]={...m5[2],high:12,low:5};
+  m5[5]={...m5[5],open:10,close:10.5,high:11.5,low:9};
+  m5[6]={...m5[6],open:5,close:4.5,high:10,low:4};
+  const ob=findOpposingObTarget({m5,direction:'LONG',entry:8,fvgCloseTime:7*300000});
+  assert.equal(ob.level,9);assert.equal(ob.confirmedAt,7*300000);
+});
+test('M5 OB confirmation after FVG close is not used',()=>{
+  const m5=Array.from({length:10},(_,i)=>({time:i*300000,open:10,high:11,low:6,close:10}));
+  m5[2]={...m5[2],high:12,low:5};
+  m5[5]={...m5[5],open:10,close:10.5,high:11.5,low:9};
+  m5[6]={...m5[6],open:5,close:4.5,high:10,low:4};
+  const ob=findOpposingObTarget({m5,direction:'LONG',entry:8,fvgCloseTime:6*300000+60000});
+  assert.equal(ob,null);
 });
