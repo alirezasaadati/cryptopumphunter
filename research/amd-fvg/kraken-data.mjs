@@ -1,5 +1,6 @@
 // Public Kraken Futures market-data client. No credentials required.
-const CHART_BASE='https://futures.kraken.com/api/charts/v1';\nconst DERIVATIVES_BASE='https://futures.kraken.com/derivatives/api/v3';
+const CHART_BASE='https://futures.kraken.com/api/charts/v1';
+const DERIVATIVES_BASE='https://futures.kraken.com/derivatives/api/v3';
 export async function getTradeableSymbols(fetcher=fetch){
   const r=await fetcher(DERIVATIVES_BASE+'/instruments');
   if(!r.ok) throw new Error('Kraken instruments HTTP '+r.status);
