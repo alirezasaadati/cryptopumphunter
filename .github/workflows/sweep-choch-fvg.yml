@@ -1,7 +1,7 @@
 name: M15 Sweep CHoCH FVG research
 on:
   push:
-    branches: [research/m15-sweep-m1-choch-fvg]
+    branches: [research/alpha-scalper-kraken-run]
     paths:
       - 'research/sweep-choch-fvg/**'
       - 'research/amd-fvg/kraken-data.mjs'
