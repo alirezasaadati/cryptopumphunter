@@ -14,10 +14,10 @@ for(const symbol of symbols){
   try{
     const candles=await getCandles(symbol,'15m',start,end);
     const coverage=validateCandles(candles,'15m');
-    output.coverage.push({symbol,...coverage});
+    output.coverage.push({symbol,...coverage,hourlyCandles:contextCoverage.count,hourlyGaps:contextCoverage.gaps.length});
     if(candles.length<100) continue;
     for(const direction of ['LONG','SHORT']){
-      const r=runBacktest(candles,direction);
+      const r=runBacktest(candles,direction,{},context);
       const {tradesLedger,...summary}=r;
       output.reports.push({symbol,...summary});
       await writeFile('research/amd-fvg/output/'+symbol+'-'+direction+'.trades.json',JSON.stringify(tradesLedger));
