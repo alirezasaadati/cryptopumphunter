@@ -15,7 +15,7 @@ Independent research engine. Does not import into or deploy to the live Cloudfla
 - FVG entry is midpoint (50%); no fill is allowed before the candle after FVG confirmation.
 - Stop is at the sweep extreme; no ATR/percentage buffer.
 - Bullish OB: last bearish M5 candle before a later M5 close above its high. Bearish OB: last bullish M5 candle before a later M5 close below its low. The target is the near edge first encountered from entry (bearish OB low for LONG; bullish OB high for SHORT).
-- Only OBs confirmed no later than the FVG close are eligible, preventing future-data leakage.
+- Only OB candles and their confirmation candles whose full 5-minute close is no later than the FVG candle close are eligible, preventing future-data leakage.
 - If entry and stop occur in one M1 candle, stop is assumed. A target cannot be credited in the entry candle because intrabar order is unknown.
 - Only one position per symbol may be open at a time; later setups are skipped while a prior trade is active.
 - Fees/slippage defaults: 5 bps fee and 2 bps slippage per side. These are configurable and are assumptions, not exchange-specific guarantees.
@@ -23,5 +23,5 @@ Independent research engine. Does not import into or deploy to the live Cloudfla
 
 ## Universe and data
 - Kraken Futures PF_* USD perpetuals are ranked by current 24h quote volume (volumeQuote; fallback vol24h × last price). This is a current liquidity ranking, not a historical point-in-time universe, so survivorship/universe bias remains.
-- Missing candle intervals are reported. A symbol with candle gaps is not silently treated as continuous.
+- Missing candle intervals are reported and the affected symbol is excluded from the backtest, preventing signals from being inferred across data gaps. Candle pagination fails loudly rather than silently truncating long histories.
 - Backtest reports are research estimates, not evidence of future profitability.
