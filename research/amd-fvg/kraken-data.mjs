@@ -1,7 +1,7 @@
 // Public Kraken Futures market-data client. No credentials required.
-const BASE='https://futures.kraken.com/api';
+const CHART_BASE='https://futures.kraken.com/api/charts/v1';\nconst DERIVATIVES_BASE='https://futures.kraken.com/derivatives/api/v3';
 export async function getTradeableSymbols(fetcher=fetch){
-  const r=await fetcher(BASE+'/derivatives/api/v3/instruments');
+  const r=await fetcher(DERIVATIVES_BASE+'/instruments');
   if(!r.ok) throw new Error('Kraken instruments HTTP '+r.status);
   const j=await r.json();
   const rows=j.instruments||j;
@@ -14,7 +14,7 @@ export async function getCandles(symbol,resolution,fromSec,toSec,fetcher=fetch){
   if(!step) throw new Error('Unsupported resolution '+resolution);
   const all=new Map(); let cursor=fromSec, pages=0;
   while(cursor<=toSec && pages++<200){
-    const url=BASE+'/charts/v1/trade/'+encodeURIComponent(symbol)+'/'+resolution+
+    const url=CHART_BASE+'/trade/'+encodeURIComponent(symbol)+'/'+resolution+
       '?from='+cursor+'&to='+toSec;
     const r=await fetcher(url);
     if(!r.ok) throw new Error('Kraken candles HTTP '+r.status+' '+symbol);
