@@ -1,0 +1,27 @@
+name: M15 Sweep CHoCH FVG research
+on:
+  push:
+    branches: [research/m15-sweep-m1-choch-fvg]
+    paths:
+      - 'research/sweep-choch-fvg/**'
+      - 'research/amd-fvg/kraken-data.mjs'
+      - '.github/workflows/sweep-choch-fvg.yml'
+  workflow_dispatch:
+jobs:
+  test-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Unit tests
+        run: node --test research/sweep-choch-fvg/engine.test.mjs
+      - name: Kraken Futures 60-day smoke backtest
+        run: node research/sweep-choch-fvg/run.mjs 60 5
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sweep-choch-fvg-kraken-60d
+          path: research/sweep-choch-fvg/output/
+          if-no-files-found: error
