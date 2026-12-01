@@ -14,8 +14,8 @@ Independent research engine. Does not import into or deploy to the live Cloudfla
 - FVG is the standard three-candle imbalance; no minimum size filter.
 - FVG entry is midpoint (50%); no fill is allowed before the candle after FVG confirmation.
 - Stop is at the sweep extreme; no ATR/percentage buffer.
-- Bullish OB: last bearish M5 candle before a later M5 close above its high. Bearish OB: last bullish M5 candle before a later M5 close below its low. The target is the near edge first encountered from entry (bearish OB low for LONG; bullish OB high for SHORT).
-- Only OB candles and their confirmation candles whose full 5-minute close is no later than the FVG candle close are eligible, preventing future-data leakage.
+- Bullish OB: last bearish M5 candle before a later M5 close breaks an already-confirmed M5 swing high. Bearish OB: last bullish M5 candle before a later M5 close breaks an already-confirmed M5 swing low. The target is the near edge first encountered from entry (bearish OB low for LONG; bullish OB high for SHORT).
+- The OB candle and its M5 structure-break confirmation candle must both have fully closed no later than the M1 FVG candle close, preventing future-data leakage.
 - If entry and stop occur in one M1 candle, stop is assumed. A target cannot be credited in the entry candle because intrabar order is unknown.
 - Only one position per symbol may be open at a time; later setups are skipped while a prior trade is active.
 - Fees/slippage defaults: 5 bps fee and 2 bps slippage per side. These are configurable and are assumptions, not exchange-specific guarantees.
