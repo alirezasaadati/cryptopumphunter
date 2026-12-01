@@ -29,6 +29,7 @@ const INTERVAL_MS = positiveInt(arg("interval-ms", "15000"), "interval-ms");
 const COUNT = Math.min(1000, positiveInt(arg("page-size", "1000"), "page-size"));
 const MAX_PAGES_PER_SYMBOL = positiveInt(arg("max-pages-per-symbol", "1000"), "max-pages-per-symbol");
 const MIN_QUOTE_VOLUME = Number(arg("min-quote-volume", "0"));
+const SELECTED_SYMBOLS = [...new Set(arg("symbols", "").split(",").map(s => s.trim().toUpperCase()).filter(Boolean))];
 const INITIAL_SINCE = arg("since", new Date(Date.now() - 7 * 86400000).toISOString());
 const INITIAL_SINCE_MS = Date.parse(INITIAL_SINCE);
 if (!Number.isFinite(MIN_QUOTE_VOLUME) || MIN_QUOTE_VOLUME < 0) throw new Error("--min-quote-volume must be >= 0");
@@ -70,10 +71,27 @@ function safeSymbol(symbol) {
   return String(symbol).replace(/[^A-Za-z0-9_.-]/g, "_");
 }
 
-export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT, requestDelayMs = REQUEST_DELAY_MS, maxPagesPerSymbol = MAX_PAGES_PER_SYMBOL } = {}) {
+export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = LIMIT, minQuoteVolume = MIN_QUOTE_VOLUME, initialSinceMs = INITIAL_SINCE_MS, pageSize = COUNT, requestDelayMs = REQUEST_DELAY_MS, maxPagesPerSymbol = MAX_PAGES_PER_SYMBOL, symbols = SELECTED_SYMBOLS } = {}) {
   const rawDir = path.join(dataDir, "raw-executions");
   await mkdir(rawDir, { recursive: true });
-  const universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
+  let universe;
+  if (symbols?.length) {
+    if (typeof api.getTickers !== "function") throw new Error("Explicit --symbols selection requires getTickers() for contract validation");
+    const requested = [...new Set(symbols.map(symbol => String(symbol).trim().toUpperCase()).filter(Boolean))];
+    const tickers = await api.getTickers();
+    const bySymbol = new Map(tickers.map(ticker => [String(ticker.symbol || "").toUpperCase(), ticker]));
+    const missing = requested.filter(symbol => {
+      const ticker = bySymbol.get(symbol);
+      return !ticker || String(ticker.tag || "").toLowerCase() !== "perpetual" || ticker.suspended === true;
+    });
+    if (missing.length) throw new Error(`Requested symbols are not active Kraken perpetuals: ${missing.join(", ")}`);
+    universe = requested.map(symbol => {
+      const ticker = bySymbol.get(symbol);
+      return { symbol, quoteVolume24h: Number(ticker.volumeQuote || 0), last: Number(ticker.last || 0) || null };
+    });
+  } else {
+    universe = await api.getDynamicPerpetualUniverse({ limit, minQuoteVolume });
+  }
   await appendFile(path.join(dataDir, "universe-snapshots.ndjson"),
     JSON.stringify({ capturedAt: new Date().toISOString(), symbols: universe }) + "\n");
 
@@ -147,7 +165,7 @@ export async function collectCycle({ api = adapter, dataDir = DATA_DIR, limit = 
 async function main() {
   do {
     const started = Date.now();
-    try { console.log(JSON.stringify({ at: new Date().toISOString(), ...(await collectCycle({})) })); }
+    try { console.log(JSON.stringify({ at: new Date().toISOString(), ...(await collectCycle({ symbols: SELECTED_SYMBOLS })) })); }
     catch (error) {
       console.error(JSON.stringify({ at: new Date().toISOString(), fatal: String(error?.message || error) }));
       if (ONCE) process.exitCode = 1;
