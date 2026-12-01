@@ -70,3 +70,5 @@ node research/amd-fvg/run.mjs 365
 An optional second argument limits the number of symbols for a smoke test. Output is written to `research/amd-fvg/output/` and should not be committed.
 
 The first implementation is a research prototype. It has not yet been run against downloaded Kraken candles in this environment; no performance result is claimed. The test workflow is configured to run on pushes to this research branch.
+
+Engine syntax fix committed; CI rerun is expected on this branch.
