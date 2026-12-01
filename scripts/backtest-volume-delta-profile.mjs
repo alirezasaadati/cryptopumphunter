@@ -7,7 +7,9 @@
  * fixed R-multiple target, stop-first if TP and SL touch in the same candle.
  * Fees/slippage are explicit command-line bps inputs (default zero).
  */
-import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
+import { readdir, mkdir, writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { createInterface } from "node:readline";
 import path from "node:path";
 import { buildVolumeDeltaProfile, detectOrderFlowSignals } from "../src/order-flow-engine.js";
 
@@ -165,11 +167,19 @@ async function loadExecutions(directory, selectedSymbols) {
   const symbols = selectedSymbols?.length ? files.filter(f => selectedSymbols.includes(f.replace(/\.ndjson$/, ""))) : files;
   const output = [];
   for (const file of symbols) {
-    const text = await readFile(path.join(directory, file), "utf8");
     const seen = new Set();
-    const executions = text.split("\n").filter(Boolean).map((line, i) => parseExecution(line, file, i + 1))
-      .filter(t => !seen.has(t.executionUid) && seen.add(t.executionUid))
-      .sort((a, b) => a.timestamp - b.timestamp);
+    const executions = [];
+    const input = createInterface({ input: createReadStream(path.join(directory, file), { encoding: "utf8" }), crlfDelay: Infinity });
+    let lineNo = 0;
+    for await (const line of input) {
+      lineNo += 1;
+      if (!line.trim()) continue;
+      const trade = parseExecution(line, file, lineNo);
+      if (seen.has(trade.executionUid)) continue;
+      seen.add(trade.executionUid);
+      executions.push(trade);
+    }
+    executions.sort((a, b) => a.timestamp - b.timestamp);
     if (executions.length) output.push({ symbol: file.replace(/\.ndjson$/, ""), executions });
   }
   return output;
