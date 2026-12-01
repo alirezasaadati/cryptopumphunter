@@ -26,7 +26,8 @@ export async function getCandles(symbol,resolution,fromSec,toSec,fetcher=fetch){
   const step=resolution==='1m'?60:resolution==='5m'?300:resolution==='15m'?900:resolution==='1h'?3600:null;
   if(!step)throw new Error('Unsupported resolution '+resolution);
   const all=new Map();let cursor=fromSec,pages=0;
-  while(cursor<=toSec&&pages++<200){
+  while(cursor<=toSec&&pages<2000){
+    pages++;
     const url=CHART_BASE+'/trade/'+encodeURIComponent(symbol)+'/'+resolution+'?from='+cursor+'&to='+toSec;
     const r=await fetcher(url);if(!r.ok)throw new Error('Kraken candles HTTP '+r.status+' '+symbol);
     const j=await r.json(),rows=j.candles||[];if(!rows.length)break;
@@ -39,6 +40,7 @@ export async function getCandles(symbol,resolution,fromSec,toSec,fetcher=fetch){
     if(!j.more_candles||maxTime<cursor)break;
     cursor=maxTime+step;
   }
+  if(cursor<=toSec&&pages>=2000)throw new Error('Kraken candle pagination limit reached; incomplete history for '+symbol+' '+resolution);
   return [...all.values()].sort((a,b)=>a.time-b.time);
 }
 export function validateCandles(candles,resolution){
