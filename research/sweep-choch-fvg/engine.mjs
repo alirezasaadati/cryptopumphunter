@@ -33,21 +33,26 @@ export function detectSweeps(m15){
   }
   return out;
 }
-function findOpposingObTarget({m5,direction,entry,fvgCloseTime}){
-  const candidates=[];
-  // Only OBs already confirmed by the FVG close are eligible; this avoids future leakage.
-  for(let i=1;i<m5.length-1&&m5[i].time+300000<=fvgCloseTime;i++){
-    const ob=m5[i],bullish=ob.close>ob.open;
-    const opposing=direction==='LONG'?!bullish:bullish;
-    if(!opposing)continue;
-    for(let j=i+1;j<m5.length&&m5[j].time+300000<=fvgCloseTime;j++){
-      const confirmed=direction==='LONG'?m5[j].close<ob.low:m5[j].close>ob.high;
-      if(confirmed){
-        // The near edge is the first boundary price meets when approaching from entry.
-        const level=direction==='LONG'?ob.low:ob.high;
-        if(direction==='LONG'?level>entry:level<entry)candidates.push({level,time:ob.time,confirmedAt:m5[j].time});
-        break;
-      }
+export function findOpposingObTarget({m5,direction,entry,fvgCloseTime}){
+  const p5=pivots(m5,2,2),candidates=[];
+  // A valid M5 OB must precede a close through an already-confirmed M5 swing.
+  // LONG target: last bullish candle before bearish structure break.
+  // SHORT target: last bearish candle before bullish structure break.
+  for(let j=5;j<m5.length&&m5[j].time+300000<=fvgCloseTime;j++){
+    const ref=lastConfirmedPivotBefore(p5,j,direction==='LONG'?'low':'high');
+    if(!ref)continue;
+    const structureBreak=direction==='LONG'?m5[j].close<ref.low:m5[j].close>ref.high;
+    if(!structureBreak)continue;
+    for(let k=j-1;k>=1;k--){
+      const ob=m5[k],bullish=ob.close>ob.open;
+      const isOpposing=direction==='LONG'?bullish:!bullish;
+      if(!isOpposing)continue;
+      if(ob.time+300000>fvgCloseTime)continue;
+      // The near edge is the first boundary price meets when approaching from entry.
+      const level=direction==='LONG'?ob.low:ob.high;
+      if(direction==='LONG'?level>entry:level<entry)
+        candidates.push({level,time:ob.time,confirmedAt:m5[j].time+300000,breakLevel:ref[direction==='LONG'?'low':'high']});
+      break;
     }
   }
   if(!candidates.length)return null;
