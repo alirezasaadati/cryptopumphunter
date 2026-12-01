@@ -2,11 +2,12 @@
 import {mkdir,writeFile} from 'node:fs/promises';
 import {getTradeableSymbols,getCandles,validateCandles} from '../amd-fvg/kraken-data.mjs';
 import {backtest} from './engine.mjs';
-const days=Number(process.argv[2]||60),limit=Number(process.argv[3]||0);
+const days=Number(process.argv[2]||60),limit=Number(process.argv[3]||10);
 if(![60,90,180,365].includes(days))throw new Error('days must be 60,90,180,365');
+if(!Number.isInteger(limit)||limit<1)throw new Error('symbol limit must be a positive integer');
 const end=Math.floor(Date.now()/1000),start=end-days*86400;
-const symbols=(await getTradeableSymbols()).slice(0,limit||undefined);
-const out={venue:'Kraken Futures',days,start,end,symbols:[],reports:[]};
+const symbols=(await getTradeableSymbols()).slice(0,limit);
+const out={venue:'Kraken Futures',days,start,end,universeMethod:'Current 24h quote-volume ranking of tradeable PF_* USD perpetuals',symbols:[],reports:[]};
 await mkdir('research/sweep-choch-fvg/output',{recursive:true});
 for(const symbol of symbols){
  try{
