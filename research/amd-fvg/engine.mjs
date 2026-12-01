@@ -117,7 +117,8 @@ export function simulateTrade(candles, setup, config={}) {
 export function runBacktest(candles, direction, config={}, contextCandles=[]) {
   const p={...DEFAULTS,...config}, trades=[]; let i=60;
   while(i<candles.length-1){
-    const closedContext=contextCandles.filter(c=>c.time+3600000<=candles[i].time);\n    const setup=detectSetup(candles,i,direction,closedContext,p);
+    const closedContext=contextCandles.filter(c=>c.time+3600000<=candles[i].time);
+    const setup=detectSetup(candles,i,direction,closedContext,p);
     if(!setup){i++;continue;}
     const trade=simulateTrade(candles,setup,p); trades.push(trade);
     i=Math.max(i+1,trade.exitIndex+1);
