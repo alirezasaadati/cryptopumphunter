@@ -64,6 +64,14 @@ Request an earlier initial range if Kraken has it available:
 node scripts/collect-kraken-futures-data.mjs --once --limit 25 --since 2025-11-30T00:00:00Z
 ```
 
+Collect one explicitly named Kraken perpetual even when it is outside the current top-volume universe:
+
+```sh
+node scripts/collect-kraken-futures-data.mjs --once --symbols PF_RIVERUSD --since 2025-11-30T00:00:00Z --max-pages-per-symbol 5000
+```
+
+Explicit symbols are validated against Kraken's current ticker list and must be active perpetual contracts. This is intended for controlled case studies such as RIVER; it does not replace the dynamic-universe collector.
+
 Continuous collection (15-second polling):
 
 ```sh
@@ -103,8 +111,14 @@ node scripts/backtest-volume-delta-profile.mjs --days 60,90,180,365 --interval-m
 
 It replays each eligible symbol for `vp_only`, `vp_delta`, and `vp_delta_absorption`, reports LONG and SHORT separately, and writes `reports/order-flow-backtest.json`. Entries use the next candle open; the stop uses the signal invalidation reference; target defaults to 1.5R; if TP and SL are both touched inside one candle, stop is assumed first. Fees and slippage are configurable in basis points. These are explicit provisional assumptions, not calibrated exchange fills.
 
-A requested window is replayed only when observed timestamp duration covers at least 98% of the requested days. This duration check is not a full event-gap audit. The report marks insufficient windows rather than inventing performance. No backtest result exists until the collector has supplied enough historical executions.
-\n## Current validation status
+A requested window is replayed only when observed timestamp coverage reaches the 98% start-boundary tolerance. The runner now includes the profile lookback as warm-up data but scores trades only inside the requested window. Large NDJSON inputs are streamed from disk and duplicate adjacent execution UIDs are collapsed. This duration check is not a full event-gap audit. The report marks insufficient windows rather than inventing performance. No backtest result exists until the collector has supplied enough historical executions.
+\n## RIVER case-study workflow
+
+`.github/workflows/river-orderflow-backtest.yml` collects `PF_RIVERUSD` from 2025-11-30 onward and runs a 60-day 15-minute replay plus 60/90/180/365-day hourly replays, with explicit fee and slippage assumptions. The workflow is read-only and isolated to this research branch. It does not assume that a 365-day history is available: the resulting report must show sufficient observed coverage before a window is accepted.
+
+The historical universe has a separate limitation: Kraken's current ticker ranking cannot reconstruct which contracts were top-volume or even listed at every past date. A backtest over currently retrievable symbols must be labelled as a current-contract cohort, not a fully survivorship-bias-free historical universe. Universe snapshots captured prospectively can improve future research but cannot retroactively remove that bias.
+
+## Current validation status
 
 - Unit tests cover profile calculations, taker-side normalization, public-execution pagination response handling, and collector checkpoint/deduplication behavior.
 - The repository-wide `npm test` suite currently has unrelated pre-existing integration failures in signal-ledger tests. The isolated order-flow test job is tracked separately.
