@@ -5,6 +5,7 @@ on:
     paths:
       - 'research/sweep-choch-fvg/**'
       - 'research/amd-fvg/kraken-data.mjs'
+      - 'research/alpha-scalper-kraken-30d/**'
       - '.github/workflows/sweep-choch-fvg.yml'
   workflow_dispatch:
 concurrency:
@@ -12,6 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   test-and-smoke:
+    if: ${{ !contains(github.event.head_commit.message, 'Alpha Scalper') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -27,4 +29,23 @@ jobs:
         with:
           name: sweep-choch-fvg-kraken-60d
           path: research/sweep-choch-fvg/output/
+          if-no-files-found: error
+
+  alpha-scalper-kraken:
+    if: ${{ contains(github.event.head_commit.message, 'Alpha Scalper') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pandas numpy requests
+      - name: Run Kraken Futures backtest
+        run: python research/alpha-scalper-kraken-30d/backtest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: alpha-scalper-kraken-30d
+          path: research/alpha-scalper-kraken-30d/output/
           if-no-files-found: error
