@@ -27,7 +27,7 @@ function normalizeTrades(trades) {
     const timestamp = Number(trade.timestamp);
     if (!Number.isFinite(timestamp)) throw new TypeError(`trades[${index}].timestamp must be finite`);
     return { timestamp, price, quantity, quoteVolume: quoteVolume ?? price * quantity, aggressorSide: side };
-  }).sort((a, b) => a.timestamp - b.timestamp);
+  });
 }
 
 function valueArea(bins, pocIndex, targetFraction, binSize) {
