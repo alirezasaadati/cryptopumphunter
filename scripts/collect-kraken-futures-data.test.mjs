@@ -119,3 +119,52 @@ test("resumes a paginated backfill from its persisted continuation token", async
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test("explicit symbol collection validates and collects a requested perpetual outside the volume-ranked universe", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-explicit-symbol-"));
+  try {
+    let collected = "";
+    const api = {
+      getTickers: async () => [
+        { symbol: "PF_RIVERUSD", tag: "perpetual", suspended: false, volumeQuote: 1234, last: 0.76 },
+        { symbol: "PF_XBTUSD", tag: "perpetual", suspended: false, volumeQuote: 999999 }
+      ],
+      getPublicExecutionEvents: async args => {
+        collected = args.tradeable;
+        return { elements: [execution("river-1", 1000, "Buy", "300")], continuationToken: null };
+      },
+      normalizePublicExecutionEvents: events => events.map(e => ({
+        executionUid: e.event.Execution.execution.uid,
+        timestamp: e.timestamp,
+        price: Number(e.event.Execution.execution.price),
+        quoteVolume: Number(e.event.Execution.execution.usdValue),
+        aggressorSide: e.event.Execution.execution.takerOrder.direction.toLowerCase()
+      }))
+    };
+    const result = await collectCycle({
+      api, dataDir: dir, symbols: ["PF_RIVERUSD"], initialSinceMs: 0,
+      requestDelayMs: 0, maxPagesPerSymbol: 1
+    });
+    assert.equal(collected, "PF_RIVERUSD");
+    assert.equal(result.symbols, 1);
+    assert.equal(result.appended, 1);
+    const raw = await readFile(path.join(dir, "raw-executions", "PF_RIVERUSD.ndjson"), "utf8");
+    assert.equal(JSON.parse(raw).executionUid, "river-1");
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("explicit symbol collection rejects non-perpetual or unknown contracts", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "kraken-invalid-symbol-"));
+  try {
+    const api = { getTickers: async () => [{ symbol: "PF_RIVERUSD", tag: "futures", suspended: false }] };
+    await assert.rejects(
+      collectCycle({ api, dataDir: dir, symbols: ["PF_RIVERUSD"], initialSinceMs: 0 }),
+      /not active Kraken perpetuals/
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
