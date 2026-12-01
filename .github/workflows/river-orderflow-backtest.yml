@@ -32,7 +32,7 @@ jobs:
             --page-size 1000 \
             --max-pages-per-symbol 5000 \
             --request-delay-ms 100
-      - name: Run 60/90/180/365-day RIVER backtests at 15m and 1h
+      - name: Run 60-day 15m and 60/90/180/365-day 1h RIVER backtests
         if: always()
         shell: bash
         run: |
@@ -49,7 +49,7 @@ jobs:
             --rr 1.5 \
             --fee-bps 5 \
             --slippage-bps 2 \
-            --out reports/river-orderflow-15m.json
+            --out reports/river-orderflow-15m-60d.json
           node scripts/backtest-volume-delta-profile.mjs \
             --symbols PF_RIVERUSD \
             --days 60,90,180,365 \
@@ -67,7 +67,7 @@ jobs:
           name: river-orderflow-historical-pilot
           path: |
             data/order-flow/
-            reports/river-orderflow-15m.json
+            reports/river-orderflow-15m-60d.json
             reports/river-orderflow-1h.json
           if-no-files-found: warn
           retention-days: 14
