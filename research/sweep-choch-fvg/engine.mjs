@@ -47,17 +47,21 @@ export function findSetup({m15,m1,m5,feeBpsPerSide=5,slippageBpsPerSide=2}){
     // Valid opposing M5 OB: last opposite-colour candle before a later close through its far edge.
     const fvgTime=m1[fvg.index].time;
     let target=null,obTime=null;
-    for(let i=1;i<m5.length-1;i++){
-      if(m5[i].time<fvgTime)continue;
+    const candidates=[];
+    for(let i=1;i<m5.length-1&&m5[i].time<fvgTime;i++){
       const ob=m5[i], bullish=ob.close>ob.open;
       const opposing=sw.direction==='LONG'?!bullish:bullish;
       if(!opposing)continue;
       for(let j=i+1;j<m5.length&&m5[j].time<=fvgTime;j++){
         const confirmed=sw.direction==='LONG'?m5[j].close<ob.low:m5[j].close>ob.high;
         if(confirmed){const level=sw.direction==='LONG'?ob.low:ob.high;
-          if(sw.direction==='LONG'?level>entry:level<entry){target=level;obTime=ob.time;}break;}
+          if(sw.direction==='LONG'?level>entry:level<entry)candidates.push({level,time:ob.time});
+          break;}
       }
-      if(target!=null)break;
+    }
+    if(candidates.length){
+      candidates.sort((a,b)=>sw.direction==='LONG'?a.level-b.level:b.level-a.level);
+      target=candidates[0].level;obTime=candidates[0].time;
     }
     if(target==null)continue;
     const reward=Math.abs(target-entry), rr=reward/risk;
