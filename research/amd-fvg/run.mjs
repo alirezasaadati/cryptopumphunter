@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Usage: node research/amd-fvg/run.mjs [days=60] [symbols=all]
-// Writes JSON data and reports under research/amd-fvg/output (gitignored).
+// Writes JSON reports under research/amd-fvg/output (gitignored).
 import {mkdir,writeFile} from 'node:fs/promises';
 import {getTradeableSymbols,getCandles,validateCandles} from './kraken-data.mjs';
 import {runBacktest} from './engine.mjs';
@@ -12,10 +12,14 @@ const output={venue:'Kraken Futures',days,start,end,universe:symbols.length,cove
 await mkdir('research/amd-fvg/output',{recursive:true});
 for(const symbol of symbols){
   try{
-    const candles=await getCandles(symbol,'15m',start,end);
+    const [candles,context]=await Promise.all([
+      getCandles(symbol,'15m',start,end),
+      getCandles(symbol,'1h',start,end)
+    ]);
     const coverage=validateCandles(candles,'15m');
+    const contextCoverage=validateCandles(context,'1h');
     output.coverage.push({symbol,...coverage,hourlyCandles:contextCoverage.count,hourlyGaps:contextCoverage.gaps.length});
-    if(candles.length<100) continue;
+    if(candles.length<100 || context.length<55) continue;
     for(const direction of ['LONG','SHORT']){
       const r=runBacktest(candles,direction,{},context);
       const {tradesLedger,...summary}=r;
