@@ -42,7 +42,7 @@ jobs:
           fi
           node scripts/backtest-volume-delta-profile.mjs \
             --symbols PF_RIVERUSD \
-            --days 60,90,180,365 \
+            --days 60 \
             --interval-minutes 15 \
             --profile-hours 24 \
             --min-score 70 \
