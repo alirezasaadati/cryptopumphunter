@@ -168,7 +168,7 @@ async function main() {
     try {
       const summary = await collectCycle({ symbols: SELECTED_SYMBOLS });
       console.log(JSON.stringify({ at: new Date().toISOString(), ...summary }));
-      if (ONCE && summary.errors.length) process.exitCode = 1;
+      if (ONCE && (summary.errors.length || summary.continuationsPending > 0)) process.exitCode = 1;
     }
     catch (error) {
       console.error(JSON.stringify({ at: new Date().toISOString(), fatal: String(error?.message || error) }));
