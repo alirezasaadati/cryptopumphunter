@@ -52,7 +52,7 @@ export function findSetup({m15,m1,m5,feeBpsPerSide=5,slippageBpsPerSide=2}){
       const ob=m5[i], bullish=ob.close>ob.open;
       const opposing=sw.direction==='LONG'?!bullish:bullish;
       if(!opposing)continue;
-      for(let j=i+1;j<m5.length;j++){
+      for(let j=i+1;j<m5.length&&m5[j].time<=fvgTime;j++){
         const confirmed=sw.direction==='LONG'?m5[j].close<ob.low:m5[j].close>ob.high;
         if(confirmed){const level=sw.direction==='LONG'?ob.low:ob.high;
           if(sw.direction==='LONG'?level>entry:level<entry){target=level;obTime=ob.time;}break;}
