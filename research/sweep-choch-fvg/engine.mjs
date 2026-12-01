@@ -1,0 +1,100 @@
+// M15 liquidity sweep -> M1 CHoCH -> M1 FVG -> M5 opposing order block target.
+// Only closed candles are used. Entry is the 50% FVG level; stop is beyond sweep extreme.
+export function pivots(c, left=2, right=2) {
+  const out=[];
+  for(let i=left;i<c.length-right;i++){
+    let hi=true,lo=true;
+    for(let k=i-left;k<=i+right;k++){if(k===i)continue;if(c[k].high>=c[i].high)hi=false;if(c[k].low<=c[i].low)lo=false;}
+    if(hi||lo)out.push({i,time:c[i].time,high:hi?c[i].high:null,low:lo?c[i].low:null});
+  }
+  return out;
+}
+function lastPivotBefore(ps, idx, field){for(let i=ps.length-1;i>=0;i--)if(ps[i].i<idx&&ps[i][field]!=null)return ps[i];return null;}
+export function detectSweeps(m15){
+  const ps=pivots(m15,2,2), out=[];
+  for(let i=5;i<m15.length;i++){
+    const c=m15[i];
+    const prior=ps.filter(p=>p.i<i-2);
+    const low=lastPivotBefore(prior,i,'low'), high=lastPivotBefore(prior,i,'high');
+    if(low&&c.low<low.low&&c.close>low.low)out.push({direction:'LONG',index:i,time:c.time,level:low.low,extreme:c.low});
+    if(high&&c.high>high.high&&c.close<high.high)out.push({direction:'SHORT',index:i,time:c.time,level:high.high,extreme:c.high});
+  }
+  return out;
+}
+export function findSetup({m15,m1,m5,feeBpsPerSide=5,slippageBpsPerSide=2}){
+  const sweeps=detectSweeps(m15), p1=pivots(m1,2,2), setups=[];
+  for(const sw of sweeps){
+    const start=m1.findIndex(x=>x.time>=sw.time+900000);
+    if(start<0)continue;
+    let choch=-1, broken=null;
+    for(let i=Math.max(start,5);i<m1.length-3;i++){
+      const ref=lastPivotBefore(p1,i,sw.direction==='LONG'?'high':'low');
+      if(!ref)continue;
+      if(sw.direction==='LONG'?m1[i].close>ref.high:m1[i].close<ref.low){choch=i;broken=ref;break;}
+    }
+    if(choch<0)continue;
+    let fvg=null;
+    for(let i=choch+1;i<m1.length;i++){
+      const a=m1[i-2],c=m1[i];
+      if(sw.direction==='LONG'&&c.low>a.high){fvg={index:i,low:a.high,high:c.low};break;}
+      if(sw.direction==='SHORT'&&c.high<a.low){fvg={index:i,low:c.high,high:a.low};break;}
+    }
+    if(!fvg)continue;
+    const entry=(fvg.low+fvg.high)/2;
+    const stop=sw.direction==='LONG'?sw.extreme:sw.extreme;
+    const risk=Math.abs(entry-stop);
+    if(!risk||((sw.direction==='LONG')?stop>=entry:stop<=entry))continue;
+    // Valid opposing M5 OB: last opposite-colour candle before a later close through its far edge.
+    const fvgTime=m1[fvg.index].time;
+    let target=null,obTime=null;
+    for(let i=1;i<m5.length-1;i++){
+      if(m5[i].time<fvgTime)continue;
+      const ob=m5[i], bullish=ob.close>ob.open;
+      const opposing=sw.direction==='LONG'?!bullish:bullish;
+      if(!opposing)continue;
+      for(let j=i+1;j<m5.length;j++){
+        const confirmed=sw.direction==='LONG'?m5[j].close<ob.low:m5[j].close>ob.high;
+        if(confirmed){const level=sw.direction==='LONG'?ob.low:ob.high;
+          if(sw.direction==='LONG'?level>entry:level<entry){target=level;obTime=ob.time;}break;}
+      }
+      if(target!=null)break;
+    }
+    if(target==null)continue;
+    const reward=Math.abs(target-entry), rr=reward/risk;
+    if(rr<=0)continue;
+    setups.push({symbol:null,direction:sw.direction,sweepTime:sw.time,sweepLevel:sw.level,sweepExtreme:sw.extreme,
+      chochTime:m1[choch].time,chochLevel:broken[sw.direction==='LONG'?'high':'low'],
+      fvgTime:fvgTime,fvgLow:fvg.low,fvgHigh:fvg.high,entry,stop,target,obTime,rr,
+      feeBpsPerSide,slippageBpsPerSide,entryIndex:fvg.index});
+  }
+  return setups;
+}
+export function simulate(m1,s){
+  let entered=false,entryIndex=-1;
+  for(let i=s.entryIndex+1;i<m1.length;i++){
+    const c=m1[i];
+    if(!entered){
+      if(s.direction==='LONG'?c.low<=s.entry:c.high>=s.entry){entered=true;entryIndex=i;}
+      else continue;
+    }
+    const stopHit=s.direction==='LONG'?c.low<=s.stop:c.high>=s.stop;
+    const targetHit=s.direction==='LONG'?c.high>=s.target:c.low<=s.target;
+    if(stopHit||targetHit){
+      const outcome=stopHit?'STOP':'TARGET'; // conservative stop-first if both touched
+      const gross=(s.direction==='LONG'?1:-1)*( (outcome==='STOP'?s.stop:s.target)-s.entry )/Math.abs(s.entry-s.stop);
+      const cost=(2*s.feeBpsPerSide+2*s.slippageBpsPerSide)/10000*Math.abs(s.entry)/Math.abs(s.entry-s.stop);
+      return {...s,outcome,entryTime:m1[entryIndex].time,exitTime:c.time,grossR:gross,netR:gross-cost,holdMinutes:(c.time-m1[entryIndex].time)/60000};
+    }
+  }
+  return entered?{...s,outcome:'OPEN',entryTime:m1[entryIndex].time}:{...s,outcome:'NO_FILL'};
+}
+export function backtest({m15,m1,m5,feeBpsPerSide=5,slippageBpsPerSide=2}){
+  const setups=findSetup({m15,m1,m5,feeBpsPerSide,slippageBpsPerSide});
+  const trades=setups.map(s=>simulate(m1,s)).filter(x=>x.outcome!=='NO_FILL');
+  const closed=trades.filter(x=>x.outcome==='STOP'||x.outcome==='TARGET'),wins=closed.filter(x=>x.netR>0);
+  const sum=xs=>xs.reduce((a,x)=>a+x.netR,0),grossWin=closed.filter(x=>x.netR>0).reduce((a,x)=>a+x.netR,0),grossLoss=Math.abs(closed.filter(x=>x.netR<0).reduce((a,x)=>a+x.netR,0));
+  let eq=0,peak=0,maxDD=0;for(const t of closed){eq+=t.netR;peak=Math.max(peak,eq);maxDD=Math.max(maxDD,peak-eq);}
+  return {setups:setups.length,trades:closed.length,wins:wins.length,losses:closed.length-wins.length,winRate:closed.length?wins.length/closed.length:0,
+    expectancyR:closed.length?sum(closed)/closed.length:0,profitFactor:grossLoss?grossWin/grossLoss:null,netR:sum(closed),maxDrawdownR:maxDD,
+    open:trades.filter(x=>x.outcome==='OPEN').length,ledger:trades};
+}
