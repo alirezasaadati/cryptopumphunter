@@ -11,7 +11,7 @@ export async function getTradeableSymbols(fetcher=fetch){
     .map(x=>x.symbol).sort();
 }
 export async function getCandles(symbol,resolution,fromSec,toSec,fetcher=fetch){
-  const step=resolution==='15m'?900:resolution==='1h'?3600:null;
+  const step=resolution==='1m'?60:resolution==='5m'?300:resolution==='15m'?900:resolution==='1h'?3600:null;
   if(!step) throw new Error('Unsupported resolution '+resolution);
   const all=new Map(); let cursor=fromSec, pages=0;
   while(cursor<=toSec && pages++<200){
