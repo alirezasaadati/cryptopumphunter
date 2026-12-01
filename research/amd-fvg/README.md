@@ -71,4 +71,4 @@ An optional second argument limits the number of symbols for a smoke test. Outpu
 
 The first implementation is a research prototype. It has not yet been run against downloaded Kraken candles in this environment; no performance result is claimed. The test workflow is configured to run on pushes to this research branch.
 
-Engine syntax fix committed; CI rerun is expected on this branch.
+Engine syntax fix committed. This documentation-only commit triggers a fresh CI smoke run; it does not change the strategy engine or live bot.
