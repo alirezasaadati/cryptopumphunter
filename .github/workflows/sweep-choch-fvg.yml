@@ -7,6 +7,9 @@ on:
       - 'research/amd-fvg/kraken-data.mjs'
       - '.github/workflows/sweep-choch-fvg.yml'
   workflow_dispatch:
+concurrency:
+  group: sweep-choch-fvg-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test-and-smoke:
     runs-on: ubuntu-latest
