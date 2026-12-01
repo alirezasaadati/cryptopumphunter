@@ -167,7 +167,6 @@ async function loadExecutions(directory, selectedSymbols) {
   const symbols = selectedSymbols?.length ? files.filter(f => selectedSymbols.includes(f.replace(/\.ndjson$/, ""))) : files;
   const output = [];
   for (const file of symbols) {
-    const seen = new Set();
     const executions = [];
     const input = createInterface({ input: createReadStream(path.join(directory, file), { encoding: "utf8" }), crlfDelay: Infinity });
     let lineNo = 0;
@@ -175,11 +174,15 @@ async function loadExecutions(directory, selectedSymbols) {
       lineNo += 1;
       if (!line.trim()) continue;
       const trade = parseExecution(line, file, lineNo);
-      if (seen.has(trade.executionUid)) continue;
-      seen.add(trade.executionUid);
       executions.push(trade);
     }
-    executions.sort((a, b) => a.timestamp - b.timestamp);
+    executions.sort((a, b) => a.timestamp - b.timestamp || a.executionUid.localeCompare(b.executionUid));
+    let writeIndex = 0;
+    for (let readIndex = 0; readIndex < executions.length; readIndex += 1) {
+      if (readIndex > 0 && executions[readIndex].executionUid === executions[readIndex - 1].executionUid) continue;
+      executions[writeIndex++] = executions[readIndex];
+    }
+    executions.length = writeIndex;
     if (executions.length) output.push({ symbol: file.replace(/\.ndjson$/, ""), executions });
   }
   return output;
