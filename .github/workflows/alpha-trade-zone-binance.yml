@@ -15,7 +15,7 @@ permissions:
 jobs:
   binance-candle-study:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Checkout research branch
         uses: actions/checkout@v4
@@ -28,11 +28,12 @@ jobs:
       - name: Download Binance candles and evaluate signals
         run: python research/alpha-trade-zone-binance/backtest_binance.py
       - name: Download Telegram chart images and OCR text
+        timeout-minutes: 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y tesseract-ocr
+          timeout 5m sudo apt-get update -o Acquire::http::Timeout=15 -o Acquire::https::Timeout=15
+          timeout 5m sudo apt-get install -y tesseract-ocr
           python -m pip install pillow pytesseract
-          python research/alpha-trade-zone-binance/download_media_ocr.py
+          timeout 10m python research/alpha-trade-zone-binance/download_media_ocr.py
       - name: Upload research outputs
         if: always()
         uses: actions/upload-artifact@v4
