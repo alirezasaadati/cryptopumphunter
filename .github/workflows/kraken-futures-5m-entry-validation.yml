@@ -1,0 +1,44 @@
+name: Kraken Futures hybrid 15m structure 5m entry validation
+on:
+  push:
+    branches: [research/hybrid-btc-short-filter]
+    paths:
+      - ".github/workflows/kraken-futures-5m-entry-validation.yml"
+      - "trendline_futures_retest/download_kraken_data.py"
+      - "trendline_futures_retest/trendline_retest_5m_entry.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [90, 180]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download Kraken 5m, 15m and 1h candles
+        run: |
+          cd trendline_futures_retest
+          python download_kraken_data.py --top 15 --days ${{ matrix.days }} --out data
+      - name: Compile and run 5m-entry backtest
+        run: |
+          set -o pipefail
+          cd trendline_futures_retest
+          python -m py_compile trendline_retest_5m_entry.py download_kraken_data.py
+          python trendline_retest_5m_entry.py --data-dir data --output trades_5m_entry.csv | tee summary_5m_entry.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-15m-structure-5m-entry-${{ matrix.days }}d
+          path: |
+            trendline_futures_retest/trades_5m_entry.csv
+            trendline_futures_retest/summary_5m_entry.json
+            trendline_futures_retest/data/universe_current.json
+          if-no-files-found: error
