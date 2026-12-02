@@ -9,7 +9,7 @@ import backtest_four_way as bt
 DATA=Path("optimization_data")
 OUT=Path("entry_indicator_results")
 STOP_ATR=1.5
-TARGET_MOVE=0.10  # 100% gross return on margin at 10x, before costs
+TARGET_MOVE=0.10 + bt.ROUND_TRIP_COST  # >=100% net margin return at 10x after estimated round-trip costs
 LEVERAGE=10.0
 COST=bt.ROUND_TRIP_COST
 
