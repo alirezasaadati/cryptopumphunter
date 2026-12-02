@@ -45,3 +45,7 @@ The backtest checks subsequent candles until TP/SL or the end of downloaded hist
 - Binance API availability can vary by network/region. The bot runs from your own machine/server.
 - Backtest is single-symbol and uses candle OHLC, so intrabar order is unknown; SL-first is the conservative assumption.
 - No funding, slippage, liquidation, leverage, position sizing, or partial exits are modelled.
+
+
+## Automated checks
+The GitHub Actions workflow compiles the bot and runs the unit tests on changes to this directory.
