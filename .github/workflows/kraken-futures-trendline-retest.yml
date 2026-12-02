@@ -16,6 +16,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install pandas numpy
-      - name: Compile strategy
-        run: python -m py_compile trendline_futures_retest/trendline_retest.py
+      - run: pip install pandas numpy requests
+      - name: Compile strategy and downloader
+        run: |
+          python -m py_compile trendline_futures_retest/trendline_retest.py
+          python -m py_compile trendline_futures_retest/download_kraken_data.py
