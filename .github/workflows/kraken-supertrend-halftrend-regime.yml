@@ -4,6 +4,7 @@ on:
     branches: [research/supertrend-halftrend-four-way]
     paths:
       - "supertrend_halftrend/backtest_1h_regime_filter.py"
+      - ".github/workflows/kraken-supertrend-halftrend-regime.yml"
   workflow_dispatch:
 permissions:
   contents: read
