@@ -79,6 +79,7 @@ def main():
     print("Selected by current 24h quote volume:", ", ".join(x["symbol"] for x in universe))
     for item in universe:
         symbol = item["symbol"].upper()
+        file_symbol = "BTC" if symbol == "PF_XBTUSD" else symbol
         for resolution in ("15m","1h"):
             df = fetch_candles(symbol,resolution,start,end)
             path = out/f"{file_symbol}_{resolution}.csv"
