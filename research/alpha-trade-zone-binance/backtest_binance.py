@@ -77,6 +77,41 @@ def get_day(market, symbol, day):
                 return df
         except Exception as exc:
             print(f"WARN {symbol} {day.date()} {market}: {exc}", flush=True)
+    # Binance public REST fallback covers the still-open/current day before
+    # the daily archive is published. Paginate in 1,000-candle chunks.
+    if market == "um":
+        try:
+            start_ms = int(pd.Timestamp(day, tz="UTC").timestamp() * 1000)
+            end_ms = start_ms + 24 * 60 * 60 * 1000 - 1
+            rows = []
+            cursor = start_ms
+            while cursor <= end_ms:
+                r = SESSION.get(
+                    "https://fapi.binance.com/fapi/v1/klines",
+                    params={"symbol": symbol, "interval": "1m", "startTime": cursor,
+                            "endTime": end_ms, "limit": 1000},
+                    timeout=25,
+                )
+                r.raise_for_status()
+                batch = r.json()
+                if not batch:
+                    break
+                rows.extend(batch)
+                cursor = int(batch[-1][0]) + 60_000
+                if len(batch) < 1000:
+                    break
+            if rows:
+                df = pd.DataFrame(
+                    [[int(x[0]), float(x[1]), float(x[2]), float(x[3]), float(x[4]), float(x[5])]
+                     for x in rows],
+                    columns=["open_time", "open", "high", "low", "close", "volume"],
+                ).drop_duplicates("open_time").sort_values("open_time")
+                df["time"] = pd.to_datetime(df["open_time"], unit="ms", utc=True)
+                CACHE[key] = df.reset_index(drop=True)
+                print(f"  REST fallback {symbol} {day.date()}: {len(df)} candles", flush=True)
+                return CACHE[key]
+        except Exception as exc:
+            print(f"WARN REST fallback {symbol} {day.date()}: {exc}", flush=True)
     CACHE[key] = pd.DataFrame()
     return CACHE[key]
 
