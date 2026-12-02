@@ -3,7 +3,7 @@
 Signal-only engine for Kraken Futures. It does not submit orders.
 
 ## Strategy
-1. Determine each crypto perpetual's 1h direction independently using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles. There is no BTC-direction alignment filter.
+1. Determine each crypto perpetual's 1h direction using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles. LONG signals are independent of BTC; SHORT signals require BTC's completed 1h trend to also be SHORT.
 2. On 15m, form a descending resistance line from the latest two confirmed swing highs for longs, or an ascending support line from the latest two confirmed swing lows for shorts.
 3. Require a closed-candle breakout with ATR displacement, directional body strength, and volume >= 1.2x the preceding 20-candle average.
 4. Wait up to 12 15m candles for a retest. Enter only when price touches the line tolerance and closes back on the breakout side with a directional candle.
@@ -15,7 +15,7 @@ Signal-only engine for Kraken Futures. It does not submit orders.
 pip install pandas numpy requests
 python download_kraken_data.py --top 15 --days 30 --out data
 ```
-The downloader selects the top crypto PF_ perpetuals by current 24h quote volume and always includes PF_XBTUSD. It excludes known commodity contracts and tokenized-equity symbols (the latter use Kraken's x-suffix convention). It downloads 15m and 1h trade candles.
+The downloader selects the top crypto PF_ perpetuals by current 24h quote volume and always includes PF_XBTUSD. The BTC 1h file is used only as a direction gate for SHORT entries. It excludes known commodity contracts and tokenized-equity symbols (the latter use Kraken's x-suffix convention). It downloads 15m and 1h trade candles.
 
 The chart downloader paginates forward from the requested start time because Kraken's chart response is capped at 2,000 candles. It validates that each downloaded timeframe covers at least 95% of the requested candle count; an incomplete symbol fails the workflow instead of silently producing a misleading backtest.
 
