@@ -114,3 +114,5 @@ def main():
     print("SUMMARY_JSON="+json.dumps(summary),flush=True)
 
 if __name__=="__main__": main()
+
+# Trigger regime backtest after workflow registration.
