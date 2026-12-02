@@ -1,5 +1,4 @@
-name: Kraken Futures trendline 30-day smoke backtest
-# Re-run after fixing the BTC data filename mapping.
+name: Kraken Futures crypto trendline 30-day backtest
 on:
   push:
     branches: [research/kraken-futures-trendline-retest]
@@ -21,7 +20,7 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy requests
-      - name: Download current top-volume perpetual universe
+      - name: Download paginated 30-day crypto perpetual universe
         run: |
           cd trendline_futures_retest
           python download_kraken_data.py --top 15 --days 30 --out data
@@ -33,7 +32,7 @@ jobs:
           python trendline_retest.py --data-dir data --output trades.csv | tee backtest_summary.json
       - uses: actions/upload-artifact@v4
         with:
-          name: kraken-futures-trendline-30d
+          name: kraken-futures-crypto-trendline-30d
           path: |
             trendline_futures_retest/trades.csv
             trendline_futures_retest/backtest_summary.json
