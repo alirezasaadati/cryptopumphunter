@@ -1,0 +1,33 @@
+name: Kraken Supertrend HalfTrend 1h regime filter validation
+on:
+  push:
+    branches: [research/supertrend-halftrend-four-way]
+    paths:
+      - "supertrend_halftrend/backtest_1h_regime_filter.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regime-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download same dynamic Kraken universe and 180d 15m data
+        run: python supertrend_halftrend/download_optimization_data.py --top 15 --days 180 --out supertrend_halftrend/optimization_data
+      - name: Run 1h regime-filter comparison
+        run: |
+          set -o pipefail
+          python -m py_compile supertrend_halftrend/backtest_four_way.py supertrend_halftrend/backtest_1h_regime_filter.py
+          cd supertrend_halftrend
+          python backtest_1h_regime_filter.py optimization_data regime_results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-supertrend-halftrend-1h-regime-validation-180d
+          path: supertrend_halftrend/regime_results/*
+          if-no-files-found: error
