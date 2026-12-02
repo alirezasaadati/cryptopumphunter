@@ -133,3 +133,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+
+# Trigger Kraken Futures backtest workflow.
