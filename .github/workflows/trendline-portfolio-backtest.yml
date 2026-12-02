@@ -1,3 +1,4 @@
+# Trigger portfolio backtest on this branch update.
 name: Trendline 30d Binance portfolio backtest
 on:
   workflow_dispatch:
