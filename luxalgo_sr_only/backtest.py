@@ -182,8 +182,15 @@ def main():
         raw.to_csv(path,index=False); raw_by_symbol[item["file_symbol"]]=raw
         coverage=(raw.timestamp.iloc[-1]-raw.timestamp.iloc[0]).total_seconds()/86400 if len(raw)>1 else 0
         print(f'DOWNLOADED {item["symbol"]}: {len(raw)} 1m candles, {coverage:.1f}d',flush=True)
-        if len(raw)<a.days*1440*.85: raise RuntimeError(f'incomplete 1m history for {item["symbol"]}')
+        if len(raw)<a.days*1440*.85:
+            print(f"SKIPPED {item['symbol']}: insufficient history ({coverage:.1f}d)",flush=True)
+            raw_by_symbol.pop(item["file_symbol"],None)
+            meta=[m for m in meta if m["symbol"]!=item["symbol"]]
+            path.unlink(missing_ok=True)
         time.sleep(.1)
+    if "BTC" not in raw_by_symbol: raise RuntimeError("BTC history is incomplete; cannot run benchmark")
+    if len(raw_by_symbol)<6: raise RuntimeError("Too few symbols with complete history for a meaningful test")
+    (data/"universe.json").write_text(json.dumps(meta,indent=2))
     events_list=["BREAKOUT","TEST","RETEST","REJECTION","ALL"]
     summary={}; alltrades=[]
     for mins in TIMEFRAMES:
