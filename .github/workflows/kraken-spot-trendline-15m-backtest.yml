@@ -1,0 +1,31 @@
+name: Kraken Spot 15m trendline breakout backtest
+on:
+  push:
+    branches: [research/alpha-trade-zone-binance]
+    paths:
+      - "trendline_telegram_mvp/trendline_breakout_kraken_15m_backtest.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas numpy scipy
+      - name: Run supplied 15m Kraken trendline strategy backtest
+        run: |
+          cd trendline_telegram_mvp
+          python trendline_breakout_kraken_15m_backtest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-spot-trendline-15m-backtest
+          path: |
+            trendline_telegram_mvp/kraken_15m_trendline_trades.csv
+            trendline_telegram_mvp/kraken_15m_trendline_summary.json
+          if-no-files-found: error
