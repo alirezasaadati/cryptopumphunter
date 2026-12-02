@@ -8,6 +8,8 @@ import requests
 
 BASE="https://futures.kraken.com"
 TIMEFRAMES=[1,3,5,15,30,45,60]
+# Higher-timeframe S&R levels are confirmed before being exposed to chart bars.
+DETECTION_TF_MAP={1:5,3:15,5:15,15:60,30:120,45:180,60:240}
 TARGETS=[0.005,0.01,0.015,0.02,0.03]
 DETECTION_LENGTH=15
 MARGIN=2.0
@@ -27,8 +29,15 @@ def universe(top):
     for t in tickers:
         sym=str(t.get("symbol","")).upper()
         pair=str(t.get("pair",""))
-        base=pair.split(":")[0].strip().upper() if ":" in pair else ""
-        if t.get("tag")=="perpetual" and sym.startswith("PF_") and base and base not in excluded and not t.get("suspended",False) and t.get("volumeQuote") is not None:
+        parts=pair.split(":") if ":" in pair else []
+        base=parts[0].strip().upper() if len(parts)==2 else ""
+        quote=parts[1].strip().upper() if len(parts)==2 else ""
+        # Kraken tokenized equities use an x-suffixed underlying (e.g. NVDAx/MSTRx).
+        # Keep USD-quoted crypto perpetuals only; exclude commodities, fiat and indices.
+        non_crypto={"XAU","XAG","WTI","BRN","BRENT","NG","OIL","GAS","EUR","GBP","JPY","CHF","AUD","CAD","DXY"}
+        if (t.get("tag")=="perpetual" and sym.startswith("PF_") and base and quote=="USD"
+            and not base.endswith("X") and base not in non_crypto
+            and not t.get("suspended",False) and t.get("volumeQuote") is not None):
             valid.append(t)
     valid.sort(key=lambda x:float(x.get("volumeQuote",0) or 0),reverse=True)
     btc=next((x for x in valid if x["symbol"].upper()=="PF_XBTUSD"),None)
@@ -132,11 +141,34 @@ def luxalgo_events(df):
                 ev["REJECTION_SHORT"][i]=True
     return ev
 
+def map_mtf_events(chart, raw, detection_minutes):
+    """Map confirmed higher-timeframe events to the first chart bar at/after HTF close."""
+    det=resample(raw,detection_minutes)
+    if len(det)<2*DETECTION_LENGTH+40:
+        return None
+    ev=luxalgo_events(det)
+    out=chart.copy()
+    for name, flags in ev.items():
+        mapped=np.zeros(len(out),dtype=bool)
+        signal_idx=np.flatnonzero(flags)
+        if len(signal_idx):
+            # HTF timestamps label bar opens; event is actionable only at bar close.
+            available=(pd.to_datetime(det.timestamp.iloc[signal_idx],utc=True)
+                       +pd.Timedelta(minutes=detection_minutes)).asi8
+            chart_ns=pd.to_datetime(out.timestamp,utc=True).astype("int64").to_numpy()
+            positions=np.searchsorted(chart_ns,available,side="left")
+            positions=positions[positions<len(out)]
+            mapped[positions]=True
+        out[name]=mapped
+    return out
+
 def simulate(df,symbol,tf,event,target):
     longcol=event+"_LONG"; shortcol=event+"_SHORT"
     n=len(df); rows=[]; i=0
     while i<n-1:
-        side=1 if bool(df[longcol].iloc[i]) else (-1 if bool(df[shortcol].iloc[i]) else 0)
+        long_signal=bool(df[longcol].iloc[i]); short_signal=bool(df[shortcol].iloc[i])
+        # Ambiguous opposing events on the same bar are not traded.
+        side=1 if long_signal and not short_signal else (-1 if short_signal and not long_signal else 0)
         if not side: i+=1; continue
         ei=i+1; entry=float(df.open.iloc[ei])
         if not np.isfinite(entry) or entry<=0: i+=1; continue
@@ -195,14 +227,16 @@ def main():
     summary={}; alltrades=[]
     for mins in TIMEFRAMES:
         tf=f"{mins}m" if mins<60 else "1h"
+        detection_minutes=DETECTION_TF_MAP[mins]
         frames={}
         for item in meta:
             raw=raw_by_symbol[item["file_symbol"]]
             frame=resample(raw,mins)
             if len(frame)<100: continue
-            ev=luxalgo_events(frame)
-            for k,v in ev.items(): frame[k]=v
+            frame=map_mtf_events(frame,raw,detection_minutes)
+            if frame is None: continue
             frames[item["symbol"]]=frame
+        print(f"PREPARED chart={tf} detection={detection_minutes}m symbols={len(frames)}",flush=True)
         for event in events_list:
             for target in TARGETS:
                 rows=[]
@@ -215,16 +249,21 @@ def main():
                 key=f"{tf}_{event}_TP{target*100:.1f}_SL{target*100:.1f}"
                 summary[key]=stats(rows); alltrades.extend(rows)
                 print(key,json.dumps(summary[key]),flush=True)
+        (out/"summary_partial.json").write_text(json.dumps({"settings":{"completed_through":tf,"detection_timeframe_minutes":detection_minutes},"results":summary},indent=2))
+        pd.DataFrame(alltrades).to_csv(out/"trades_partial.csv",index=False)
     pd.DataFrame(alltrades).to_csv(out/"trades.csv",index=False)
     config={"engine":"LuxAlgo Support and Resistance Signals MTF concepts only; no SuperTrend, HalfTrend, RSI, MACD, BTC alignment or external trend filter",
-        "history_days":a.days,"universe":"BTC plus current top 15 Kraken Futures crypto perpetuals by 24h quote volume",
-        "chart_timeframes_minutes":TIMEFRAMES,"detection_timeframe":"Chart (same timeframe for each test; detection length 15)",
+        "history_days":a.days,"universe":"BTC plus current top 15 Kraken Futures USD-quoted crypto perpetuals by 24h quote volume; tokenized equities and non-crypto excluded",
+        "chart_timeframes_minutes":TIMEFRAMES,"detection_timeframe_by_chart_minutes":DETECTION_TF_MAP,
+        "detection_timeframe":"Higher timeframe; event is mapped to first chart bar at/after detection candle close",
         "detection_length":DETECTION_LENGTH,"zone_margin":MARGIN,"events":events_list,
         "trade_evaluation":"next candle open; symmetric fixed TP/SL price move grid 0.5%,1%,1.5%,2%,3%; stop-first if both touched in same candle",
         "overlap":"one active trade per symbol/event/target combination; unresolved trades excluded from resolved win-rate denominator",
         "caveats":["This is a causal OHLCV research implementation of the published LuxAlgo event definitions, not the TradingView Pine runtime. Validate signal timestamps against official indicator alerts/export before treating as exact parity.",
         "Rejection uses high-volume pin-bar logic; event logic may differ from the Pine source implementation.",
-        "Current-volume universe has survivorship bias; no fees, slippage, funding, liquidation or spread model."]}
+        "Current-volume universe has survivorship bias; no fees, slippage, funding, liquidation or spread model.",
+        "Higher-timeframe S&R is a causal OHLCV reconstruction, not the official TradingView Pine runtime; exact LuxAlgo parity remains unverified.",
+        "Same-bar opposing long/short events are skipped to avoid directional tie bias."]}
     (out/"summary.json").write_text(json.dumps({"settings":config,"results":summary},indent=2))
     print("OUTPUT_READY",flush=True)
 if __name__=="__main__": main()
