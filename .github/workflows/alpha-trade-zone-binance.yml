@@ -27,6 +27,12 @@ jobs:
         run: python -m pip install --upgrade pip pandas numpy requests
       - name: Download Binance candles and evaluate signals
         run: python research/alpha-trade-zone-binance/backtest_binance.py
+      - name: Download Telegram chart images and OCR text
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr
+          python -m pip install pillow pytesseract
+          python research/alpha-trade-zone-binance/download_media_ocr.py
       - name: Upload research outputs
         if: always()
         uses: actions/upload-artifact@v4
