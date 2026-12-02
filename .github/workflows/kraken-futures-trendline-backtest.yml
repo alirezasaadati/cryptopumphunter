@@ -1,4 +1,5 @@
 name: Kraken Futures trendline 30-day smoke backtest
+# Re-run after fixing the BTC data filename mapping.
 on:
   push:
     branches: [research/kraken-futures-trendline-retest]
