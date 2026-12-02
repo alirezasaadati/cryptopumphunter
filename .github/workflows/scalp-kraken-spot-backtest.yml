@@ -1,0 +1,32 @@
+name: Kraken Spot 5m scalp strategy smoke backtest
+on:
+  push:
+    branches: [research/alpha-trade-zone-binance]
+    paths:
+      - "trendline_telegram_mvp/scalp_kraken_spot_backtest.py"
+      - ".github/workflows/scalp-kraken-spot-backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install requests pandas numpy scipy
+      - name: Run 5m Kraken Spot backtest on available OHLC history
+        run: |
+          cd trendline_telegram_mvp
+          python scalp_kraken_spot_backtest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-spot-scalp-5m-smoke
+          path: |
+            trendline_telegram_mvp/scalp_kraken_5m_trades.csv
+            trendline_telegram_mvp/scalp_kraken_5m_summary.json
+          if-no-files-found: error
