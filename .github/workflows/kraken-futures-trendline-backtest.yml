@@ -25,9 +25,11 @@ jobs:
         run: |
           cd trendline_futures_retest
           python download_kraken_data.py --top 15 --days 30 --out data
-      - name: Run trendline retest backtest
+      - name: Compile and run trendline retest backtest
         run: |
+          set -o pipefail
           cd trendline_futures_retest
+          python -m py_compile trendline_retest.py download_kraken_data.py
           python trendline_retest.py --data-dir data --output trades.csv | tee backtest_summary.json
       - uses: actions/upload-artifact@v4
         with:
