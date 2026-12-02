@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Kraken Futures 1H trend + BTC alignment + 15m trendline breakout/retest engine.
+"""Kraken Futures 1H trend + 15m trendline breakout/retest engine.
 
 Signal-only research engine. It never places orders.
 Input CSVs: <SYMBOL>_15m.csv and <SYMBOL>_1h.csv with columns:
@@ -103,21 +103,19 @@ def target_price(side: str, entry: float) -> float:
     return entry * (1 + move) if side == "LONG" else entry * (1 - move)
 
 def generate_signals(symbol_15m: pd.DataFrame, symbol_1h: pd.DataFrame,
-                     btc_1h: pd.DataFrame, symbol: str) -> list[dict]:
+                     btc_1h: pd.DataFrame | None, symbol: str) -> list[dict]:
     df = add_atr(symbol_15m)
     sym_trend = hourly_trend(symbol_1h)
-    btc_trend = hourly_trend(btc_1h)
     # Candle timestamps are opens; decisions use completed candle close timestamps.
     sym_trend.index = sym_trend.index + pd.Timedelta(hours=1)
-    btc_trend.index = btc_trend.index + pd.Timedelta(hours=1)
     close_times = df.index + pd.Timedelta(minutes=15)
     signals = []
     state = None
     for i in range(max(60, PIVOT_LEFT+PIVOT_RIGHT+5), len(df)):
         t = close_times[i]
         st = sym_trend.asof(t) if len(sym_trend) else "NEUTRAL"
-        bt = btc_trend.asof(t) if len(btc_trend) else "NEUTRAL"
-        side = st if st == bt and st in ("LONG", "SHORT") else None
+        # BTC direction is deliberately not used as a gate; each contract is evaluated independently.
+        side = st if st in ("LONG", "SHORT") else None
         if side is None:
             state = None
             continue
@@ -219,7 +217,7 @@ def main():
     symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
     if not symbols:
         symbols = sorted(p.name[:-8] for p in root.glob("*_15m.csv") if p.name != "BTC_15m.csv")
-    btc1h = load_csv(root/"BTC_1h.csv")
+    btc1h = None  # retained only for backward-compatible function signatures
     trades = []
     for sym in symbols:
         m15_path, h1_path = root/f"{sym}_15m.csv", root/f"{sym}_1h.csv"
