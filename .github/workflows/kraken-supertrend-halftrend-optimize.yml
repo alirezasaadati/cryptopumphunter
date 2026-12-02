@@ -1,4 +1,4 @@
-name: Kraken Supertrend HalfTrend controlled optimization
+name: Kraken Supertrend HalfTrend 30pct-margin-target backtest
 on:
   push:
     branches: [research/supertrend-halftrend-four-way]
@@ -21,14 +21,14 @@ jobs:
         run: pip install pandas numpy requests
       - name: Download 180d Kraken Futures 15m data
         run: python supertrend_halftrend/download_optimization_data.py --top 15 --days 180 --out supertrend_halftrend/optimization_data
-      - name: Run controlled SHORT 15m and LONG 45m optimization
+      - name: Run 30pct margin target backtest (3pct underlying move)
         run: |
           set -o pipefail
-          python -m py_compile supertrend_halftrend/backtest_four_way.py supertrend_halftrend/download_optimization_data.py supertrend_halftrend/optimize_no_fixed_target.py
+          python -m py_compile supertrend_halftrend/backtest_four_way.py supertrend_halftrend/download_optimization_data.py supertrend_halftrend/backtest_supertrend_parameters.py
           cd supertrend_halftrend
-          python optimize_no_fixed_target.py optimization_data optimization_results
+          python backtest_supertrend_parameters.py
       - uses: actions/upload-artifact@v4
         with:
-          name: kraken-supertrend-halftrend-controlled-optimization-180d
-          path: supertrend_halftrend/optimization_results/*
+          name: kraken-supertrend-halftrend-30pct-margin-target-180d
+          path: supertrend_halftrend/supertrend_parameter_results/*
           if-no-files-found: error
