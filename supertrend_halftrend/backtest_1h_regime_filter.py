@@ -107,3 +107,5 @@ def main():
  (OUT/"regime_summary.json").write_text(json.dumps({"settings":settings,"results":summary},indent=2))
  print("OUTPUT_READY",flush=True)
 if __name__=="__main__":main()
+
+# Workflow trigger refresh: run dedicated 1h EMA regime validation.
