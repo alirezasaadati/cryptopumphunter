@@ -165,7 +165,7 @@ def main():
     ap.add_argument("--symbols",default="")
     args=ap.parse_args(); root=Path(args.data_dir)
     symbols=[s.strip() for s in args.symbols.split(",") if s.strip()]
-    if not symbols: symbols=sorted(p.name[:-7] for p in root.glob("*_15m.csv") if p.name!="BTC_15m.csv")
+    if not symbols: symbols=sorted(p.name[:-8] for p in root.glob("*_15m.csv") if p.name!="BTC_15m.csv")
     btcpath=root/"BTC_1h.csv"; btc=load_csv(btcpath) if btcpath.exists() else None
     results=[]
     for sym in symbols:
