@@ -9,7 +9,7 @@ import backtest_four_way as bt
 DATA=Path("optimization_data")
 OUT=Path("supertrend_parameter_results")
 STOP_ATR=1.5
-TARGET_MOVE=0.10
+TARGET_MOVE=0.03
 HT_AMPLITUDE=2
 # Change one Supertrend parameter at a time; baseline is the HA test's raw baseline.
 VARIANTS={
@@ -128,7 +128,7 @@ def main():
       "signal":"strict simultaneous Supertrend and HalfTrend direction flip on closed candle",
       "entry":"next real-market candle open","supertrend_variants":{k:{"atr_period":v[0],"multiplier":v[1]} for k,v in VARIANTS.items()},
       "halftrend_amplitude":HT_AMPLITUDE,"stop":"1.5 x standard ATR(10), fixed across variants",
-      "success":"10% real price move before stop; gross price movement before fees and slippage",
+      "success":"30% gross return on margin at 10x leverage, equivalent to 3% favorable underlying price move before stop; before fees and slippage",
       "same_candle_tie":"stop first","btc_alignment":"none","overlap":"one open trade per symbol",
       "caveats":["Dynamic current-volume universe has survivorship/universe-selection bias.","No funding, liquidation, fees, slippage or fill simulation.",
       "HalfTrend implementation is carried over from prior research and should be parity-checked against the chosen TradingView implementation."]}
