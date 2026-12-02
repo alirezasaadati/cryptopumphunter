@@ -1,4 +1,4 @@
-name: Kraken 15m trendline regime comparison
+name: Kraken 15m trendline out-of-sample holdout
 on:
   push:
     branches: [research/alpha-trade-zone-binance]
@@ -21,13 +21,17 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy scipy
-      - name: Run three regime comparisons
+      - name: Run untouched July holdout (warmup July 1-14; evaluate July 15-31)
+        env:
+          START_DATE: '2026-07-01'
+          END_DATE: '2026-07-31'
+          EVAL_START: '2026-07-15'
         run: |
           cd trendline_telegram_mvp
           OHLCVT_ZIP=../Kraken_OHLCVT_2026Q3.zip python kraken_15m_regime_backtest.py
       - uses: actions/upload-artifact@v4
         with:
-          name: kraken-15m-regime-comparison
+          name: kraken-15m-july-holdout
           path: |
             trendline_telegram_mvp/kraken_15m_regime_trades.csv
             trendline_telegram_mvp/kraken_15m_regime_summary.json
