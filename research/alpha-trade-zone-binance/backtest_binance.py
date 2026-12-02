@@ -81,7 +81,7 @@ def get_day(market, symbol, day):
     return CACHE[key]
 
 def load_window(symbol, start, end):
-    days = pd.date_range(start.floor("D"), end.floor("D"), freq="D", tz="UTC")
+    days = pd.date_range(start.floor("D"), end.floor("D"), freq="D")
     for market in ("um", "spot"):
         frames = []
         for d in days:
@@ -179,7 +179,7 @@ def evaluate_one(sig, df, market):
         "entry_delay_minutes": (entry_candle["time"] - t).total_seconds()/60,
         "signal_time_close": float(entry_candle["close"]),
     })
-    after = post[post["time"] >= entry_candle["time"]].copy()
+    after = post[post["time"] > entry_candle["time"]].copy()  # do not score TP/SL inside the entry candle; intrabar order is unknown
     target_hits = [None, None, None]
     first_event = None
     ambiguous = False
