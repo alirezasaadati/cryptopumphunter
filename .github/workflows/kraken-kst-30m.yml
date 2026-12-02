@@ -1,10 +1,9 @@
-name: Kraken KST standalone 30m backtest
+name: Kraken KST multi-timeframe backtest
 on:
   push:
     branches: [research/kst-30m-standalone]
     paths:
-      - "luxalgo_sr_only/kst_30m_backtest.py"
-      - "luxalgo_sr_only/kst_luxalgo_mtf_30m_backtest.py"
+      - "luxalgo_sr_only/kst_multi_timeframe_backtest.py"
       - "luxalgo_sr_only/backtest.py"
       - ".github/workflows/kraken-kst-30m.yml"
   workflow_dispatch:
@@ -21,15 +20,14 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy requests
-      - name: Compile and run standalone KST backtest
+      - name: Compile and run KST multi-timeframe backtest
         run: |
-          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_30m_backtest.py luxalgo_sr_only/kst_luxalgo_mtf_30m_backtest.py
+          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_multi_timeframe_backtest.py
           cd luxalgo_sr_only
-          python kst_luxalgo_mtf_30m_backtest.py
+          python kst_multi_timeframe_backtest.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kst-luxalgo-mtf-30m-comparison-30d
-          path: luxalgo_sr_only/kst_luxalgo_mtf_30m_results/*
+          name: kst-multi-timeframe-30d
+          path: luxalgo_sr_only/kst_multi_tf_results/*
           if-no-files-found: warn
-# Trigger standalone KST backtest on research branch
