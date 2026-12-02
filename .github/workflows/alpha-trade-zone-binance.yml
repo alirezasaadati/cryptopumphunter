@@ -25,6 +25,8 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: python -m pip install --upgrade pip pandas numpy requests
+      - name: Run isolated FET chart hypothesis test first
+        run: python research/alpha-trade-zone-binance/test_fet_chart_hypothesis.py
       - name: Download Binance candles and evaluate signals
         run: python research/alpha-trade-zone-binance/backtest_binance.py
       - name: Download Telegram chart images and OCR text
