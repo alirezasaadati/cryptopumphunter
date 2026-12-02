@@ -24,7 +24,7 @@ jobs:
       - name: Run three regime comparisons
         run: |
           cd trendline_telegram_mvp
-          python kraken_15m_regime_backtest.py
+          OHLCVT_ZIP=../Kraken_OHLCVT_2026Q3.zip python kraken_15m_regime_backtest.py
       - uses: actions/upload-artifact@v4
         with:
           name: kraken-15m-regime-comparison
