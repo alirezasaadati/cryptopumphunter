@@ -1,0 +1,21 @@
+name: Kraken Futures trendline retest v1 checks
+on:
+  push:
+    branches: [research/kraken-futures-trendline-retest]
+    paths:
+      - "trendline_futures_retest/**"
+      - ".github/workflows/kraken-futures-trendline-retest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pandas numpy
+      - name: Compile strategy
+        run: python -m py_compile trendline_futures_retest/trendline_retest.py
