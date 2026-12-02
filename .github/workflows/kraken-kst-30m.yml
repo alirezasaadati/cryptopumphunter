@@ -31,3 +31,4 @@ jobs:
           name: kst-30m-standalone-30d
           path: luxalgo_sr_only/kst_30m_results/*
           if-no-files-found: warn
+# Trigger standalone KST backtest on research branch
