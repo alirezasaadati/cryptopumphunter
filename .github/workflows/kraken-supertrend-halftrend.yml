@@ -1,4 +1,4 @@
-name: Kraken Supertrend + HalfTrend four-way comparison
+name: Kraken Supertrend + HalfTrend regime-separated 30d backtests
 on:
   push:
     branches: [research/supertrend-halftrend-four-way]
@@ -6,23 +6,12 @@ on:
       - "supertrend_halftrend/**"
       - ".github/workflows/kraken-supertrend-halftrend.yml"
   workflow_dispatch:
-    inputs:
-      days:
-        description: "History window in days"
-        required: true
-        default: "90"
-        type: choice
-        options: ["30", "90", "180"]
 permissions:
   contents: read
 jobs:
-  compare:
+  regime-backtest:
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        days: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('[{0}]', inputs.days)) || fromJSON('[30,90,180]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -30,22 +19,16 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy requests
-      - name: Download Kraken Futures data
-        env:
-          DAYS: ${{ matrix.days }}
-        run: |
-          python supertrend_halftrend/download_kraken_data.py --top 15 --days "$DAYS" --out supertrend_halftrend/data
-      - name: Compile and run all four variants
+      - name: Download 180 days of Kraken Futures data
+        run: python supertrend_halftrend/download_kraken_data.py --top 15 --days 180 --out supertrend_halftrend/data
+      - name: Compile and run independent bull-long and bear-short tests
         run: |
           set -o pipefail
-          python -m py_compile supertrend_halftrend/download_kraken_data.py supertrend_halftrend/backtest_four_way.py
+          python -m py_compile supertrend_halftrend/download_kraken_data.py supertrend_halftrend/backtest_four_way.py supertrend_halftrend/backtest_regime_split.py
           cd supertrend_halftrend
-          python backtest_four_way.py --data-dir data --output trades_supertrend_halftrend.csv --summary summary_supertrend_halftrend.json
+          python backtest_regime_split.py --data-dir data --output-dir regime_results
       - uses: actions/upload-artifact@v4
         with:
-          name: kraken-supertrend-halftrend-four-way-${{ matrix.days }}d
-          path: |
-            supertrend_halftrend/trades_supertrend_halftrend.csv
-            supertrend_halftrend/summary_supertrend_halftrend.json
-            supertrend_halftrend/data/universe_current.json
+          name: kraken-supertrend-halftrend-regime-split-30d
+          path: supertrend_halftrend/regime_results/*
           if-no-files-found: error
