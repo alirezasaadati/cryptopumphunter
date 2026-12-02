@@ -1,0 +1,44 @@
+name: Kraken Futures hybrid trendline 90d and 180d validation
+on:
+  push:
+    branches: [research/hybrid-btc-short-filter]
+    paths:
+      - ".github/workflows/kraken-futures-hybrid-validation.yml"
+      - "trendline_futures_retest/download_kraken_data.py"
+      - "trendline_futures_retest/trendline_retest.py"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        days: [90, 180]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download Kraken crypto perpetual candles
+        run: |
+          cd trendline_futures_retest
+          python download_kraken_data.py --top 15 --days ${{ matrix.days }} --out data
+      - name: Compile and run hybrid trendline backtest
+        run: |
+          set -o pipefail
+          cd trendline_futures_retest
+          python -m py_compile trendline_retest.py download_kraken_data.py
+          python trendline_retest.py --data-dir data --output trades.csv | tee backtest_summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-hybrid-${{ matrix.days }}d
+          path: |
+            trendline_futures_retest/trades.csv
+            trendline_futures_retest/backtest_summary.json
+            trendline_futures_retest/data/universe_current.json
+          if-no-files-found: error
