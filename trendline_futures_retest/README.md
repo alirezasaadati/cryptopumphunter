@@ -3,13 +3,12 @@
 Signal-only engine for Kraken Futures. It does not submit orders.
 
 ## Strategy
-1. Determine each crypto perpetual's 1h direction using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles.
-2. Require the BTC 1h direction to match the contract direction.
-3. On 15m, form a descending resistance line from the latest two confirmed swing highs for longs, or an ascending support line from the latest two confirmed swing lows for shorts.
-4. Require a closed-candle breakout with ATR displacement, directional body strength, and volume >= 1.2x the preceding 20-candle average.
-5. Wait up to 12 15m candles for a retest. Enter only when price touches the line tolerance and closes back on the breakout side with a directional candle.
-6. Stop goes beyond the breakout/retest zone by 0.2 ATR. Reject stop distances below 0.25% or above 2.5%.
-7. Target is calibrated for approximately +30% net margin return at 10x, assuming 0.04% fee per side and 0.02% slippage per side. Actual fills, funding and liquidation are not modelled.
+1. Determine each crypto perpetual's 1h direction independently using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles. There is no BTC-direction alignment filter.
+2. On 15m, form a descending resistance line from the latest two confirmed swing highs for longs, or an ascending support line from the latest two confirmed swing lows for shorts.
+3. Require a closed-candle breakout with ATR displacement, directional body strength, and volume >= 1.2x the preceding 20-candle average.
+4. Wait up to 12 15m candles for a retest. Enter only when price touches the line tolerance and closes back on the breakout side with a directional candle.
+5. Stop goes beyond the breakout/retest zone by 0.2 ATR. Reject stop distances below 0.25% or above 2.5%.
+6. Target is calibrated for approximately +30% net margin return at 10x, assuming 0.04% fee per side and 0.02% slippage per side. Actual fills, funding and liquidation are not modelled.
 
 ## Download crypto perpetual universe
 ```bash
