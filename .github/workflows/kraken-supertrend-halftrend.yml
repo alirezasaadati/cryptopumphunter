@@ -1,0 +1,47 @@
+name: Kraken Supertrend + HalfTrend four-way comparison
+on:
+  push:
+    branches: [research/supertrend-halftrend-four-way]
+    paths:
+      - "supertrend_halftrend/**"
+      - ".github/workflows/kraken-supertrend-halftrend.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "History window in days"
+        required: true
+        default: "30"
+        type: choice
+        options: ["30", "90", "180"]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download Kraken Futures data
+        env:
+          DAYS: ${{ inputs.days || '30' }}
+        run: |
+          python supertrend_halftrend/download_kraken_data.py --top 15 --days "$DAYS" --out supertrend_halftrend/data
+      - name: Compile and run all four variants
+        run: |
+          set -o pipefail
+          python -m py_compile supertrend_halftrend/download_kraken_data.py supertrend_halftrend/backtest_four_way.py
+          cd supertrend_halftrend
+          python backtest_four_way.py --data-dir data --output trades_supertrend_halftrend.csv --summary summary_supertrend_halftrend.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-supertrend-halftrend-four-way-${{ inputs.days || '30' }}d
+          path: |
+            supertrend_halftrend/trades_supertrend_halftrend.csv
+            supertrend_halftrend/summary_supertrend_halftrend.json
+            supertrend_halftrend/data/universe_current.json
+          if-no-files-found: error
