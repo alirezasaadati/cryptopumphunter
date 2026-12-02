@@ -1,0 +1,32 @@
+name: Kraken LuxAlgo 30m balanced filter experiment
+on:
+  push:
+    branches: [research/luxalgo-30m-balanced-filters]
+    paths:
+      - "luxalgo_sr_only/**"
+      - ".github/workflows/kraken-luxalgo-30m-balanced.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Run balanced 30m filter ablation
+        run: |
+          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/balanced_30m_filters.py
+          cd luxalgo_sr_only
+          python balanced_30m_filters.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: luxalgo-30m-balanced-filters-30d
+          path: luxalgo_sr_only/luxalgo_30m_balanced_results/*
+          if-no-files-found: warn
