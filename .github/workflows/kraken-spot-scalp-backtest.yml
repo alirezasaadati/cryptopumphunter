@@ -1,0 +1,30 @@
+name: Kraken Spot 5m Scalping Strategy Backtest
+on:
+  push:
+    branches: [research/alpha-trade-zone-binance]
+    paths:
+      - "trendline_telegram_mvp/kraken_spot_scalp_backtest.py"
+      - ".github/workflows/kraken-spot-scalp-backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install backtest dependencies
+        run: python -m pip install --upgrade pip pandas numpy scipy requests
+      - name: Run supplied strategy on Kraken Spot 5m candles
+        run: |
+          cd trendline_telegram_mvp
+          python kraken_spot_scalp_backtest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-spot-scalp-5m-backtest
+          path: trendline_telegram_mvp/kraken_spot_scalp_5m/
+          if-no-files-found: error
