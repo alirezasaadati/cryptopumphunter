@@ -81,7 +81,7 @@ def main():
         symbol = item["symbol"].upper()
         for resolution in ("15m","1h"):
             df = fetch_candles(symbol,resolution,start,end)
-            path = out/f"{symbol}_{resolution}.csv"
+            path = out/f"{file_symbol}_{resolution}.csv"
             df.to_csv(path,index=False)
             print(f"{symbol} {resolution}: {len(df)} candles -> {path}")
             time.sleep(0.35)
