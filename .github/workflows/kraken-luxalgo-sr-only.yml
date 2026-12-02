@@ -1,0 +1,30 @@
+name: Kraken LuxAlgo S&R only multi-timeframe accuracy
+on:
+  push:
+    branches: [research/luxalgo-sr-only-multitimeframe]
+    paths:
+      - "luxalgo_sr_only/**"
+      - ".github/workflows/kraken-luxalgo-sr-only.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Run standalone LuxAlgo-only backtest
+        run: |
+          python -m py_compile luxalgo_sr_only/backtest.py
+          python luxalgo_sr_only/backtest.py --days 30 --top 15 --out luxalgo_sr_only_results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: luxalgo-sr-only-multitimeframe-30d
+          path: luxalgo_sr_only_results/*
+          if-no-files-found: error
