@@ -58,7 +58,7 @@ def hourly_trend(df: pd.DataFrame) -> pd.Series:
 def confirmed_pivots(values: np.ndarray, end: int, kind: str) -> list[int]:
     """Return pivot indices confirmed by end; right-side candles must already exist."""
     found = []
-    for p in range(PIVOT_LEFT, end - PIVOT_RIGHT + 1):
+    # Bound the pivot search to recent structure; rescanning the full history on every bar is quadratic.\n    search_start = max(PIVOT_LEFT, end - 120)\n    for p in range(search_start, end - PIVOT_RIGHT + 1):
         window = values[p-PIVOT_LEFT:p+PIVOT_RIGHT+1]
         v = values[p]
         if kind == "high" and v == np.max(window) and np.count_nonzero(window == v) == 1:
