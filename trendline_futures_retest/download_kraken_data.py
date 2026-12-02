@@ -36,7 +36,7 @@ def select_universe(top_n):
 def fetch_candles(symbol, resolution, start, end):
     # Kraken chart endpoint supports from/to in Unix seconds; keep chunks below 5,000 bars.
     step = 900 if resolution == "15m" else 3600
-    chunk_seconds = step * 4000
+    chunk_seconds = step * 1500
     rows = []
     cursor = start
     while cursor < end:
