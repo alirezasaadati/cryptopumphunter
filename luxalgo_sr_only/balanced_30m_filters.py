@@ -94,3 +94,5 @@ def main():
     print("OUTPUT_READY",flush=True)
 
 if __name__=="__main__": main()
+
+# Trigger experiment workflow after adding its workflow definition.
