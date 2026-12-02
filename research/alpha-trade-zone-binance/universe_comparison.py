@@ -19,16 +19,33 @@ end=signals.signal_time_utc.max().ceil("D")
 month=start.strftime("%Y-%m")
 days=sorted(set([start.strftime("%Y-%m-%d"),end.strftime("%Y-%m-%d")]))
 # Current exchangeInfo is the only public symbol metadata endpoint; this is a survivorship-biased proxy for the historical universe.
-info=S.get("https://fapi.binance.com/fapi/v1/exchangeInfo",timeout=30)
-info.raise_for_status()
 symbols=[]
-for x in info.json().get("symbols",[]):
-    if x.get("status")=="TRADING" and x.get("contractType")=="PERPETUAL" and x.get("quoteAsset")=="USDT":
-        onboard=pd.to_datetime(x.get("onboardDate",0),unit="ms",utc=True)
-        if onboard <= signals.signal_time_utc.max():
-            symbols.append(x["symbol"])
+try:
+    info=S.get("https://fapi.binance.com/fapi/v1/exchangeInfo",timeout=20)
+    info.raise_for_status()
+    for x in info.json().get("symbols",[]):
+        if x.get("status")=="TRADING" and x.get("contractType")=="PERPETUAL" and x.get("quoteAsset")=="USDT":
+            onboard=pd.to_datetime(x.get("onboardDate",0),unit="ms",utc=True)
+            if onboard <= signals.signal_time_utc.max():
+                symbols.append(x["symbol"])
+    universe_source="Binance exchangeInfo current active contracts"
+except Exception as e:
+    # GitHub-hosted runners may receive HTTP 451 from Binance API endpoints.
+    # Fall back to the public Binance Vision S3 directory, which includes historical/delisted symbols too.
+    print(f"exchangeInfo unavailable ({e}); falling back to Binance Vision archive listing",flush=True)
+    listing=S.get(f"{BASE}/?delimiter=%2F&prefix=data%2Ffutures%2Fum%2Fmonthly%2Fklines%2F",timeout=30)
+    listing.raise_for_status()
+    import xml.etree.ElementTree as ET
+    root=ET.fromstring(listing.content)
+    ns={"s3":"http://s3.amazonaws.com/doc/2006-03-01/"}
+    for node in root.findall(".//s3:CommonPrefixes/s3:Prefix",ns):
+        parts=node.text.strip("/").split("/")
+        if len(parts)>=6:
+            sym=parts[-1]
+            if sym.endswith("USDT"): symbols.append(sym)
+    universe_source="Binance Vision monthly archive directory (includes delisted contracts)"
 symbols=sorted(set(symbols))
-print(f"Current active USDT perpetual universe proxy: {len(symbols)} symbols",flush=True)
+print(f"USDT perpetual archive universe: {len(symbols)} symbols; source={universe_source}",flush=True)
 
 def parse_csv(blob):
     with zipfile.ZipFile(io.BytesIO(blob)) as z:
@@ -134,6 +151,7 @@ metrics=["directional_ret1h_pct","directional_ret4h_pct","directional_ret24h_pct
 summary={"signals_with_universe_snapshot":len(out),"signals_total":len(signals),
          "universe_size_median":float(out.universe_size.median()) if len(out) else None,
          "universe_symbols_loaded":len(data),"current_active_universe_proxy":len(symbols),
+         "universe_source":universe_source,
          "historical_universe_warning":"Uses current active USDT perpetual contracts filtered by onboardDate; delisted contracts are missing, so cross-sectional ranks have survivorship bias.",
          "candle_rule":"1h candles; only fully closed candles with close_time strictly before signal timestamp are used.",
          "selected_signal_medians":{m:float(out[m].median()) for m in metrics if m in out},
