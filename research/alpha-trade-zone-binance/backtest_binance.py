@@ -81,7 +81,9 @@ def get_day(market, symbol, day):
     # the daily archive is published. Paginate in 1,000-candle chunks.
     if market == "um":
         try:
-            start_ms = int(pd.Timestamp(day, tz="UTC").timestamp() * 1000)
+            day_ts = pd.Timestamp(day)
+            day_ts = day_ts.tz_localize("UTC") if day_ts.tzinfo is None else day_ts.tz_convert("UTC")
+            start_ms = int(day_ts.timestamp() * 1000)
             end_ms = start_ms + 24 * 60 * 60 * 1000 - 1
             rows = []
             cursor = start_ms
