@@ -1,9 +1,9 @@
-name: Kraken KST multi-timeframe backtest
+name: Kraken KST three exit-method backtest
 on:
   push:
     branches: [research/kst-30m-standalone]
     paths:
-      - "luxalgo_sr_only/kst_multi_timeframe_backtest.py"
+      - "luxalgo_sr_only/kst_three_exit_methods_backtest.py"
       - "luxalgo_sr_only/backtest.py"
       - ".github/workflows/kraken-kst-30m.yml"
   workflow_dispatch:
@@ -20,14 +20,14 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy requests
-      - name: Compile and run KST multi-timeframe backtest
+      - name: Compile and run three KST exit methods
         run: |
-          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_multi_timeframe_backtest.py
+          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_three_exit_methods_backtest.py
           cd luxalgo_sr_only
-          python kst_multi_timeframe_backtest.py
+          python kst_three_exit_methods_backtest.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kst-multi-timeframe-30d
-          path: luxalgo_sr_only/kst_multi_tf_results/*
+          name: kst-three-exit-methods-30d
+          path: luxalgo_sr_only/kst_three_methods_results/*
           if-no-files-found: warn
