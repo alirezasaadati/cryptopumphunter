@@ -1,9 +1,9 @@
-# Kraken Futures Trendline Breakout + Retest (v1)
+# Kraken Futures Crypto Trendline Breakout + Retest (v1)
 
 Signal-only engine for Kraken Futures. It does not submit orders.
 
 ## Strategy
-1. Determine each contract's 1h direction using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles.
+1. Determine each crypto perpetual's 1h direction using EMA20/EMA50 alignment and EMA50 slope over three completed hourly candles.
 2. Require the BTC 1h direction to match the contract direction.
 3. On 15m, form a descending resistance line from the latest two confirmed swing highs for longs, or an ascending support line from the latest two confirmed swing lows for shorts.
 4. Require a closed-candle breakout with ATR displacement, directional body strength, and volume >= 1.2x the preceding 20-candle average.
@@ -11,14 +11,16 @@ Signal-only engine for Kraken Futures. It does not submit orders.
 6. Stop goes beyond the breakout/retest zone by 0.2 ATR. Reject stop distances below 0.25% or above 2.5%.
 7. Target is calibrated for approximately +30% net margin return at 10x, assuming 0.04% fee per side and 0.02% slippage per side. Actual fills, funding and liquidation are not modelled.
 
-## Download current high-volume perpetual universe
+## Download crypto perpetual universe
 ```bash
 pip install pandas numpy requests
-python download_kraken_data.py --top 20 --days 60 --out data
+python download_kraken_data.py --top 15 --days 30 --out data
 ```
-The downloader calls Kraken's public Futures tickers endpoint, selects perpetual PF_ contracts by 24h quote volume, always includes PF_XBTUSD, and downloads trade candles at 15m and 1h.
+The downloader selects the top crypto PF_ perpetuals by current 24h quote volume and always includes PF_XBTUSD. It excludes known commodity contracts and tokenized-equity symbols (the latter use Kraken's x-suffix convention). It downloads 15m and 1h trade candles.
 
-**Research caveat:** the universe is selected using today's volume, not historical point-in-time volume. A backtest on this downloaded universe has survivorship/universe-selection bias. Do not treat it as an unbiased historical portfolio test. Kraken's charts endpoint provides OHLC candles; its historical candle window is finite, so the downloader requests bounded chunks.
+The chart downloader paginates forward from the requested start time because Kraken's chart response is capped at 2,000 candles. It validates that each downloaded timeframe covers at least 95% of the requested candle count; an incomplete symbol fails the workflow instead of silently producing a misleading backtest.
+
+**Research caveat:** the universe is selected using today's volume, not historical point-in-time volume. A backtest on this downloaded universe has survivorship/universe-selection bias. This is a 30-day recent-history test, not a long-term proof of profitability.
 
 ## Backtest
 ```bash
