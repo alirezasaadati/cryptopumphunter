@@ -1,0 +1,34 @@
+name: Kraken 15m trendline regime comparison
+on:
+  push:
+    branches: [research/alpha-trade-zone-binance]
+    paths:
+      - "trendline_telegram_mvp/kraken_15m_regime_backtest.py"
+      - ".github/workflows/kraken-15m-regime-backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download official Kraken Q3 2026 OHLCVT archive
+        run: curl -fL --retry 3 "https://assets.kraken.com/marketing/institutions/Kraken_OHLCVT_2026Q3.zip" -o Kraken_OHLCVT_2026Q3.zip
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy scipy
+      - name: Run three regime comparisons
+        run: |
+          cd trendline_telegram_mvp
+          python kraken_15m_regime_backtest.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-15m-regime-comparison
+          path: |
+            trendline_telegram_mvp/kraken_15m_regime_trades.csv
+            trendline_telegram_mvp/kraken_15m_regime_summary.json
+          if-no-files-found: error
