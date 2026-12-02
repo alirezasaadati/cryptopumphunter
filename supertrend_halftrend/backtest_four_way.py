@@ -160,6 +160,19 @@ def metrics(trades):
         "max_drawdown_points":round(dd,3),
         "long":part(d[d.side=="LONG"]),"short":part(d[d.side=="SHORT"])}
 
+def resample_ohlcv(raw, minutes):
+    """Aggregate complete UTC 15m candles into higher-timeframe candles."""
+    x=raw.copy()
+    x["timestamp"]=pd.to_datetime(x.timestamp,utc=True)
+    x=x.sort_values("timestamp").set_index("timestamp")
+    rule=f"{minutes}min"
+    expected=minutes//15
+    agg=x.resample(rule,origin="epoch",closed="left",label="left").agg(
+        open=("open","first"),high=("high","max"),low=("low","min"),
+        close=("close","last"),volume=("volume","sum"),count=("close","count"))
+    agg=agg[agg["count"]==expected].drop(columns=["count"]).dropna().reset_index()
+    return agg
+
 def main():
     p=argparse.ArgumentParser()
     p.add_argument("--data-dir",default="data")
@@ -169,24 +182,35 @@ def main():
     root=Path(a.data_dir)
     universe=json.loads((root/"universe_current.json").read_text())
     all_trades=[]; summaries={}
-    for tf in ("15m","5m"):
-        for mode in ("strict","normal"):
-            name=f"{tf}_{mode}"
-            subset=[]
-            for item in universe:
+    configs=[("15m","strict",15),("15m","normal",15),
+             ("5m","strict",5),("5m","normal",5),
+             ("30m","strict",30),("45m","strict",45),("1h","strict",60)]
+    for tf,mode,minutes in configs:
+        name=f"{tf}_{mode}"
+        subset=[]
+        for item in universe:
+            if minutes in (30,45,60):
+                source=root/f'{item["file_symbol"]}_15m.csv'
+                if not source.exists():
+                    print(f"SKIP missing {source}",flush=True); continue
+                raw=pd.read_csv(source)
+                raw=resample_ohlcv(raw,minutes)
+            else:
                 path=root/f'{item["file_symbol"]}_{tf}.csv'
                 if not path.exists():
                     print(f"SKIP missing {path}",flush=True); continue
                 raw=pd.read_csv(path)
-                if len(raw)<100: print(f"SKIP short history {path}",flush=True); continue
-                df=prepare(raw)
-                trades=simulate_symbol(df,item["symbol"],tf,mode)
-                subset.extend(trades)
-            summaries[name]=metrics(subset)
-            all_trades.extend(subset)
-            print(name,json.dumps(summaries[name],ensure_ascii=False),flush=True)
+            if len(raw)<100:
+                print(f"SKIP short history {item['symbol']} {tf}: {len(raw)}",flush=True); continue
+            df=prepare(raw)
+            trades=simulate_symbol(df,item["symbol"],tf,mode)
+            subset.extend(trades)
+        summaries[name]=metrics(subset)
+        all_trades.extend(subset)
+        print(name,json.dumps(summaries[name],ensure_ascii=False),flush=True)
     pd.DataFrame(all_trades).to_csv(a.output,index=False)
     summary={"settings":{"universe":"current top 15 crypto perpetuals by 24h quote volume plus BTC separately",
+        "timeframes":"5m/15m native Kraken candles; 30m/45m/1h aggregated from complete UTC 15m candles",
         "supertrend_atr_period":ATR_PERIOD,"supertrend_multiplier":SUPERTREND_MULT,
         "halftrend_amplitude":HALFTREND_AMPLITUDE,"halftrend_channel_deviation":HALFTREND_CHANNEL_DEV,
         "stop_atr_multiple":STOP_ATR,"leverage":LEVERAGE,
@@ -196,6 +220,7 @@ def main():
         "btc_filter":"none","overlap":"one trade per symbol"},
         "universe":universe,"results":summaries,
         "caveats":["Current 24h-volume universe creates survivorship/universe-selection bias.",
+        "30m/45m/1h candles are aggregated from complete 15m candles using UTC-aligned buckets.",
         "Returns are per-trade margin returns summed, not compounded portfolio growth.",
         "No funding, liquidation, portfolio margin, or exchange fill simulation.",
         "HalfTrend is implemented as the documented amplitude-based state machine; verify parity against the chosen TradingView script before live use."]}
