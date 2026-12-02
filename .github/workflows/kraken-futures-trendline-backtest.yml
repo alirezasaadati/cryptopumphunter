@@ -4,6 +4,8 @@ on:
     branches: [research/kraken-futures-trendline-retest]
     paths:
       - ".github/workflows/kraken-futures-trendline-backtest.yml"
+      - "trendline_futures_retest/download_kraken_data.py"
+      - "trendline_futures_retest/trendline_retest.py"
   workflow_dispatch:
 permissions:
   contents: read
