@@ -28,7 +28,7 @@ def read_pair(zf,pair):
     raw=raw.loc[(raw.index>=pd.Timestamp(START,tz="UTC")) & (raw.index<pd.Timestamp(END,tz="UTC")+pd.Timedelta(days=1))]
     return raw[["open","high","low","close","volume"]]
 
-def signal_at(df,i):
+def signal_at(df,i,rr=RR,volume_confirm=False):
     recent=df.iloc[i-LOOKBACK+1:i+1]
     highs=recent.high.to_numpy(); lows=recent.low.to_numpy(); closes=recent.close.to_numpy()
     hp,_=find_peaks(highs,distance=5); lp,_=find_peaks(-lows,distance=5)
@@ -37,9 +37,13 @@ def signal_at(df,i):
         a,b=hp[-2],hp[-1]
         if highs[b]<highs[a]:
             slope=(highs[b]-highs[a])/(b-a); line=slope*idx+(highs[a]-slope*a)
-            if prev<=line and last>line:
+            volume_ok = True
+            if volume_confirm:
+                prior_vol = df.volume.iloc[i-20:i]
+                volume_ok = len(prior_vol)==20 and df.volume.iloc[i] > 1.5*prior_vol.mean()
+            if prev<=line and last>line and volume_ok:
                 sl=min(lows[-3:])*.995
-                if sl<last: return ("LONG",last,sl,last+(last-sl)*RR)
+                if sl<last: return ("LONG",last,sl,last+(last-sl)*rr)
     if len(lp)>=2:
         a,b=lp[-2],lp[-1]
         if lows[b]>lows[a]:
@@ -57,19 +61,22 @@ def btc_regime(btc):
     regime=pd.DataFrame({"bull":(h4>ema)&(ema>ema.shift(1)),"bear":(h4<ema)&(ema<ema.shift(1))})
     return regime
 
-def run_variant(frames,regimes,name,allowed):
+def run_variant(frames,regimes,name,allowed,rr=RR,exclude_symbols=None,volume_confirm=False):
     trades=[]
+    exclude_symbols = set(exclude_symbols or [])
     for sym,df in frames.items():
-        if sym=="BTC": continue
+        if sym=="BTC" or sym in exclude_symbols: continue
         closes=df.index+pd.Timedelta(minutes=15)
         last_exit=None
         for i in range(LOOKBACK-1,len(df)-1):
-            sig=signal_at(df,i)
+            sig=signal_at(df,i,rr=rr,volume_confirm=volume_confirm)
             if not sig: continue
             side,entry,sl,tp=sig; t=closes[i]
             if side not in allowed: continue
-            if name=="LONG_BULL" and not bool(regimes["bull"].asof(t)) if t>=regimes.index[0] else True: continue
-            if name=="SHORT_BEAR" and not bool(regimes["bear"].asof(t)) if t>=regimes.index[0] else True: continue
+            if name.startswith("LONG_BULL"):
+                if t < regimes.index[0] or not bool(regimes["bull"].asof(t)): continue
+            if name=="SHORT_BEAR":
+                if t < regimes.index[0] or not bool(regimes["bear"].asof(t)): continue
             if last_exit is not None and t<last_exit: continue
             outcome="OPEN"; exit_time=None; exit_price=None
             for j in range(i+1,len(df)):
@@ -98,18 +105,19 @@ def main():
     regimes=btc_regime(btc)
     frames={s:d for s,d in frames.items() if s!="BTC"}
     variants=[
-        ("SHORT_ONLY",{"SHORT"}),
-        ("LONG_BULL",{"LONG"}),
-        ("SHORT_BEAR",{"SHORT"}),
+        ("LONG_BULL_BASE",{"LONG"},RR,None,False),
+        ("LONG_BULL_NO_LINK",{"LONG"},RR,{"LINK"},False),
+        ("LONG_BULL_1_5R",{"LONG"},1.5,None,False),
+        ("LONG_BULL_VOLUME_1_5X",{"LONG"},RR,None,True),
     ]
     all_trades=[]; summaries=[]
-    for name,allowed in variants:
-        ts=run_variant(frames,regimes,name,allowed); all_trades.extend(ts)
+    for name,allowed,rr,excluded,vol_confirm in variants:
+        ts=run_variant(frames,regimes,name,allowed,rr=rr,exclude_symbols=excluded,volume_confirm=vol_confirm); all_trades.extend(ts)
         closed=[x for x in ts if x["outcome"] in ("TP","SL")]
         wins=sum(x["outcome"]=="TP" for x in closed)
         summaries.append({"variant":name,"signals":len(ts),"tp":wins,"sl":len(closed)-wins,"open":len(ts)-len(closed),"win_rate_pct":round(wins/len(closed)*100,2) if closed else None,"avg_net_return_pct":round(float(np.mean([x["net_return_pct"] for x in closed])),5) if closed else None,"sum_net_return_pct":round(float(sum(x["net_return_pct"] for x in closed)),5) if closed else None})
     pd.DataFrame(all_trades).to_csv("kraken_15m_regime_trades.csv",index=False)
-    summary={"exchange":"Kraken Spot","timeframe":"15m","period_start":START,"period_end":END,"symbols":list(frames),"btc_regime":"completed 4h close vs EMA50 with EMA50 slope confirmation","overlap_policy":"one open trade per symbol per variant; later signals skipped until exit","fee_pct_per_side":0.04,"variants":summaries,"candles_by_symbol":{s:len(d) for s,d in frames.items()},"btc_candles":len(btc)}
+    summary={"exchange":"Kraken Spot","timeframe":"15m","period_start":START,"period_end":END,"symbols":list(frames),"btc_regime":"completed 4h close vs EMA50 with EMA50 slope confirmation","overlap_policy":"one open trade per symbol per variant; later signals skipped until exit","fee_pct_per_side":0.04,"volume_rule":"breakout candle volume > 1.5x mean volume of preceding 20 candles","variants":summaries,"candles_by_symbol":{s:len(d) for s,d in frames.items()},"btc_candles":len(btc)}
     with open("kraken_15m_regime_summary.json","w") as f: json.dump(summary,f,indent=2)
     print("SUMMARY_JSON="+json.dumps(summary),flush=True)
 
