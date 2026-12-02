@@ -1,0 +1,36 @@
+name: Kraken Futures trendline 30-day smoke backtest
+on:
+  push:
+    branches: [research/kraken-futures-trendline-retest]
+    paths:
+      - ".github/workflows/kraken-futures-trendline-backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download current top-volume perpetual universe
+        run: |
+          cd trendline_futures_retest
+          python download_kraken_data.py --top 15 --days 30 --out data
+      - name: Run trendline retest backtest
+        run: |
+          cd trendline_futures_retest
+          python trendline_retest.py --data-dir data --output trades.csv | tee backtest_summary.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-trendline-30d
+          path: |
+            trendline_futures_retest/trades.csv
+            trendline_futures_retest/backtest_summary.json
+            trendline_futures_retest/data/universe_current.json
+          if-no-files-found: error
