@@ -108,6 +108,10 @@ def generate_signals(symbol_15m: pd.DataFrame, symbol_1h: pd.DataFrame,
     sym_trend = hourly_trend(symbol_1h)
     # Candle timestamps are opens; decisions use completed candle close timestamps.
     sym_trend.index = sym_trend.index + pd.Timedelta(hours=1)
+    btc_trend = None
+    if btc_1h is not None and not btc_1h.empty:
+        btc_trend = hourly_trend(btc_1h)
+        btc_trend.index = btc_trend.index + pd.Timedelta(hours=1)
     close_times = df.index + pd.Timedelta(minutes=15)
     signals = []
     state = None
@@ -116,6 +120,11 @@ def generate_signals(symbol_15m: pd.DataFrame, symbol_1h: pd.DataFrame,
         st = sym_trend.asof(t) if len(sym_trend) else "NEUTRAL"
         # BTC direction is deliberately not used as a gate; each contract is evaluated independently.
         side = st if st in ("LONG", "SHORT") else None
+        # Hybrid policy: longs remain independent; shorts require BTC 1h bearish alignment.
+        if side == "SHORT":
+            btc_side = btc_trend.asof(t) if btc_trend is not None and len(btc_trend) else "NEUTRAL"
+            if btc_side != "SHORT":
+                side = None
         if side is None:
             state = None
             continue
@@ -217,7 +226,10 @@ def main():
     symbols = [s.strip() for s in args.symbols.split(",") if s.strip()]
     if not symbols:
         symbols = sorted(p.name[:-8] for p in root.glob("*_15m.csv") if p.name != "BTC_15m.csv")
-    btc1h = None  # retained only for backward-compatible function signatures
+    btc_path = root / "BTC_1h.csv"
+    btc1h = load_csv(btc_path) if btc_path.exists() else None
+    if btc1h is None:
+        print("WARNING: BTC_1h.csv missing; SHORT signals will be blocked by the hybrid BTC filter.")
     trades = []
     for sym in symbols:
         m15_path, h1_path = root/f"{sym}_15m.csv", root/f"{sym}_1h.csv"
