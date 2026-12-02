@@ -1,0 +1,34 @@
+name: Kraken Supertrend parameter sweep
+on:
+  push:
+    branches: [research/supertrend-halftrend-four-way]
+    paths:
+      - "supertrend_halftrend/backtest_supertrend_parameters.py"
+      - ".github/workflows/kraken-supertrend-parameters.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  supertrend-parameter-sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install pandas numpy requests
+      - name: Download dynamic Kraken universe and 180d candles
+        run: python supertrend_halftrend/download_optimization_data.py --top 15 --days 180 --out supertrend_halftrend/optimization_data
+      - name: Run isolated Supertrend parameter sweep
+        run: |
+          set -o pipefail
+          python -m py_compile supertrend_halftrend/backtest_four_way.py supertrend_halftrend/download_optimization_data.py supertrend_halftrend/backtest_supertrend_parameters.py
+          cd supertrend_halftrend
+          python backtest_supertrend_parameters.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kraken-supertrend-parameter-sweep-180d
+          path: supertrend_halftrend/supertrend_parameter_results/*
+          if-no-files-found: error
