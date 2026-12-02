@@ -105,3 +105,5 @@ def main():
     print(json.dumps(summary,indent=2),flush=True)
 
 if __name__=="__main__": main()
+
+# Trigger walk-forward optimization workflow.
