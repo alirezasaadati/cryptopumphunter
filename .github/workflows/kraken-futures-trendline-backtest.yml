@@ -1,7 +1,7 @@
 name: Kraken Futures crypto trendline 30-day backtest
 on:
   push:
-    branches: [research/kraken-futures-trendline-retest]
+    branches: [research/kraken-futures-trendline-retest, research/hybrid-btc-short-filter]
     paths:
       - ".github/workflows/kraken-futures-trendline-backtest.yml"
       - "trendline_futures_retest/download_kraken_data.py"
