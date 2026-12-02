@@ -10,7 +10,7 @@ on:
       days:
         description: "History window in days"
         required: true
-        default: "30"
+        default: "90"
         type: choice
         options: ["30", "90", "180"]
 permissions:
@@ -18,7 +18,11 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        days: ${{ github.event_name == 'workflow_dispatch' && fromJSON(format('[{0}]', inputs.days)) || fromJSON('[90,180]') }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -28,7 +32,7 @@ jobs:
         run: pip install pandas numpy requests
       - name: Download Kraken Futures data
         env:
-          DAYS: ${{ inputs.days || '30' }}
+          DAYS: ${{ matrix.days }}
         run: |
           python supertrend_halftrend/download_kraken_data.py --top 15 --days "$DAYS" --out supertrend_halftrend/data
       - name: Compile and run all four variants
@@ -39,7 +43,7 @@ jobs:
           python backtest_four_way.py --data-dir data --output trades_supertrend_halftrend.csv --summary summary_supertrend_halftrend.json
       - uses: actions/upload-artifact@v4
         with:
-          name: kraken-supertrend-halftrend-four-way-${{ inputs.days || '30' }}d
+          name: kraken-supertrend-halftrend-four-way-${{ matrix.days }}d
           path: |
             supertrend_halftrend/trades_supertrend_halftrend.csv
             supertrend_halftrend/summary_supertrend_halftrend.json
