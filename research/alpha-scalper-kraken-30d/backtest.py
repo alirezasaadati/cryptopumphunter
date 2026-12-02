@@ -33,6 +33,17 @@ BASE_URL = "https://futures.kraken.com/api/charts/v1/trade"
 OUT = Path("output")
 OUT.mkdir(exist_ok=True)
 
+def fetch_available_contracts():
+    """Read Kraken Futures' live instrument catalogue before requesting candles."""
+    url = "https://futures.kraken.com/derivatives/api/v3/instruments"
+    response = requests.get(url, timeout=30)
+    response.raise_for_status()
+    instruments = response.json().get("instruments", [])
+    if not instruments:
+        raise RuntimeError("Kraken Futures returned no instrument catalogue")
+    return {str(item.get("symbol", "")).upper() for item in instruments}
+
+
 def fetch_ohlcv(symbol, days_back, timeframe="5m"):
     contract = KRAKEN_SYMBOLS[symbol]
     end = int(datetime.now(timezone.utc).timestamp())
@@ -208,8 +219,17 @@ def main():
         "unavailable_or_no_data": {},
     }
     frames = []
+    available_contracts = fetch_available_contracts()
+    print(f"Kraken Futures instruments loaded: {len(available_contracts)}", flush=True)
     for symbol in CONFIG["symbols"]:
-        print(f"\n>>> {symbol} / PF_{symbol}USD", flush=True)
+        contract = KRAKEN_SYMBOLS[symbol].upper()
+        print(f"\n>>> {symbol} / {contract}", flush=True)
+        if contract not in available_contracts:
+            report["unavailable_or_no_data"][symbol] = (
+                f"{contract} is not present in Kraken Futures' current instrument catalogue"
+            )
+            print(f"  SKIP: {contract} is not listed by Kraken Futures", flush=True)
+            continue
         try:
             df = fetch_ohlcv(symbol, CONFIG["days_back"], CONFIG["timeframe"])
         except Exception as e:
