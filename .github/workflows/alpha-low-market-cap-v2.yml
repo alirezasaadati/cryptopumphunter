@@ -1,0 +1,32 @@
+name: Alpha Trade Zone Low Market Cap Study V2
+on:
+  push:
+    branches:
+      - research/alpha-trade-zone-binance
+    paths:
+      - "research/alpha-trade-zone-binance/low_market_cap_study_v2.py"
+      - ".github/workflows/alpha-low-market-cap-v2.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  low-market-cap-v2:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: python -m pip install --upgrade pip pandas requests numpy
+      - name: Classify signals with price-based ticker disambiguation
+        run: python research/alpha-trade-zone-binance/low_market_cap_study_v2.py
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alpha-trade-zone-low-market-cap-v2
+          path: output/alpha_trade_zone/
+          if-no-files-found: warn
+          retention-days: 30
