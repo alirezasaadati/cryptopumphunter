@@ -154,7 +154,7 @@ def map_mtf_events(chart, raw, detection_minutes):
         if len(signal_idx):
             # HTF timestamps label bar opens; event is actionable only at bar close.
             available=(pd.to_datetime(det.timestamp.iloc[signal_idx],utc=True)
-                       +pd.Timedelta(minutes=detection_minutes)).asi8
+                       +pd.Timedelta(minutes=detection_minutes)).astype("int64").to_numpy()
             chart_ns=pd.to_datetime(out.timestamp,utc=True).astype("int64").to_numpy()
             positions=np.searchsorted(chart_ns,available,side="left")
             positions=positions[positions<len(out)]
