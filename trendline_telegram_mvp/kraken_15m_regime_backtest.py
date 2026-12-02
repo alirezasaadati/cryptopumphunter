@@ -11,6 +11,7 @@ RR=2.0
 PAIRS={"BTC":"XBTUSD","ETH":"ETHUSD","SOL":"SOLUSD","XRP":"XRPUSD","ADA":"ADAUSD","DOGE":"XDGUSD","DOT":"DOTUSD","LINK":"LINKUSD","LTC":"LTCUSD"}
 START=os.getenv("START_DATE","2026-08-01")
 END=os.getenv("END_DATE","2026-09-30")
+EVAL_START=os.getenv("EVAL_START",START)
 
 def read_pair(zf,pair):
     candidates=[n for n in zf.namelist() if n.lower().endswith(".csv") and pair.lower() in n.lower() and ("15" in n.lower().split("/")[-1])]
@@ -72,6 +73,7 @@ def run_variant(frames,regimes,name,allowed,rr=RR,exclude_symbols=None,volume_co
             sig=signal_at(df,i,rr=rr,volume_confirm=volume_confirm)
             if not sig: continue
             side,entry,sl,tp=sig; t=closes[i]
+            if t < pd.Timestamp(EVAL_START,tz="UTC"): continue
             if side not in allowed: continue
             if name.startswith("LONG_BULL"):
                 if t < regimes.index[0] or not bool(regimes["bull"].asof(t)): continue
@@ -115,9 +117,9 @@ def main():
         ts=run_variant(frames,regimes,name,allowed,rr=rr,exclude_symbols=excluded,volume_confirm=vol_confirm); all_trades.extend(ts)
         closed=[x for x in ts if x["outcome"] in ("TP","SL")]
         wins=sum(x["outcome"]=="TP" for x in closed)
-        summaries.append({"variant":name,"signals":len(ts),"tp":wins,"sl":len(closed)-wins,"open":len(ts)-len(closed),"win_rate_pct":round(wins/len(closed)*100,2) if closed else None,"avg_net_return_pct":round(float(np.mean([x["net_return_pct"] for x in closed])),5) if closed else None,"sum_net_return_pct":round(float(sum(x["net_return_pct"] for x in closed)),5) if closed else None})
+        summaries.append({"variant":name,"signals":len(ts),"tp":wins,"sl":len(closed)-wins,"open":len(ts)-len(closed),"win_rate_pct":round(wins/len(closed)*100,2) if closed else None,"avg_net_return_pct":round(float(np.mean([x["net_return_pct"] for x in closed])),5) if closed else None,"sum_net_return_pct":round(float(sum(x["net_return_pct"] for x in closed)),5) if closed else None,"profit_factor":round(sum(max(0,float(x["net_return_pct"])) for x in closed)/abs(sum(min(0,float(x["net_return_pct"])) for x in closed)),5) if any(float(x["net_return_pct"])<0 for x in closed) else None})
     pd.DataFrame(all_trades).to_csv("kraken_15m_regime_trades.csv",index=False)
-    summary={"exchange":"Kraken Spot","timeframe":"15m","period_start":START,"period_end":END,"symbols":list(frames),"btc_regime":"completed 4h close vs EMA50 with EMA50 slope confirmation","overlap_policy":"one open trade per symbol per variant; later signals skipped until exit","fee_pct_per_side":0.04,"volume_rule":"breakout candle volume > 1.5x mean volume of preceding 20 candles","variants":summaries,"candles_by_symbol":{s:len(d) for s,d in frames.items()},"btc_candles":len(btc)}
+    summary={"exchange":"Kraken Spot","timeframe":"15m","period_start":START,"period_end":END,"evaluation_start":EVAL_START,"symbols":list(frames),"btc_regime":"completed 4h close vs EMA50 with EMA50 slope confirmation","overlap_policy":"one open trade per symbol per variant; later signals skipped until exit","fee_pct_per_side":0.04,"volume_rule":"breakout candle volume > 1.5x mean volume of preceding 20 candles","variants":summaries,"candles_by_symbol":{s:len(d) for s,d in frames.items()},"btc_candles":len(btc)}
     with open("kraken_15m_regime_summary.json","w") as f: json.dump(summary,f,indent=2)
     print("SUMMARY_JSON="+json.dumps(summary),flush=True)
 
