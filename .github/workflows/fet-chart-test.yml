@@ -1,0 +1,32 @@
+name: FET Chart Hypothesis Test
+on:
+  push:
+    branches:
+      - research/alpha-trade-zone-binance
+    paths:
+      - "research/alpha-trade-zone-binance/test_fet_chart_hypothesis.py"
+      - ".github/workflows/fet-chart-test.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  fet-chart-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/alpha-trade-zone-binance
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install --upgrade pip pandas numpy requests
+      - name: Fetch FETUSDT candles and test chart hypothesis
+        run: python research/alpha-trade-zone-binance/test_fet_chart_hypothesis.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fet-chart-hypothesis-results
+          path: output/alpha_trade_zone/fet_chart_hypothesis*
+          if-no-files-found: warn
+          retention-days: 30
