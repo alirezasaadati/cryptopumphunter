@@ -7,7 +7,8 @@ import pandas as pd
 import requests
 
 BASE="https://futures.kraken.com"
-TIMEFRAMES=[1,3,5,15,30,45,60]
+TIMEFRAMES=[5,15,30,45]
+ALLOWED_EVENTS={5:["BREAKOUT"],15:["RETEST","REJECTION"],30:["RETEST","REJECTION"],45:["BREAKOUT"]}
 # Higher-timeframe S&R levels are confirmed before being exposed to chart bars.
 DETECTION_TF_MAP={1:5,3:15,5:15,15:60,30:120,45:180,60:240}
 TARGETS=[0.005,0.01,0.015,0.02,0.03]
@@ -236,8 +237,15 @@ def main():
             frame=map_mtf_events(frame,raw,detection_minutes)
             if frame is None: continue
             frames[item["symbol"]]=frame
-        print(f"PREPARED chart={tf} detection={detection_minutes}m symbols={len(frames)}",flush=True)
-        for event in events_list:
+        allowed=ALLOWED_EVENTS[mins]
+        # Suppress every event type not explicitly permitted for this chart timeframe.
+        for frame in frames.values():
+            for event_name in ("BREAKOUT","TEST","RETEST","REJECTION"):
+                if event_name not in allowed:
+                    frame[event_name+"_LONG"]=False
+                    frame[event_name+"_SHORT"]=False
+        print(f"PREPARED chart={tf} detection={detection_minutes}m allowed={allowed} symbols={len(frames)}",flush=True)
+        for event in allowed+["ALL"]:
             for target in TARGETS:
                 rows=[]
                 for symbol,frame in frames.items():
@@ -254,7 +262,7 @@ def main():
     pd.DataFrame(alltrades).to_csv(out/"trades.csv",index=False)
     config={"engine":"LuxAlgo Support and Resistance Signals MTF concepts only; no SuperTrend, HalfTrend, RSI, MACD, BTC alignment or external trend filter",
         "history_days":a.days,"universe":"BTC plus current top 15 Kraken Futures USD-quoted crypto perpetuals by 24h quote volume; tokenized equities and non-crypto excluded",
-        "chart_timeframes_minutes":TIMEFRAMES,"detection_timeframe_by_chart_minutes":DETECTION_TF_MAP,
+        "chart_timeframes_minutes":TIMEFRAMES,"allowed_events_by_chart_timeframe":ALLOWED_EVENTS,"detection_timeframe_by_chart_minutes":{k:DETECTION_TF_MAP[k] for k in TIMEFRAMES},
         "detection_timeframe":"Higher timeframe; event is mapped to first chart bar at/after detection candle close",
         "detection_length":DETECTION_LENGTH,"zone_margin":MARGIN,"events":events_list,
         "trade_evaluation":"next candle open; symmetric fixed TP/SL price move grid 0.5%,1%,1.5%,2%,3%; stop-first if both touched in same candle",
