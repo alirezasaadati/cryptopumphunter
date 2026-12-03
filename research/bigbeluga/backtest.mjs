@@ -1,4 +1,4 @@
-import { DEFAULTS, trendFilter2Pole, kalmanTrendLevels, lastConfirmedSwing } from "./indicators.mjs";
+import { trendFilter2Pole, kalmanTrendLevels, lastConfirmedSwing } from "./indicators.mjs";
 
 const KST = { rocPeriods:[10,15,20,30], smooth:[10,10,10,15], weights:[1,2,3,4], signal:9, ema:200 };
 const mean = (a, end, n) => {
@@ -12,63 +12,59 @@ function kstSignals(candles) {
   const rocs=KST.rocPeriods.map(p=>close.map((v,i)=>i>=p?(v/close[i-p]-1)*100:NaN));
   const kst=close.map((_,i)=>{let v=0; for(let j=0;j<rocs.length;j++){const s=mean(rocs[j],i,KST.smooth[j]);if(!Number.isFinite(s))return NaN;v+=KST.weights[j]*s;}return v;});
   const sig=close.map((_,i)=>mean(kst,i,KST.signal));
-  return candles.map((_,i)=>i===0?0:(kst[i-1]<=sig[i-1]&&kst[i]>sig[i]&&close[i]>ema[i]?1:kst[i-1]>=sig[i-1]&&kst[i]<sig[i]&&close[i]<ema[i]?-1:0));
+  return candles.map((_,i)=>i< KST.ema-1 ? 0 :
+    (kst[i-1]<=sig[i-1]&&kst[i]>sig[i]&&close[i]>ema[i]?1:
+     kst[i-1]>=sig[i-1]&&kst[i]<sig[i]&&close[i]<ema[i]?-1:0));
 }
 
 function buildSignals(candles) {
   const tf=trendFilter2Pole(candles), kal=kalmanTrendLevels(candles), kst=kstSignals(candles);
   const out={baseline:[],trendFilter:[],kalman:[],newPair:[],combined:[]};
   for(let i=1;i<candles.length;i++){
-    const tfDir=tf[i].long?1:tf[i].short?-1:0;
-    const kDir=kal[i].longSignal?1:kal[i].shortSignal?-1:0;
+    const tfDir=tf[i].long?1:tf[i].short?-1:0, kDir=kal[i].longSignal?1:kal[i].shortSignal?-1:0;
     const tfState=tf[i].trend, kState=kal[i].trend;
-    // Standalone entries: first confirmed bar on which the indicator's direction changes.
-    const tfEntry=tfDir;
-    const kalEntry=kDir;
-    // Paired new-indicator entry: a fresh trigger from either component, with the other confirming direction.
-    const pair=(tfEntry && tfState===tfEntry && kState===tfEntry)?tfEntry:
-      (kalEntry && tfState===kalEntry && kState===kalEntry)?kalEntry:0;
-    // Combined strategy: existing KST/EMA200 trigger, confirmed by both BigBeluga trend states.
+    const pair=(tfDir && tfState===tfDir && kState===tfDir)?tfDir:
+      (kDir && tfState===kDir && kState===kDir)?kDir:0;
     const combined=kst[i] && tfState===kst[i] && kState===kst[i] ? kst[i] : 0;
     if(kst[i]) out.baseline.push({index:i,side:kst[i]===1?"LONG":"SHORT"});
-    if(tfEntry) out.trendFilter.push({index:i,side:tfEntry===1?"LONG":"SHORT"});
-    if(kalEntry) out.kalman.push({index:i,side:kalEntry===1?"LONG":"SHORT"});
+    if(tfDir) out.trendFilter.push({index:i,side:tfDir===1?"LONG":"SHORT"});
+    if(kDir) out.kalman.push({index:i,side:kDir===1?"LONG":"SHORT"});
     if(pair) out.newPair.push({index:i,side:pair===1?"LONG":"SHORT"});
     if(combined) out.combined.push({index:i,side:combined===1?"LONG":"SHORT"});
   }
   return out;
 }
 
-function simulate(candles, entries, opts) {
+function simulate(candles, entries, opts={}) {
   const { feeRate=0.0004, slippageRate=0.0002, maxBars=240 }=opts;
   const trades=[]; let busyUntil=-1;
   for(const signal of entries){
     const i=signal.index;
     if(i<=busyUntil || i+1>=candles.length) continue;
-    const side=signal.side, fill=Number(candles[i+1].open);
-    const pivot=lastConfirmedSwing(candles,i,side);
+    const side=signal.side, fill=Number(candles[i+1].open), pivot=lastConfirmedSwing(candles,i,side);
     if(!pivot) continue;
     const risk=side==="LONG"?fill-pivot.price:pivot.price-fill;
     if(!(risk>0) || !Number.isFinite(risk)) continue;
     const stop=pivot.price, target=side==="LONG"?fill+risk:fill-risk;
-    let exit=null, exitIndex=-1, resultR=0;
+    let exit=null, exitIndex=-1, exitReason="";
     const end=Math.min(candles.length-1,i+1+maxBars);
     for(let j=i+1;j<=end;j++){
       const c=candles[j], o=Number(c.open), h=Number(c.high), l=Number(c.low);
-      const stopHit=side==="LONG"?l<=stop:h>=stop;
-      const targetHit=side==="LONG"?h>=target:l<=target;
+      const stopHit=side==="LONG"?l<=stop:h>=stop, targetHit=side==="LONG"?h>=target:l<=target;
       if(stopHit || targetHit){
-        // Conservative same-bar ambiguity rule: stop wins if both levels are touched.
-        if(stopHit){exit=stop;resultR=-1;}
-        else {exit=target;resultR=1;}
+        // Conservative: stop wins on same-candle ambiguity; gaps fill at the worse opening price.
+        if(stopHit){exit=side==="LONG"?Math.min(stop,o):Math.max(stop,o);exitReason="STOP";}
+        else {exit=target;exitReason="TARGET";}
         exitIndex=j; break;
       }
     }
-    if(exitIndex<0) continue; // open positions at dataset end are excluded.
+    if(exitIndex<0 && end===i+1+maxBars && end<candles.length-1){
+      exitIndex=end; exit=Number(candles[end].close); exitReason="TIME";
+    }
+    if(exitIndex<0) continue; // still-open position at the end of available data.
     const gross=side==="LONG"?(exit-fill)/risk:(fill-exit)/risk;
-    const roundTripCost=(fill+exit)*(feeRate+slippageRate)/risk;
-    const net=gross-roundTripCost;
-    trades.push({side,signalTime:Number(candles[i].time),entryTime:Number(candles[i+1].time),exitTime:Number(candles[exitIndex].time),entry:fill,stop,target,exit,grossR:gross,netR:net,exitReason:resultR<0?"STOP":"TARGET",barsHeld:exitIndex-i});
+    const roundTripCost=(fill+exit)*(feeRate+slippageRate)/risk, net=gross-roundTripCost;
+    trades.push({side,signalTime:Number(candles[i].time),entryTime:Number(candles[i+1].time),exitTime:Number(candles[exitIndex].time),entry:fill,stop,target,exit,grossR:gross,netR:net,exitReason,barsHeld:exitIndex-i});
     busyUntil=exitIndex;
   }
   return trades;
@@ -92,5 +88,4 @@ export function runBacktest(candles, opts={}){
   }
   return report;
 }
-
 export { buildSignals, simulate, metrics };
