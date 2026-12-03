@@ -397,7 +397,7 @@ async function sendMessage(env, chatId, text, replyMarkup = null, parseMode = nu
 }
 
 async function sendSignalCardOrText(env, chatId, signal, messageText, replyMarkup, parseMode) {
-  if (signal && !isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled by the SHORT-only policy.");
+  if (signal && !isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction.");
   // Signal alerts are intentionally delivered as text for readability and easy copying.
   return sendMessage(env, chatId, messageText, replyMarkup, parseMode);
 }
@@ -2253,7 +2253,7 @@ async function signalDeliveryRequest(env, stub, path, body) {
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; archive publication blocked.");
+  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) throw new Error("Archive publishing requires SIGNAL_DELIVERY coordination.");
@@ -2299,7 +2299,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; signal delivery blocked.");
+  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; signal delivery blocked.");
   if (!signal?.id || !signal?.symbol || !["LONG", "SHORT"].includes(signal?.side)) {
     throw new Error("Signal is missing a valid id, symbol, or direction.");
   }
