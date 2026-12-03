@@ -1,0 +1,42 @@
+name: Deploy KST EMA200 isolated staging Worker
+
+on:
+  push:
+    branches:
+      - research/kst-30m-standalone
+    paths:
+      - "wrangler.kst-staging.toml"
+      - "src/**"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/deploy-kst-staging.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cryptopumphunter-kst-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: research/kst-30m-standalone
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run test suite
+        run: npm test
+      - name: Validate isolated staging configuration
+        run: npx wrangler deploy --config wrangler.kst-staging.toml --dry-run --outdir /tmp/kst-staging-worker
+      - name: Deploy isolated KST staging Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy --config wrangler.kst-staging.toml
