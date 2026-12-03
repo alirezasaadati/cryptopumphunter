@@ -68,7 +68,8 @@ async function loadUniverse() {
     "META","COIN","SPX","USOIL","XAU","XAG","SPY","TQQQ","SQQQ","NVDL","NVDX",
     "TSLL","TSLS","CONL","CONI","BITX","IBIT","GBTC","ARKK","ARKB","SMCI","AMD",
     "PLTR","HOOD","ORCL","INTC","BABA","PDD","JD","DIS","NFLX","GOOG","BRK",
-    "DJI","DOW","NASDAQ","HANGSENG","HSI","US500","US30","US100","WTI","BRENT"]);
+    "DJI","DOW","NASDAQ","HANGSENG","HSI","US500","US30","US100","WTI","BRENT",
+    "DRAM","NBIS","MRVL","CRWV","SAMSUNG","FLNC","RKLB","XAUT","PAXG"]);
   const eligible = tickerRows.map(row => {
     const symbol = String(row.s || "").toUpperCase();
     const instrument = active.get(symbol);
