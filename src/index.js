@@ -1630,12 +1630,8 @@ function isKrakenPerpetualTicker(item) {
     Number.isFinite(last) && last > 0;
 }
 
-async function getKrakenFuturesUniverse() {
-  const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
-  if (!Array.isArray(data?.tickers)) {
-    throw new Error("Kraken Futures returned an invalid symbol list.");
-  }
-  return data.tickers
+function normalizeKrakenFuturesTickers(tickers) {
+  return tickers
     .filter(isKrakenPerpetualTicker)
     .sort((a, b) => Number(b.volumeQuote) - Number(a.volumeQuote))
     .map(t => ({
@@ -1644,6 +1640,77 @@ async function getKrakenFuturesUniverse() {
       quoteVolume: Number(t.volumeQuote) || 0,
       premium: { lastFundingRate: Number(t.fundingRate) }
     }));
+}
+
+async function getKrakenFuturesUniverse() {
+  try {
+    const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
+    if (!Array.isArray(data?.tickers) || data.tickers.length === 0) {
+      throw new Error("Kraken Futures returned an empty or invalid symbol list.");
+    }
+    const universe = normalizeKrakenFuturesTickers(data.tickers);
+    if (!universe.length) throw new Error("Kraken Futures returned no eligible USD perpetual tickers.");
+    return universe;
+  } catch (primaryError) {
+    const primaryMessage = String(primaryError?.message || primaryError).slice(0, 240);
+    console.warn("Kraken bulk ticker endpoint failed; trying official instruments + per-symbol ticker endpoints:", primaryMessage);
+
+    let instrumentsData;
+    try {
+      instrumentsData = await krakenFuturesJson("/instruments", "Kraken Futures instruments fallback");
+    } catch (fallbackError) {
+      throw new Error(
+        "Kraken Futures bulk tickers failed (" + primaryMessage +
+        "); instruments fallback also failed (" +
+        String(fallbackError?.message || fallbackError).slice(0, 240) + ")."
+      );
+    }
+
+    if (!Array.isArray(instrumentsData?.instruments)) {
+      throw new Error("Kraken Futures instruments fallback returned an invalid instrument list.");
+    }
+
+    const candidates = instrumentsData.instruments.filter(instrument => {
+      const symbol = String(instrument?.symbol || "").toUpperCase();
+      return instrument?.tradeable === true && instrument?.isExpired !== true &&
+        /^(PI|PF)_[A-Z0-9]+USD$/.test(symbol);
+    });
+
+    if (!candidates.length) {
+      throw new Error("Kraken Futures instruments fallback returned no tradeable USD perpetual candidates.");
+    }
+
+    const tickerResults = await mapLimit(candidates, FUTURES_CONFIG.CONCURRENCY, async instrument => {
+      const symbol = String(instrument.symbol).toUpperCase();
+      const tickerData = await krakenFuturesJson(
+        "/tickers/" + encodeURIComponent(symbol),
+        "Kraken Futures ticker " + symbol
+      );
+      if (!tickerData?.ticker || typeof tickerData.ticker !== "object") {
+        throw new Error("Kraken Futures returned no ticker object for " + symbol + ".");
+      }
+      return tickerData.ticker;
+    });
+
+    const failedCount = tickerResults.filter(item => item?.rejected).length;
+    const tickers = tickerResults.filter(item => item && !item.rejected);
+    const universe = normalizeKrakenFuturesTickers(tickers);
+    console.warn("KRAKEN_FUTURES_UNIVERSE_FALLBACK", JSON.stringify({
+      primaryError: primaryMessage,
+      instruments: candidates.length,
+      individualTickersReceived: tickers.length,
+      individualTickerErrors: failedCount,
+      eligiblePerpetuals: universe.length
+    }));
+
+    if (!universe.length) {
+      throw new Error(
+        "Kraken Futures bulk tickers failed (" + primaryMessage +
+        "); individual ticker fallback returned no eligible USD perpetuals."
+      );
+    }
+    return universe;
+  }
 }
 
 async function getKrakenFuturesCandles(symbol, interval) {
