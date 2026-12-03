@@ -1807,7 +1807,7 @@ async function getKrakenFuturesCandlesViaCoordinator(env, symbol, intervals) {
 
 
 function normalizeKrakenFuturesUnderlying(symbol) {
-  const raw = String(symbol || "").toUpperCase().replace(/^(PI|PF)_/, "").replace(/USD$/, "");
+  const raw = String(symbol || "").toUpperCase().replace(/^(PI|PF)_/, "").replace(/-USDT-SWAP$/, "").replace(/USD$/, "");
   return raw === "XBT" ? "BTC" : raw;
 }
 
