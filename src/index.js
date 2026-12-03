@@ -1645,10 +1645,12 @@ function normalizeKrakenFuturesTickers(tickers) {
 async function getKrakenFuturesUniverse() {
   try {
     const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
-    if (!Array.isArray(data?.tickers)) {
-      throw new Error("Kraken Futures returned an invalid symbol list.");
+    if (!Array.isArray(data?.tickers) || data.tickers.length === 0) {
+      throw new Error("Kraken Futures returned an empty or invalid symbol list.");
     }
-    return normalizeKrakenFuturesTickers(data.tickers);
+    const universe = normalizeKrakenFuturesTickers(data.tickers);
+    if (!universe.length) throw new Error("Kraken Futures returned no eligible USD perpetual tickers.");
+    return universe;
   } catch (primaryError) {
     const primaryMessage = String(primaryError?.message || primaryError).slice(0, 240);
     console.warn("Kraken bulk ticker endpoint failed; trying official instruments + per-symbol ticker endpoints:", primaryMessage);
