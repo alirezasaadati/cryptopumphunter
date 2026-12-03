@@ -8,6 +8,7 @@ const WARMUP_HOURS = 250;
 const LIMIT = 1000;
 const SLIPPAGE = Number(process.env.BACKTEST_SLIPPAGE ?? 0.0003);
 const CONCURRENCY = 5;
+const SAMPLE_SIZE = 50;
 const TEST_END = Date.now();
 const TEST_START = TEST_END - DAYS * 24 * HOUR;
 const FETCH_START = TEST_START - WARMUP_HOURS * HOUR;
@@ -47,10 +48,13 @@ async function loadUniverse() {
     .filter(x => x.category === "linear" && x.quoteCoin === "USDT" &&
       String(x.status).toLowerCase() === "online" && Number(x.state) === 1)
     .map(x => [String(x.symbol || "").toUpperCase(), x]));
-  return tickerRows.map(row => {
+  const eligible = tickerRows.map(row => {
     const symbol = String(row.s || "").toUpperCase();
     return { symbol, instrument: active.get(symbol) };
   }).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && x.instrument);
+  // Stable hash sample across the complete eligible universe; no volume/liquidity ranking.
+  const hash = value => { let h=2166136261; for (const ch of value) { h ^= ch.charCodeAt(0); h = Math.imul(h,16777619); } return h >>> 0; };
+  return eligible.sort((a,b)=>hash(a.symbol)-hash(b.symbol) || a.symbol.localeCompare(b.symbol)).slice(0,SAMPLE_SIZE);
 }
 
 async function loadCandles(symbol) {
