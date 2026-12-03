@@ -78,3 +78,5 @@ async function main(){
  console.log(JSON.stringify({ok:true,period:report.period,selected:report.universe.selected,loaded:loaded.length,failures,best:report.bestDevelopmentVariant,results:results.map(x=>({params:x.params,devTrades:x.development.closed,devNetR:x.development.netR,devExp:x.development.expectancyR,holdoutTrades:x.holdout.closed,holdoutNetR:x.holdout.netR,holdoutExp:x.holdout.expectancyR}))},null,2));
 }
 main().catch(e=>{console.error(e);process.exitCode=1});
+
+// Backtest only: never deploy this script to the production Worker.
