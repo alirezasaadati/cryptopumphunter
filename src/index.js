@@ -1554,7 +1554,7 @@ const FUTURES_PROVIDER_ORDER = ["Kraken"];
 async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL) {
   // Kraken can briefly return 5xx/429 during maintenance or load spikes.
   // Retry with exponential backoff; never substitute stale market data.
-  const maxAttempts = 5;
+  const maxAttempts = 4;
   const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524, 526]);
   const baseDelayMs = 1000;
   const maxDelayMs = 15000;
@@ -1579,11 +1579,7 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
     let response;
     try {
       response = await fetch(`${baseUrl}${path}`, {
-        headers: {
-          Accept: "application/json",
-          "User-Agent": `CryptoPumpHunter/${CONFIG.VERSION}`,
-          "Cache-Control": "no-cache"
-        },
+        headers: { Accept: "application/json" },
         signal: AbortSignal.timeout(FUTURES_CONFIG.REQUEST_TIMEOUT_MS)
       });
     } catch (error) {
@@ -1603,8 +1599,7 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
     if (!response.ok) {
       // Check status before JSON parsing: CDN/proxy failures often return HTML.
       const detail = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-      const edge = [response.headers.get("server") ? `server=${response.headers.get("server")}` : "", response.headers.get("cf-ray") ? `cf-ray=${response.headers.get("cf-ray")}` : ""].filter(Boolean).join(" ");
-      lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}${edge ? ` [${edge}]` : ""}`);
+      lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
       if (retryableStatuses.has(response.status) && attempt < maxAttempts) {
         const delayMs = retryDelay(response, attempt);
         console.warn("Kraken returned a retryable HTTP status; retrying:", JSON.stringify({
@@ -1655,74 +1650,19 @@ function normalizeKrakenFuturesTickers(tickers) {
 }
 
 async function getKrakenFuturesUniverse() {
-  try {
-    const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
-    if (!Array.isArray(data?.tickers) || data.tickers.length === 0) {
-      throw new Error("Kraken Futures returned an empty or invalid symbol list.");
-    }
-    const universe = normalizeKrakenFuturesTickers(data.tickers);
-    if (!universe.length) throw new Error("Kraken Futures returned no eligible USD perpetual tickers.");
-    return universe;
-  } catch (primaryError) {
-    const primaryMessage = String(primaryError?.message || primaryError).slice(0, 240);
-    console.warn("Kraken bulk ticker endpoint failed; trying official instruments + per-symbol ticker endpoints:", primaryMessage);
-
-    let instrumentsData;
-    try {
-      instrumentsData = await krakenFuturesJson("/instruments", "Kraken Futures instruments fallback");
-    } catch (fallbackError) {
-      throw new Error(
-        "Kraken Futures bulk tickers failed (" + primaryMessage +
-        "); instruments fallback also failed (" +
-        String(fallbackError?.message || fallbackError).slice(0, 240) + ")."
-      );
-    }
-
-    if (!Array.isArray(instrumentsData?.instruments)) {
-      throw new Error("Kraken Futures instruments fallback returned an invalid instrument list.");
-    }
-
-    const candidates = instrumentsData.instruments.filter(instrument => {
-      const symbol = String(instrument?.symbol || "").toUpperCase();
-      return instrument?.tradeable === true && instrument?.isExpired !== true &&
-        /^(PI|PF)_[A-Z0-9]+USD$/.test(symbol);
-    });
-
-    if (!candidates.length) {
-      throw new Error("Kraken Futures instruments fallback returned no tradeable USD perpetual candidates.");
-    }
-
-    const tickerResults = await mapLimit(candidates, FUTURES_CONFIG.CONCURRENCY, async instrument => {
-      const symbol = String(instrument.symbol).toUpperCase();
-      const tickerData = await krakenFuturesJson(
-        "/tickers/" + encodeURIComponent(symbol),
-        "Kraken Futures ticker " + symbol
-      );
-      if (!tickerData?.ticker || typeof tickerData.ticker !== "object") {
-        throw new Error("Kraken Futures returned no ticker object for " + symbol + ".");
-      }
-      return tickerData.ticker;
-    });
-
-    const failedCount = tickerResults.filter(item => item?.rejected).length;
-    const tickers = tickerResults.filter(item => item && !item.rejected);
-    const universe = normalizeKrakenFuturesTickers(tickers);
-    console.warn("KRAKEN_FUTURES_UNIVERSE_FALLBACK", JSON.stringify({
-      primaryError: primaryMessage,
-      instruments: candidates.length,
-      individualTickersReceived: tickers.length,
-      individualTickerErrors: failedCount,
-      eligiblePerpetuals: universe.length
-    }));
-
-    if (!universe.length) {
-      throw new Error(
-        "Kraken Futures bulk tickers failed (" + primaryMessage +
-        "); individual ticker fallback returned no eligible USD perpetuals."
-      );
-    }
-    return universe;
+  const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
+  if (!Array.isArray(data?.tickers)) {
+    throw new Error("Kraken Futures returned an invalid symbol list.");
   }
+  return data.tickers
+    .filter(isKrakenPerpetualTicker)
+    .sort((a, b) => Number(b.volumeQuote) - Number(a.volumeQuote))
+    .map(t => ({
+      ...t,
+      priceChangePercent: Number(t.change24h) || 0,
+      quoteVolume: Number(t.volumeQuote) || 0,
+      premium: { lastFundingRate: Number(t.fundingRate) }
+    }));
 }
 
 async function getKrakenFuturesCandles(symbol, interval) {
@@ -3258,25 +3198,22 @@ async function runFuturesSignalScan(env, options = {}) {
       signalCount: 0, registeredCount: 0,
       delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
       deliveryError: null, universeError,
-      topRejections: [{ reason: "Kraken Futures perpetual market universe unavailable; scan safely skipped.", count: 1 }]
+      topRejections: [{ reason: "Kraken Futures market universe unavailable; scan safely skipped.", count: 1 }]
     };
     console.error("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
     return { report: "Kraken Futures market data unavailable; no signals generated.", signals: [], diagnostics };
   }
 
-  const btc = universe.find(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) === "BTC");
-  if (!btc) throw new Error("PF_XBTUSD was not present in the eligible Kraken Futures perpetual universe.");
-  const selected = [
-    btc,
-    ...universe.filter(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) !== "BTC").slice(0, 15)
-  ];
   const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
   let analysisErrorCount = 0;
-  const analyzed = await mapLimit(selected, 2, async ticker => {
+  const analyzed = await mapLimit(universe, FUTURES_CONFIG.CONCURRENCY, async ticker => {
     try {
-      const candles = await getKrakenFuturesCandles(ticker.symbol, "1h");
+      // Reuse the original production candle coordinator/cache path.
+      const marketData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
+      const candles = marketData.candles?.["1h"];
       if (!Array.isArray(candles) || candles.length < 200) {
-        throw new Error("Kraken 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
+        throw new Error(marketData.errors?.["1h"] ||
+          "Kraken 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
       }
       const signal = createKstEma200Signal(ticker, candles);
       return {
@@ -3324,9 +3261,8 @@ async function runFuturesSignalScan(env, options = {}) {
   const diagnostics = {
     startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
     universeCount: universe.length,
-    selectedCount: selected.length,
     analyzedCount: analyzed.filter(item => item?.stage !== "DATA_OR_ANALYSIS_ERROR").length,
-    notAnalyzedCount: Math.max(0, selected.length - analyzed.length),
+    notAnalyzedCount: Math.max(0, universe.length - analyzed.length),
     analysisErrorCount,
     rejectedCount: rejected.length,
     eligibleCount: generatedSignals.length,
@@ -3345,7 +3281,7 @@ async function runFuturesSignalScan(env, options = {}) {
   const report = [
     "📡 KST + EMA200 — Kraken Futures Perpetuals",
     "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
-    "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + selected.length,
+    "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + universe.length,
     "🟢 LONG: " + diagnostics.longCount,
     "🔴 SHORT: " + diagnostics.shortCount,
     "📨 ارسال موفق تلگرام: " + delivery.delivered,
@@ -3357,6 +3293,7 @@ async function runFuturesSignalScan(env, options = {}) {
   ].join("\n");
   return { report, signals, experimentalSent: 0, analyzed, diagnostics };
 }
+
 async function runFuturesSignalsForChat(env, chatId) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     await sendMessage(env, chatId,
