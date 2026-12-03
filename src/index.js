@@ -3359,7 +3359,7 @@ async function runFuturesSignalsForChat(env, chatId) {
     await sendMessage(env, chatId,
       "🔍 <b>درخواست اسکن دریافت شد</b>\n" +
       "━━━━━━━━━━━━━━━━━━\n\n" +
-      "📊 موتور KST در حال بررسی بازار OKX است.\n\n" +
+      "📊 موتور کراکن در حال بررسی بازار است.\n\n" +
       "در صورت شناسایی فرصت معتبر، سیگنال مستقیماً در کانال عمومی و VIP منتشر می‌شود.\n\n" +
       "⚡ <b>تریدیار | پایش هوشمند بازار</b>",
       menuForChat(env, chatId),
