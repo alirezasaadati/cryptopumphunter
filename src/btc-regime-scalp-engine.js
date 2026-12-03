@@ -125,3 +125,5 @@ export function simulateScalpTrade(candles,setup,options={}) {
   }
   return null;
 }
+
+// Research-only module: no exchange order placement or production bindings.
