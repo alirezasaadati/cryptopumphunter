@@ -1,13 +1,13 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
 import { createKstEma200Signal } from "./kst-ema200-engine.js";
-import { getOkxPerpetualUniverse, getOkxClosedCandles } from "./okx-market-data.js";
+// KST market data is sourced from Kraken Futures public REST endpoints.
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 
 const CONFIG = {
-  VERSION: "11.2.0",
+  VERSION: "11.3.0",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -224,7 +224,7 @@ export default {
         ok: true,
         service: "Crypto Pump Hunter",
         version: CONFIG.VERSION,
-        mode: "OKX USDT Perpetual Futures signals",
+        mode: "Kraken Futures perpetual signals",
         kv: Boolean(env.APP_KV),
         membership: true
       });
@@ -1410,8 +1410,8 @@ async function showConnectionTest(env, chatId) {
   await sendMessage(env, chatId, "🔌 در حال بررسی اتصال به منابع داده...");
   const result=await testDataSources();
   const lines=[
-    (result.okx?.ok?"✅":"❌")+" موتور OKX: "+(result.okx?.ok?"متصل":"قطع"),
-    result.okx?.error?"خطای فیوچرز: "+result.okx.error.slice(0,350):"",
+    (result.kraken?.ok?"✅":"❌")+" موتور Kraken Futures: "+(result.kraken?.ok?"متصل":"قطع"),
+    result.kraken?.error?"خطای فیوچرز: "+result.kraken.error.slice(0,350):"",
     "نسخه: V"+CONFIG.VERSION
   ].filter(Boolean);
   await sendMessage(env,chatId,lines.join("\n"),menuForChat(env,chatId));
@@ -1458,18 +1458,18 @@ async function registerWebhook(request, env) {
 // ---------------- DATA SOURCES ----------------
 
 async function testDataSources() {
-  const result = { version: CONFIG.VERSION, okx: { ok: false } };
+  const result = { version: CONFIG.VERSION, kraken: { ok: false } };
   try {
-    const tickers = await getOkxPerpetualUniverse({ minQuoteVolume: FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME });
+    const tickers = await getKrakenFuturesUniverse();
     const sample = tickers[0];
-    const candles = await getOkxClosedCandles(sample.symbol, { bar: "1H", limit: FUTURES_CONFIG.KLINE_LIMIT });
-    result.okx = {
+    const candles = await getKrakenFuturesCandles(sample.symbol, "1h");
+    result.kraken = {
       ok: candles.length >= 200, symbols: tickers.length, sample: sample.symbol,
       candles: candles.length,
-      error: candles.length >= 200 ? undefined : "OKX returned fewer than 200 closed 1H candles."
+      error: candles.length >= 200 ? undefined : "Kraken returned fewer than 200 closed 1H candles."
     };
   } catch (error) {
-    result.okx = { ok: false, error: String(error?.message || error).slice(0, 400) };
+    result.kraken = { ok: false, error: String(error?.message || error).slice(0, 400) };
   }
   return result;
 }
@@ -1579,7 +1579,11 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
     let response;
     try {
       response = await fetch(`${baseUrl}${path}`, {
-        headers: { Accept: "application/json" },
+        headers: {
+          Accept: "application/json",
+          "User-Agent": `CryptoPumpHunter/${CONFIG.VERSION}`,
+          "Cache-Control": "no-cache"
+        },
         signal: AbortSignal.timeout(FUTURES_CONFIG.REQUEST_TIMEOUT_MS)
       });
     } catch (error) {
@@ -1599,7 +1603,8 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
     if (!response.ok) {
       // Check status before JSON parsing: CDN/proxy failures often return HTML.
       const detail = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-      lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
+      const edge = [response.headers.get("server") ? `server=${response.headers.get("server")}` : "", response.headers.get("cf-ray") ? `cf-ray=${response.headers.get("cf-ray")}` : ""].filter(Boolean).join(" ");
+      lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}${edge ? ` [${edge}]` : ""}`);
       if (retryableStatuses.has(response.status) && attempt < maxAttempts) {
         const delayMs = retryDelay(response, attempt);
         console.warn("Kraken returned a retryable HTTP status; retrying:", JSON.stringify({
@@ -3135,7 +3140,7 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "The 1H trend and optimal RSI zone were not confirmed together": "تأیید نشدن هم‌زمان روند ۱ ساعته و محدوده بهینه RSI",
         "Bitcoin's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته بیت‌کوین با جهت سیگنال",
         "No symbol met the minimum 24-hour volume requirement.": "هیچ نمادی حداقل حجم معاملات ۲۴ ساعته را نداشت.",
-        "OKX USDT perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال OKX در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
+        "Kraken Futures perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال OKX در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
       "━━━━━━━━━━━━━━━━━━",
@@ -3166,7 +3171,7 @@ async function runAutomaticFuturesAlertScanInternal(env) {
 // it never registers signals, writes KV/DO state, or delivers trading alerts.
 async function runFuturesEntryDiagnostics(env) {
   const startedAt = new Date().toISOString();
-  const universe = await getOkxPerpetualUniverse({ minQuoteVolume: FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME });
+  const universe = await getKrakenFuturesUniverse();
   const analyzed = await mapLimit(
     universe.slice(0, 30),
     FUTURES_CONFIG.CONCURRENCY,
@@ -3243,7 +3248,7 @@ async function runFuturesSignalScan(env, options = {}) {
   const startedAt = new Date(started).toISOString();
   let universe;
   try {
-    universe = await getOkxPerpetualUniverse({ minQuoteVolume: FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME });
+    universe = await getKrakenFuturesUniverse();
   } catch (error) {
     const universeError = String(error?.message || error).slice(0, 500);
     const diagnostics = {
@@ -3253,25 +3258,25 @@ async function runFuturesSignalScan(env, options = {}) {
       signalCount: 0, registeredCount: 0,
       delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
       deliveryError: null, universeError,
-      topRejections: [{ reason: "OKX USDT perpetual market universe unavailable; scan safely skipped.", count: 1 }]
+      topRejections: [{ reason: "Kraken Futures perpetual market universe unavailable; scan safely skipped.", count: 1 }]
     };
     console.error("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-    return { report: "OKX market data unavailable; no signals generated.", signals: [], diagnostics };
+    return { report: "Kraken Futures market data unavailable; no signals generated.", signals: [], diagnostics };
   }
 
   const btc = universe.find(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) === "BTC");
-  if (!btc) throw new Error("BTC-USDT-SWAP was not present in the eligible OKX perpetual universe.");
+  if (!btc) throw new Error("PF_XBTUSD was not present in the eligible Kraken Futures perpetual universe.");
   const selected = [
     btc,
     ...universe.filter(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) !== "BTC").slice(0, 15)
   ];
   const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
   let analysisErrorCount = 0;
-  const analyzed = await mapLimit(selected, FUTURES_CONFIG.CONCURRENCY, async ticker => {
+  const analyzed = await mapLimit(selected, 2, async ticker => {
     try {
-      const candles = await getOkxClosedCandles(ticker.symbol, { bar: "1H", limit: FUTURES_CONFIG.KLINE_LIMIT });
+      const candles = await getKrakenFuturesCandles(ticker.symbol, "1h");
       if (!Array.isArray(candles) || candles.length < 200) {
-        throw new Error("OKX 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
+        throw new Error("Kraken 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
       }
       const signal = createKstEma200Signal(ticker, candles);
       return {
@@ -3338,7 +3343,7 @@ async function runFuturesSignalScan(env, options = {}) {
   };
   console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
   const report = [
-    "📡 KST + EMA200 — OKX USDT Perpetuals",
+    "📡 KST + EMA200 — Kraken Futures Perpetuals",
     "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
     "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + selected.length,
     "🟢 LONG: " + diagnostics.longCount,
