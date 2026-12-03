@@ -7,14 +7,20 @@ const mean = (a, end, n) => {
   return s/n;
 };
 function kstSignals(candles) {
-  const close=candles.map(x=>Number(x.close)), ema=[], alpha=2/(KST.ema+1);
-  ema[0]=close[0]; for(let i=1;i<close.length;i++) ema[i]=alpha*close[i]+(1-alpha)*ema[i-1];
+  const close=candles.map(x=>Number(x.close));
   const rocs=KST.rocPeriods.map(p=>close.map((v,i)=>i>=p?(v/close[i-p]-1)*100:NaN));
   const kst=close.map((_,i)=>{let v=0; for(let j=0;j<rocs.length;j++){const s=mean(rocs[j],i,KST.smooth[j]);if(!Number.isFinite(s))return NaN;v+=KST.weights[j]*s;}return v;});
   const sig=close.map((_,i)=>mean(kst,i,KST.signal));
-  return candles.map((_,i)=>i< KST.ema-1 ? 0 :
-    (kst[i-1]<=sig[i-1]&&kst[i]>sig[i]&&close[i]>ema[i]?1:
-     kst[i-1]>=sig[i-1]&&kst[i]<sig[i]&&close[i]<ema[i]?-1:0));
+  return candles.map((_,i)=>{
+    if(i<KST.ema-1) return 0;
+    const crossUp=kst[i-1]<=sig[i-1]&&kst[i]>sig[i], crossDown=kst[i-1]>=sig[i-1]&&kst[i]<sig[i];
+    if(!crossUp&&!crossDown) return 0;
+    // Match production: each live evaluation calculates EMA200 from its latest 300-candle window.
+    const start=Math.max(0,i-299), alpha=2/(KST.ema+1);
+    let ema=close[start];
+    for(let j=start+1;j<=i;j++) ema=alpha*close[j]+(1-alpha)*ema;
+    return crossUp&&close[i]>ema?1:crossDown&&close[i]<ema?-1:0;
+  });
 }
 
 function buildSignals(candles) {
