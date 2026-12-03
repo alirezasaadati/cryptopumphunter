@@ -4,12 +4,46 @@ const DEFAULT_MIN_QUOTE_VOLUME = 2_500_000;
 const MAX_TICKER_AGE_MS = 120_000;
 const HOUR_MS = 60 * 60 * 1000;
 
-async function okxJson(path, label) {
-  const response = await fetch(`${OKX_BASE_URL}${path}`, {
-    headers: { Accept: "application/json" },
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+const OKX_MIN_REQUEST_INTERVAL_MS = 250;
+const OKX_MAX_RATE_LIMIT_RETRIES = 3;
+let okxRequestQueue = Promise.resolve();
+let nextOkxRequestAt = 0;
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function rateLimitedFetch(url) {
+  const request = okxRequestQueue.then(async () => {
+    const waitMs = Math.max(0, nextOkxRequestAt - Date.now());
+    if (waitMs > 0) await sleep(waitMs);
+    try {
+      return await fetch(url, {
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      });
+    } finally {
+      nextOkxRequestAt = Date.now() + OKX_MIN_REQUEST_INTERVAL_MS;
+    }
   });
-  const body = await response.text();
+  okxRequestQueue = request.then(() => undefined, () => undefined);
+  return request;
+}
+
+async function okxJson(path, label) {
+  let response;
+  let body = "";
+  for (let attempt = 0; attempt <= OKX_MAX_RATE_LIMIT_RETRIES; attempt++) {
+    response = await rateLimitedFetch(`${OKX_BASE_URL}${path}`);
+    body = await response.text();
+    if (response.status !== 429) break;
+    if (attempt === OKX_MAX_RATE_LIMIT_RETRIES) break;
+    const retryAfter = Number(response.headers.get("Retry-After"));
+    const delay = Number.isFinite(retryAfter) && retryAfter > 0
+      ? Math.min(5000, retryAfter * 1000)
+      : 500 * (2 ** attempt);
+    await sleep(delay);
+  }
   if (!response.ok) {
     const detail = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 160);
     throw new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
