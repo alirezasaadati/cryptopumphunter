@@ -1,4 +1,4 @@
-name: BTC regime 1m scalp research checks
+name: BTC regime 1m scalp research
 on:
   push:
     branches:
@@ -6,16 +6,31 @@ on:
     paths:
       - "src/btc-regime-scalp-engine.js"
       - "scripts/btc-regime-scalp-engine.test.mjs"
+      - "scripts/backtest-btc-regime-1m-scalp-30d.mjs"
       - ".github/workflows/btc-regime-scalp-v1.yml"
 permissions:
   contents: read
 jobs:
-  checks:
+  checks-and-backtest:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --test scripts/btc-regime-scalp-engine.test.mjs
-      - run: node --check src/btc-regime-scalp-engine.js
+      - name: Unit tests
+        run: node --test scripts/btc-regime-scalp-engine.test.mjs
+      - name: Syntax checks
+        run: node --check src/btc-regime-scalp-engine.js && node --check scripts/backtest-btc-regime-1m-scalp-30d.mjs
+      - name: Run 30-day LBank 1m backtest
+        env:
+          BACKTEST_SLIPPAGE: "0.0003"
+        run: node scripts/backtest-btc-regime-1m-scalp-30d.mjs
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-regime-1m-scalp-30d
+          path: artifacts/
+          if-no-files-found: warn
