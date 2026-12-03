@@ -3237,7 +3237,7 @@ async function runFuturesSignalScan(env, options = {}) {
   const startedAt = new Date(started).toISOString();
   let universe;
   try {
-    universe = await getKrakenFuturesUniverse();
+    universe = await getOkxPerpetualUniverse({ minQuoteVolume: FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME });
   } catch (error) {
     const universeError = String(error?.message || error).slice(0, 500);
     const diagnostics = {
