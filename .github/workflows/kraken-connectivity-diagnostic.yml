@@ -1,0 +1,18 @@
+name: Kraken Public API Connectivity Diagnostic
+on:
+  push:
+    branches:
+      - diagnose/kraken-public-api-connectivity-20261203
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Probe official Kraken public endpoints
+        run: node scripts/kraken-connectivity-diagnostic.mjs
