@@ -5,7 +5,7 @@ import { calculateKstEma200, createKstEma200Signal } from "../src/kst-ema200-eng
 function candlesFromCloses(closes) {
   return closes.map((close, i) => ({
     time: 1_700_000_000_000 + i * 3_600_000,
-    open: close, high: close, low: close, close, volume: 1
+    open: close, high: close + 0.5, low: close - 0.5, close, volume: 1
   }));
 }
 
@@ -24,6 +24,12 @@ test("bullish KST cross above EMA200 creates a LONG signal on the last closed ca
   assert.equal(signal?.timeframe, "1h");
   assert.equal(signal?.candleTime, candles.at(-1).time);
   assert.equal(signal?.entry, candles.at(-1).close);
+  assert.ok(signal?.atr14 > 0);
+  assert.ok(signal?.stop > signal?.entry);
+  assert.ok(Math.abs((signal.stop - signal.entry) - signal.atr14 * 1.5) < 1e-9);
+  assert.ok(signal?.atr14 > 0);
+  assert.ok(signal?.stop < signal?.entry);
+  assert.ok(Math.abs((signal.entry - signal.stop) - signal.atr14 * 1.5) < 1e-9);
 });
 
 test("bearish KST cross below EMA200 creates a SHORT signal on the last closed candle", () => {
