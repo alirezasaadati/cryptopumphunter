@@ -56,13 +56,13 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "",
       `EMA200: <b>${formatSignalPrice(signal?.ema200)}</b>`,
       "",
-      `حد ضرر (آخرین کف/سقف پیوت): <b>${formatSignalPrice(signal?.stop)}</b>`,
+      `حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`,
       "",
-      `تارگت (1R): <b>${formatSignalPrice(signal?.target1)}</b>`,
+      `تارگت: <b>${formatSignalPrice(signal?.target1)}</b>`,
       "",
       `زمان کندل سیگنال: <b>${timeLabel}</b>`,
       "",
-      "شرط: کراس KST با تأیید جهت EMA200؛ تارگت برابر 1R",
+      "شرط: کراس KST با تأیید جهت EMA200",
       "",
       "ℹ️ فقط هشدار سیگنال؛ هیچ سفارشی در صرافی ثبت نمی‌شود."
     ].join("\n");
