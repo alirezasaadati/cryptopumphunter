@@ -77,8 +77,9 @@ export function kalmanTrendLevels(candles, cfg = DEFAULTS.kalman) {
 }
 
 // Same asymmetric 2-left/2-right comparisons as the live KST engine.
-export function lastConfirmedSwing(candles, signalIndex, side, left = 2, right = 2) {
-  for (let i = signalIndex - right; i >= left; i--) {
+export function lastConfirmedSwing(candles, signalIndex, side, left = 2, right = 2, lookback = 300) {
+  const oldestAllowedPivot = Math.max(left, signalIndex - lookback + left);
+  for (let i = signalIndex - right; i >= oldestAllowedPivot; i--) {
     const candle = candles[i], x = side === "LONG" ? Number(candle?.low) : Number(candle?.high);
     if (!Number.isFinite(x) || !(Number(candle?.low) > 0) || Number(candle?.high) < Number(candle?.low)) continue;
     let ok = true;
