@@ -1520,7 +1520,7 @@ const FUTURES_CONFIG = {
   CONCURRENCY: 5, MAX_SCAN_DURATION_MS: 180000, SCAN_FINALIZATION_RESERVE_MS: 45000,
   REQUEST_TIMEOUT_MS: 12000, MAX_SIGNALS_PER_SCAN: 6,
   MIN_QUOTE_VOLUME: 5_000_000, HIGH_RISK_MIN_QUOTE_VOLUME: 2_500_000,
-  KLINE_LIMIT: 120, MIN_CANDLES: 60, MIN_SCORE: 70,
+  KLINE_LIMIT: 300, MIN_CANDLES: 200, MIN_SCORE: 70,
   INTERVAL: "1h", CONFIRM_INTERVAL: "4h", ENTRY_CONFIRM_INTERVAL: "15m",
   SIGNAL_TTL_MINUTES: 60, MAX_ENTRY_DRIFT_PCT: 0.45,
   MAX_ENTRY_EMA_DISTANCE_ATR: 2.0, MAX_PULLBACK_DISTANCE_ATR: 0.45,
@@ -3046,16 +3046,11 @@ async function runAutomaticFuturesAlertScanInternal(env) {
       "نمادهای بررسی‌شده: " + (diagnostics.analyzedCount ?? "—"),
       "نمادهای بررسی‌نشده به دلیل محدودیت زمانی: " + (diagnostics.notAnalyzedCount ?? "—"),
       "خطاهای دریافت داده یا تحلیل: " + (diagnostics.analysisErrorCount ?? "—"),
-      "خطاهای دریافت کندل ۱۵ دقیقه‌ای: " + (diagnostics.fifteenMinuteDataErrorCount ?? 0),
       "نمادهای ردشده: " + (diagnostics.rejectedCount ?? "—"),
       "سیگنال‌های واجد شرایط: " + (diagnostics.eligibleCount ?? "—"),
       "سیگنال‌های ثبت‌شده: " + (diagnostics.registeredCount ?? "—"),
       "فرصت‌های ثبت‌نشده: " + (diagnostics.unregisteredCandidateCount ?? 0),
       "سوابق ارسال نامشخص: " + (diagnostics.uncertainOutboxCount ?? "—"),
-      "معاملات باز که طی ۲ ساعت گذشته کندل آن‌ها بررسی نشده: " + (tracking.stuckCount ?? "—"),
-      "خطاهای داخلی سیستم پایش معاملات: " + (tracking.errors ?? 0),
-      ...(tracking.errorDetails || []).map(x => "• Monitor " + (x.symbol || "") + " / " + (x.stage || "ERROR") + ": " + x.message),
-      ...(tracking.stuckTrades || []).map(x => "⚠️ Stalled trade: " + x.symbol + " " + x.side + " | ID: " + x.tradeId + " | Last checked: " + (x.lastCheckedAt || "Unknown")),
       "ارسال‌های موفق: " + (diagnostics.delivery?.delivered ?? "—"),
       "ارسال‌های ناموفق: " + (diagnostics.delivery?.failed ?? "—"),
       "Scan duration: " + (diagnostics.durationMs != null ? Math.round(diagnostics.durationMs / 1000) + " ثانیه" : "—"),
@@ -3069,19 +3064,18 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "Kraken Futures market universe unavailable; scan safely skipped.": "فهرست بازار فیوچرز کراکن در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
-      diagnostics.trackingError ? "\nخطای سیستم پایش معاملات: " + diagnostics.trackingError : "",
       "━━━━━━━━━━━━━━━━━━",
       diagnostics.signalCount ? "سیگنال تولید شده است؛ این گزارش خطا یا وضعیت نیست." :
         "در این مرحله هیچ فرصت معاملاتی واجد شرایطی شناسایی نشد."
     ].filter(Boolean).join("\n");
-    if (diagnostics.analysisErrorCount > 0 || diagnostics.fifteenMinuteDataErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.trackingError || diagnostics.universeError || tracking.errors > 0 || tracking.stuckCount > 0) {
+    if (diagnostics.analysisErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.universeError) {
       await notifyOwnerScanDiagnostics(env, noSignalMessage,
         "futures:scan-diagnostic:issue", 15 * 60);
     } else if ((diagnostics.signalCount || 0) === 0) {
       await notifyOwnerScanDiagnostics(env, noSignalMessage,
         "futures:scan-diagnostic:no-signal", 6 * 60 * 60);
     }
-    return { scanned: true, signals: (result.signals || []).length, experimentalSignals: 0, tracking, diagnostics };
+    return { scanned: true, signals: (result.signals || []).length, experimentalSignals: 0, diagnostics };
   } finally {
     const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
       method: "POST", headers, body: JSON.stringify({ token: scanLockToken })
