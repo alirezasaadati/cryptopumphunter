@@ -4,7 +4,7 @@ on:
     branches: [research/kst-30m-standalone]
     paths:
       - "luxalgo_sr_only/kst_three_exit_methods_backtest.py"
-      - "luxalgo_sr_only/kst_ema200_filter_backtest.py"
+      - "luxalgo_sr_only/kst_ema200_filter_backtest.py"\n      - "luxalgo_sr_only/kst_ema200_adx_filter_backtest.py"
       - "luxalgo_sr_only/backtest.py"
       - ".github/workflows/kraken-kst-30m.yml"
   workflow_dispatch:
@@ -21,14 +21,14 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: pip install pandas numpy requests
-      - name: Compile and run EMA200 filter comparison
+      - name: Compile and run EMA200 plus ADX25 comparison
         run: |
-          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_ema200_filter_backtest.py
+          python -m py_compile luxalgo_sr_only/backtest.py luxalgo_sr_only/kst_ema200_adx_filter_backtest.py
           cd luxalgo_sr_only
-          python kst_ema200_filter_backtest.py
+          python kst_ema200_adx_filter_backtest.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: kst-ema200-filter-30d
-          path: luxalgo_sr_only/kst_ema200_filter_results/*
+          name: kst-ema200-adx-filter-30d
+          path: luxalgo_sr_only/kst_ema200_adx_filter_results/*
           if-no-files-found: warn
