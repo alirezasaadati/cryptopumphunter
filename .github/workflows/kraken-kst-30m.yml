@@ -4,7 +4,8 @@ on:
     branches: [research/kst-30m-standalone]
     paths:
       - "luxalgo_sr_only/kst_three_exit_methods_backtest.py"
-      - "luxalgo_sr_only/kst_ema200_filter_backtest.py"\n      - "luxalgo_sr_only/kst_ema200_adx_filter_backtest.py"
+      - "luxalgo_sr_only/kst_ema200_filter_backtest.py"
+      - "luxalgo_sr_only/kst_ema200_adx_filter_backtest.py"
       - "luxalgo_sr_only/backtest.py"
       - ".github/workflows/kraken-kst-30m.yml"
   workflow_dispatch:
