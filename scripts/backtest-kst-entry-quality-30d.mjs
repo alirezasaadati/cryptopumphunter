@@ -8,7 +8,7 @@ const WARMUP_HOURS = 250;
 const LIMIT = 1000;
 const SLIPPAGE = Number(process.env.BACKTEST_SLIPPAGE ?? 0.0003);
 const CONCURRENCY = 5;
-const SAMPLE_SIZE = 50;
+const SAMPLE_SIZE = 15;
 const TEST_END = Date.now();
 const TEST_START = TEST_END - DAYS * 24 * HOUR;
 const FETCH_START = TEST_START - WARMUP_HOURS * HOUR;
@@ -48,13 +48,19 @@ async function loadUniverse() {
     .filter(x => x.category === "linear" && x.quoteCoin === "USDT" &&
       String(x.status).toLowerCase() === "online" && Number(x.state) === 1)
     .map(x => [String(x.symbol || "").toUpperCase(), x]));
+  // Rank active USDT linear contracts by 24h USDT turnover (ticker field "u"),
+  // which is comparable across coins with very different unit prices.
+  // Exclude known non-crypto equity/index/commodity underlyings.
+  const nonCrypto = new Set(["KWEB","TSLA","NVDA","AAPL","MSFT","GOOGL","AMZN","META","COIN","MSTR","SPX","USOIL","GOLD","SILVER","XAU","XAG"]);
   const eligible = tickerRows.map(row => {
     const symbol = String(row.s || "").toUpperCase();
-    return { symbol, instrument: active.get(symbol) };
-  }).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && x.instrument);
-  // Stable hash sample across the complete eligible universe; no volume/liquidity ranking.
-  const hash = value => { let h=2166136261; for (const ch of value) { h ^= ch.charCodeAt(0); h = Math.imul(h,16777619); } return h >>> 0; };
-  return eligible.sort((a,b)=>hash(a.symbol)-hash(b.symbol) || a.symbol.localeCompare(b.symbol)).slice(0,SAMPLE_SIZE);
+    const instrument = active.get(symbol);
+    const baseCoin = String(instrument?.baseCoin || symbol.replace(/USDT$/, "")).toUpperCase();
+    return { symbol, instrument, baseCoin, turnover24: Number(row.u), volume24: Number(row.v) };
+  }).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && x.instrument &&
+    !nonCrypto.has(x.baseCoin) && Number.isFinite(x.turnover24) && x.turnover24 > 0);
+  return eligible.sort((a,b)=>b.turnover24-a.turnover24 || b.volume24-a.volume24 ||
+    a.symbol.localeCompare(b.symbol)).slice(0,SAMPLE_SIZE);
 }
 
 async function loadCandles(symbol) {
@@ -284,7 +290,8 @@ async function main() {
     venue:"LBank linear USDT perpetuals",
     period:{from:new Date(TEST_START).toISOString(),to:new Date(TEST_END).toISOString(),days:DAYS,warmupHours:WARMUP_HOURS},
     universe:{activeContracts:universe.length,tested:good.length,failed:failed.length,
-      selection:"All current online/trading LBank linear USDT contracts; no volume, liquidity, or market-cap filter. Current-universe survivorship limitation applies."},
+      selection:"Top 15 current online/trading LBank linear USDT crypto contracts ranked by 24h USDT turnover (ticker field u); known equity/index/commodity underlyings excluded. Turnover is a ranking criterion, not a trade filter. Current-universe survivorship limitation applies.",
+      rankedSymbols:universe.map((x,i)=>({rank:i+1,symbol:x.symbol,turnover24Usdt:x.turnover24,volume24:x.volume24}))},
     assumptions:{
       signal:"Production KST + EMA200 calculation; closed 1h candles only; KST ROC 10/15/20/30, smoothing 10/10/10/15, weights 1/2/3/4, signal 9, EMA200.",
       baseline:"Enter at next 1h open after KST cross and EMA200 direction filter.",
@@ -303,9 +310,11 @@ async function main() {
   await mkdir("artifacts",{recursive:true});
   await writeFile("artifacts/kst-entry-quality-30d.json",JSON.stringify(report,null,2));
   const lines=[
-    "# KST + EMA200 entry-quality backtest — 30 days","",
+    "# KST + EMA200 entry-quality backtest — 30 days (top 15 by turnover)","",
     "Period: "+report.period.from+" to "+report.period.to,
-    "Active contracts: "+universe.length+"; tested: "+good.length+"; errors: "+failed.length,
+    "Top turnover contracts: "+universe.length+"; tested: "+good.length+"; errors: "+failed.length,
+    "Ranking: 24h USDT turnover (LBank ticker field u), descending.",
+    "Ranked symbols: "+universe.map((x,i)=>(i+1)+". "+x.symbol+" ($"+x.turnover24.toFixed(0)+" turnover)").join(", "),
     "Slippage assumption: "+(SLIPPAGE*100).toFixed(4)+"% per side; fees use LBank instrument takerFeeRate.","",
     "| Metric | Baseline | Pullback | Strict pullback |",
     "|---|---:|---:|---:|",
