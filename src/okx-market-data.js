@@ -1,6 +1,7 @@
 const OKX_BASE_URL = "https://www.okx.com";
 const REQUEST_TIMEOUT_MS = 10000;
 const DEFAULT_MIN_QUOTE_VOLUME = 2_500_000;
+const MAX_TICKER_AGE_MS = 120_000;
 const HOUR_MS = 60 * 60 * 1000;
 
 async function okxJson(path, label) {
@@ -22,7 +23,7 @@ async function okxJson(path, label) {
   return data.data;
 }
 
-export async function getOkxPerpetualUniverse({ minQuoteVolume = DEFAULT_MIN_QUOTE_VOLUME } = {}) {
+export async function getOkxPerpetualUniverse({ minQuoteVolume = DEFAULT_MIN_QUOTE_VOLUME, now = Date.now() } = {}) {
   const [instruments, tickers] = await Promise.all([
     okxJson("/api/v5/public/instruments?instType=SWAP", "OKX SWAP instruments"),
     okxJson("/api/v5/market/tickers?instType=SWAP", "OKX SWAP tickers")
