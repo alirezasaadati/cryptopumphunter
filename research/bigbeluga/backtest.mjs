@@ -27,6 +27,8 @@ function buildSignals(candles) {
   const tf=trendFilter2Pole(candles), kal=kalmanTrendLevels(candles), kst=kstSignals(candles);
   const out={baseline:[],trendFilter:[],kalman:[],newPair:[],combined:[]};
   for(let i=1;i<candles.length;i++){
+    // Match the live scanner's 300-candle input and discard indicator startup transients.
+    if(i<299) continue;
     const tfDir=tf[i].long?1:tf[i].short?-1:0, kDir=kal[i].longSignal?1:kal[i].shortSignal?-1:0;
     const tfState=tf[i].trend, kState=kal[i].trend;
     const pair=(tfDir && tfState===tfDir && kState===tfDir)?tfDir:
