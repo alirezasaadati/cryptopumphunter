@@ -3066,7 +3066,11 @@ async function runAutomaticFuturesAlertScanInternal(env) {
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
       "━━━━━━━━━━━━━━━━━━",
       diagnostics.signalCount ? "سیگنال تولید شده است؛ این گزارش خطا یا وضعیت نیست." :
-        "در این مرحله هیچ فرصت معاملاتی واجد شرایطی شناسایی نشد."
+        diagnostics.universeError
+          ? "اسکن انجام نشد؛ دریافت فهرست بازار فیوچرز کراکن ناموفق بود. خطای منبع داده: " + diagnostics.universeError
+          : diagnostics.analysisErrorCount > 0
+            ? "اسکن کامل نشد؛ بخشی از نمادها به‌دلیل خطای دریافت داده یا تحلیل بررسی نشدند."
+            : "اسکن کامل شد؛ در نمادهای بررسی‌شده سیگنال واجد شرایطی پیدا نشد."
     ].filter(Boolean).join("\n");
     if (diagnostics.analysisErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.universeError) {
       await notifyOwnerScanDiagnostics(env, noSignalMessage,
@@ -3241,7 +3245,8 @@ async function runFuturesSignalScan(env, options = {}) {
   const rejected = analyzed.filter(item => item && !item.signal);
   const diagnostics = {
     startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
-    universeCount: selected.length,
+    universeCount: universe.length,
+    selectedCount: selected.length,
     analyzedCount: analyzed.filter(item => item?.stage !== "DATA_OR_ANALYSIS_ERROR").length,
     notAnalyzedCount: Math.max(0, selected.length - analyzed.length),
     analysisErrorCount,
@@ -3336,7 +3341,9 @@ async function runFuturesSignalsForChat(env, chatId) {
     if (!signals.length) {
       const d = result.diagnostics || {};
       await sendMessage(env, chatId,
-        "📊 اسکن فیوچرز به پایان رسید؛ سیگنال معتبری پیدا نشد.\n\n" +
+        (d.universeError
+          ? "⚠️ اسکن انجام نشد؛ دریافت فهرست بازار فیوچرز کراکن ناموفق بود.\n\nخطا: " + String(d.universeError).slice(0, 500) + "\n\n"
+          : "📊 اسکن فیوچرز به پایان رسید؛ سیگنال معتبری پیدا نشد.\n\n") +
         "نمادهای بررسی‌شده: " + (d.analyzedCount ?? "—") + "\n" +
         "نمادهای دارای شرایط لازم حجم معاملات: " + (d.universeCount ?? "—") + "\n" +
         "نمادهای ردشده: " + (d.rejectedCount ?? "—") + "\n" +
