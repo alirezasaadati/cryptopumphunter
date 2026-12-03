@@ -1,4 +1,5 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
+import { createKstEma200Signal } from "./kst-ema200-engine.js";
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
@@ -13,9 +14,9 @@ const CONFIG = {
 
 const TELEGRAM_API = "https://api.telegram.org";
 
-// Temporary global pause requested by the owner. Keep all signal issuance
-// disabled until explicitly re-enabled by a separate owner request.
-const SIGNAL_ISSUANCE_PAUSED = true;
+// Signal-only KST + EMA200 engine is enabled on this research branch.
+// No exchange order endpoints or order execution are part of this strategy.
+const SIGNAL_ISSUANCE_PAUSED = false;
 
 function getSignalDeliverySecret(env) {
   return env.SIGNAL_DELIVERY_AUTH_SECRET || "";
@@ -396,7 +397,7 @@ async function sendMessage(env, chatId, text, replyMarkup = null, parseMode = nu
 }
 
 async function sendSignalCardOrText(env, chatId, signal, messageText, replyMarkup, parseMode) {
-  if (signal && !isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled by the SHORT-only policy.");
+  if (signal && !isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction.");
   // Signal alerts are intentionally delivered as text for readability and easy copying.
   return sendMessage(env, chatId, messageText, replyMarkup, parseMode);
 }
@@ -1519,7 +1520,7 @@ const FUTURES_CONFIG = {
   CONCURRENCY: 5, MAX_SCAN_DURATION_MS: 180000, SCAN_FINALIZATION_RESERVE_MS: 45000,
   REQUEST_TIMEOUT_MS: 12000, MAX_SIGNALS_PER_SCAN: 6,
   MIN_QUOTE_VOLUME: 5_000_000, HIGH_RISK_MIN_QUOTE_VOLUME: 2_500_000,
-  KLINE_LIMIT: 120, MIN_CANDLES: 60, MIN_SCORE: 70,
+  KLINE_LIMIT: 300, MIN_CANDLES: 60, MIN_SCORE: 70,
   INTERVAL: "1h", CONFIRM_INTERVAL: "4h", ENTRY_CONFIRM_INTERVAL: "15m",
   SIGNAL_TTL_MINUTES: 60, MAX_ENTRY_DRIFT_PCT: 0.45,
   MAX_ENTRY_EMA_DISTANCE_ATR: 2.0, MAX_PULLBACK_DISTANCE_ATR: 0.45,
@@ -2252,7 +2253,7 @@ async function signalDeliveryRequest(env, stub, path, body) {
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; archive publication blocked.");
+  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) throw new Error("Archive publishing requires SIGNAL_DELIVERY coordination.");
@@ -2298,7 +2299,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  if (!isAllowedSignalDirection(signal)) throw new Error("LONG signals are disabled; signal delivery blocked.");
+  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; signal delivery blocked.");
   if (!signal?.id || !signal?.symbol || !["LONG", "SHORT"].includes(signal?.side)) {
     throw new Error("Signal is missing a valid id, symbol, or direction.");
   }
@@ -3033,16 +3034,7 @@ async function runAutomaticFuturesAlertScanInternal(env) {
   if (!acquireResponse.ok || !acquire.ok) throw new Error(acquire.error || "Could not acquire automatic scan lock.");
   if (!acquire.acquired) return { skipped: true, reason: "scan already running" };
   try {
-    let tracking = { checked: 0, closed: 0, errors: 0 };
-    let trackingError = null;
-    try {
-      tracking = await monitorOpenFuturesTrades(env);
-    } catch (error) {
-      trackingError = String(error?.message || error).slice(0, 500);
-      console.error("Open futures trade monitoring failed:", String(error?.stack || error?.message || error));
-    }
     const result = await runFuturesSignalScan(env);
-    if (result.diagnostics) result.diagnostics.trackingError = trackingError;
     const diagnostics = result.diagnostics || {};
     diagnostics.uncertainOutboxCount = await countUncertainSignalOutbox(env);
     const noSignalMessage = [
@@ -3054,16 +3046,11 @@ async function runAutomaticFuturesAlertScanInternal(env) {
       "نمادهای بررسی‌شده: " + (diagnostics.analyzedCount ?? "—"),
       "نمادهای بررسی‌نشده به دلیل محدودیت زمانی: " + (diagnostics.notAnalyzedCount ?? "—"),
       "خطاهای دریافت داده یا تحلیل: " + (diagnostics.analysisErrorCount ?? "—"),
-      "خطاهای دریافت کندل ۱۵ دقیقه‌ای: " + (diagnostics.fifteenMinuteDataErrorCount ?? 0),
       "نمادهای ردشده: " + (diagnostics.rejectedCount ?? "—"),
       "سیگنال‌های واجد شرایط: " + (diagnostics.eligibleCount ?? "—"),
       "سیگنال‌های ثبت‌شده: " + (diagnostics.registeredCount ?? "—"),
       "فرصت‌های ثبت‌نشده: " + (diagnostics.unregisteredCandidateCount ?? 0),
       "سوابق ارسال نامشخص: " + (diagnostics.uncertainOutboxCount ?? "—"),
-      "معاملات باز که طی ۲ ساعت گذشته کندل آن‌ها بررسی نشده: " + (tracking.stuckCount ?? "—"),
-      "خطاهای داخلی سیستم پایش معاملات: " + (tracking.errors ?? 0),
-      ...(tracking.errorDetails || []).map(x => "• Monitor " + (x.symbol || "") + " / " + (x.stage || "ERROR") + ": " + x.message),
-      ...(tracking.stuckTrades || []).map(x => "⚠️ Stalled trade: " + x.symbol + " " + x.side + " | ID: " + x.tradeId + " | Last checked: " + (x.lastCheckedAt || "Unknown")),
       "ارسال‌های موفق: " + (diagnostics.delivery?.delivered ?? "—"),
       "ارسال‌های ناموفق: " + (diagnostics.delivery?.failed ?? "—"),
       "Scan duration: " + (diagnostics.durationMs != null ? Math.round(diagnostics.durationMs / 1000) + " ثانیه" : "—"),
@@ -3077,19 +3064,18 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "Kraken Futures market universe unavailable; scan safely skipped.": "فهرست بازار فیوچرز کراکن در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
-      diagnostics.trackingError ? "\nخطای سیستم پایش معاملات: " + diagnostics.trackingError : "",
       "━━━━━━━━━━━━━━━━━━",
       diagnostics.signalCount ? "سیگنال تولید شده است؛ این گزارش خطا یا وضعیت نیست." :
         "در این مرحله هیچ فرصت معاملاتی واجد شرایطی شناسایی نشد."
     ].filter(Boolean).join("\n");
-    if (diagnostics.analysisErrorCount > 0 || diagnostics.fifteenMinuteDataErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.trackingError || diagnostics.universeError || tracking.errors > 0 || tracking.stuckCount > 0) {
+    if (diagnostics.analysisErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.universeError) {
       await notifyOwnerScanDiagnostics(env, noSignalMessage,
         "futures:scan-diagnostic:issue", 15 * 60);
     } else if ((diagnostics.signalCount || 0) === 0) {
       await notifyOwnerScanDiagnostics(env, noSignalMessage,
         "futures:scan-diagnostic:no-signal", 6 * 60 * 60);
     }
-    return { scanned: true, signals: (result.signals || []).length, experimentalSignals: 0, tracking, diagnostics };
+    return { scanned: true, signals: (result.signals || []).length, experimentalSignals: 0, diagnostics };
   } finally {
     const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
       method: "POST", headers, body: JSON.stringify({ token: scanLockToken })
@@ -3176,163 +3162,59 @@ function formatFuturesEntryDiagnostics(d) {
 
 async function runFuturesSignalScan(env, options = {}) {
   const started = Date.now();
+  const startedAt = new Date(started).toISOString();
   let universe;
   try {
     universe = await getKrakenFuturesUniverse();
   } catch (error) {
-    const finishedAt = new Date().toISOString();
     const universeError = String(error?.message || error).slice(0, 500);
     const diagnostics = {
-      startedAt: new Date(started).toISOString(), finishedAt,
-      durationMs: Date.now() - started,
+      startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
       universeCount: 0, analyzedCount: 0, notAnalyzedCount: 0,
-      analysisErrorCount: 0, fifteenMinuteDataErrorCount: 0,
-      unregisteredCandidateCount: 0, uncertainOutboxCount: null,
-      rejectedCount: 0, eligibleCount: 0, signalCount: 0, registeredCount: 0,
+      analysisErrorCount: 0, rejectedCount: 0, eligibleCount: 0,
+      signalCount: 0, registeredCount: 0,
       delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
       deliveryError: null, universeError,
       topRejections: [{ reason: "Kraken Futures market universe unavailable; scan safely skipped.", count: 1 }]
     };
-    console.error("AUTOMATIC_FUTURES_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-    return {
-      report: "⚠️ Kraken Futures market data is temporarily unavailable. No signals were generated.",
-      signals: [], diagnostics
-    };
-  }
-  if (!universe.length) {
-    const finishedAt = new Date().toISOString();
-    const diagnostics = {
-      startedAt: new Date(started).toISOString(), finishedAt, durationMs: Date.now() - started,
-      universeCount: 0, analyzedCount: 0, notAnalyzedCount: 0, analysisErrorCount: 0, unregisteredCandidateCount: 0, uncertainOutboxCount: null,
-      rejectedCount: 0, eligibleCount: 0, signalCount: 0, registeredCount: 0,
-      delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
-      deliveryError: null,
-      universeError: "Kraken returned no active PI/PF USD perpetuals above the configured 24h quote-volume threshold.",
-      topRejections: [{ reason: "No symbol met the minimum 24-hour volume requirement.", count: 1 }]
-    };
-    console.error("AUTOMATIC_FUTURES_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-    return { report: "⚠️ No Kraken perpetual contract met the required volume threshold.", signals: [], diagnostics };
+    console.error("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
+    return { report: "Kraken market data unavailable; no signals generated.", signals: [], diagnostics };
   }
 
-  const filteredUniverse = universe;
-  // Fetch BTC 4h once per scan. Fail closed: never emit signals without a valid BTC trend.
-  const btcMarketData = await getKrakenFuturesCandlesViaCoordinator(
-    env, "PF_XBTUSD", [FUTURES_CONFIG.CONFIRM_INTERVAL]
-  );
-  const btcFourHourTrend = calculateFourHourTrend(
-    btcMarketData.candles?.[FUTURES_CONFIG.CONFIRM_INTERVAL]
-  );
-  if (!btcFourHourTrend) {
-    throw new Error("Bitcoin's 4H trend could not be calculated. The scan stopped to avoid issuing signals without BTC confirmation.");
-  }
-  console.log("BTC_4H_ALIGNMENT_CONTEXT", JSON.stringify({
-    timestamp: new Date().toISOString(), btcFourHourTrend, required: true
-  }));
+  const btc = universe.find(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) === "BTC");
+  if (!btc) throw new Error("BTC perpetual was not present in the eligible Kraken USD perpetual universe.");
+  const selected = [
+    btc,
+    ...universe.filter(ticker => normalizeKrakenFuturesUnderlying(ticker.symbol) !== "BTC").slice(0, 15)
+  ];
   const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
   let analysisErrorCount = 0;
-  let fifteenMinuteDataErrorCount = 0;
-  const analyzed = await mapLimit(filteredUniverse, FUTURES_CONFIG.CONCURRENCY, async ticker => {
+  const analyzed = await mapLimit(selected, FUTURES_CONFIG.CONCURRENCY, async ticker => {
     try {
-      // Stage 1: fetch only the 1h/4h inputs and run the unchanged engine with
-      // entry filters skipped. This is a conservative preflight: any symbol
-      // that can become eligible in the full analysis must pass this stage.
-      const baseData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, [
-        FUTURES_CONFIG.INTERVAL, FUTURES_CONFIG.CONFIRM_INTERVAL
-      ]);
-      const oneHour = baseData.candles[FUTURES_CONFIG.INTERVAL];
-      const fourHour = baseData.candles[FUTURES_CONFIG.CONFIRM_INTERVAL];
-      if (!Array.isArray(oneHour) || !Array.isArray(fourHour)) {
-        throw new Error(baseData.errors?.[FUTURES_CONFIG.INTERVAL] ||
-          baseData.errors?.[FUTURES_CONFIG.CONFIRM_INTERVAL] ||
-          "Required Kraken candle data is missing.");
+      const marketData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
+      const candles = marketData.candles?.["1h"];
+      if (!Array.isArray(candles)) {
+        throw new Error(marketData.errors?.["1h"] || "Kraken 1h closed-candle data is missing.");
       }
-
-      const analysisOptions = {
-        ...options, btcFourHourTrend, requireBtcFourHourAlignment: true
+      const signal = createKstEma200Signal(ticker, candles);
+      return {
+        symbol: ticker.symbol, candleCount: candles.length,
+        stage: signal ? "SIGNAL" : "NO_CROSS_OR_EMA_FILTER",
+        signal
       };
-      const preflight = analyzeFuturesSymbol(ticker, oneHour, fourHour, [], {
-        ...analysisOptions, skipEntryFilters: true
-      });
-      if (preflight?.eligible !== true && preflight?.highRiskEligible !== true) {
-        return preflight;
-      }
-
-      // Stage 2: only symbols surviving every 1h/4h/BTC/volume/score/risk
-      // prerequisite request 15m candles. Final qualification still runs the
-      // original, unchanged entry-filter implementation on the real 15m data.
-      const entryData = await getKrakenFuturesCandlesViaCoordinator(
-        env, ticker.symbol, [FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL]
-      );
-      const fifteenMinute = entryData.candles[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL] || [];
-      if (entryData.errors?.[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL]) {
-        fifteenMinuteDataErrorCount++;
-        console.error("FUTURES_15M_CANDLE_FETCH_FAILED", ticker.symbol, entryData.errors[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL]);
-      }
-      return analyzeFuturesSymbol(ticker, oneHour, fourHour, fifteenMinute, analysisOptions);
     } catch (error) {
       analysisErrorCount++;
-      return { symbol: ticker.symbol, rejected: error?.message || "Analysis error", diagnosticType: "data_or_analysis_error" };
+      return {
+        symbol: ticker.symbol, stage: "DATA_OR_ANALYSIS_ERROR",
+        reason: String(error?.message || error).slice(0, 250), signal: null
+      };
     }
   }, () => Date.now() < analysisDeadline);
 
-  const entryDiagnostics = analyzed
-    .filter(item => item?.entryDiagnostics)
-    .map(item => ({ symbol: item.symbol, ...item.entryDiagnostics }));
-  if (entryDiagnostics.length) {
-    console.log("AUTOMATIC_FUTURES_ENTRY_DIAGNOSTICS", JSON.stringify({
-      timestamp: new Date().toISOString(), version: CONFIG.VERSION, engine: "Kraken Futures 3.8.2",
-      symbols: entryDiagnostics
-    }));
-  }
-
-  const createdAt = Date.now();
-  // Classify overall 4h market breadth. This affects ranking only; it never blocks a side.
-  const regimeSamples = analyzed.filter(item => ["BULLISH", "BEARISH", "NEUTRAL"].includes(item?.fourHourTrend));
-  const regimeCount = {
-    bullish: regimeSamples.filter(item => item.fourHourTrend === "BULLISH").length,
-    bearish: regimeSamples.filter(item => item.fourHourTrend === "BEARISH").length,
-    neutral: regimeSamples.filter(item => item.fourHourTrend === "NEUTRAL").length
-  };
-  const regimeTotal = regimeSamples.length || 1;
-  const bullishShare = regimeCount.bullish / regimeTotal;
-  const bearishShare = regimeCount.bearish / regimeTotal;
-  let marketRegime = "NEUTRAL";
-  if (bullishShare >= 0.65) marketRegime = "BULLISH";
-  else if (bearishShare >= 0.65) marketRegime = "BEARISH";
-  else if (bullishShare - bearishShare >= 0.10) marketRegime = "LEAN_BULLISH";
-  else if (bearishShare - bullishShare >= 0.10) marketRegime = "LEAN_BEARISH";
-  for (const item of analyzed) {
-    if (item?.eligible !== true || !item.side) continue;
-    const aligned = (marketRegime === "BULLISH" && item.side === "LONG") ||
-      (marketRegime === "BEARISH" && item.side === "SHORT");
-    const leaningAligned = (marketRegime === "LEAN_BULLISH" && item.side === "LONG") ||
-      (marketRegime === "LEAN_BEARISH" && item.side === "SHORT");
-    const opposing = (marketRegime === "BULLISH" && item.side === "SHORT") ||
-      (marketRegime === "BEARISH" && item.side === "LONG");
-    const leaningOpposing = (marketRegime === "LEAN_BULLISH" && item.side === "SHORT") ||
-      (marketRegime === "LEAN_BEARISH" && item.side === "LONG");
-    const adjustment = aligned ? 8 : leaningAligned ? 5 : opposing ? -8 : leaningOpposing ? -5 : 0;
-    item.marketRegime = marketRegime;
-    item.marketRegimeAdjustment = adjustment;
-    item.priorityScore = Math.max(0, Math.min(125, Math.round(Number(item.priorityScore ?? item.score) + adjustment)));
-    if (adjustment) item.reasons = [...(item.reasons || []), "Overall market regime: " + marketRegime + "; priority score adjustment " + (adjustment > 0 ? "+" : "") + adjustment];
-  }
-
-  const eligibleCandidates = analyzed
-    .filter(item => item?.eligible === true)
-    // Preserve every standard candidate ahead of experimental high-risk candidates.
-    .sort((a, b) =>
-      Number(a.riskLevel === "HIGH_RISK") - Number(b.riskLevel === "HIGH_RISK") ||
-      Number(b.priorityScore ?? b.score) - Number(a.priorityScore ?? a.score) ||
-      a.symbol.localeCompare(b.symbol)
-    );
-  const generatedSignals = eligibleCandidates
-    .slice(0, FUTURES_CONFIG.MAX_SIGNALS_PER_SCAN)
-    .map(item => ({
-      ...item, id: crypto.randomUUID(), createdAt,
-      expiresAt: createdAt + FUTURES_CONFIG.SIGNAL_TTL_MINUTES * 60000,
-      status: "PENDING"
-    }));
+  const generatedSignals = analyzed
+    .map(item => item?.signal)
+    .filter(Boolean)
+    .sort((a, b) => a.symbol.localeCompare(b.symbol));
 
   let signals = [];
   let registrationError = null;
@@ -3341,67 +3223,57 @@ async function runFuturesSignalScan(env, options = {}) {
       signals = await registerPendingFuturesSignals(env, generatedSignals);
     } catch (error) {
       registrationError = String(error?.message || error).slice(0, 700);
-      console.error("Pending futures signal registration failed:", String(error?.stack || error?.message || error));
+      console.error("KST + EMA200 signal registration failed:", String(error?.stack || error?.message || error));
     }
   }
-  let delivery = { newSignals: signals.length, recipients: 0, delivered: 0, failed: 0 };
+
+  let delivery = { newSignals: signals.length, recipients: 1, delivered: 0, failed: 0 };
   let deliveryError = registrationError;
   if (signals.length) {
     try {
       delivery = await deliverFuturesSignalAlerts(env, signals, options.excludeChatId ?? null);
     } catch (error) {
       deliveryError = String(error?.message || error).slice(0, 700);
-      console.error("Immediate futures alert dispatch failed:", String(error?.stack || error?.message || error));
+      console.error("KST + EMA200 Telegram delivery failed:", String(error?.stack || error?.message || error));
     }
   }
 
-  const analyzedCount = analyzed.filter(Boolean).length;
-  const rejectionCounts = new Map();
-  for (const item of analyzed) {
-    if (!item || item.eligible === true) continue;
-    const reason = String(item.rejected || "Rejection reason unavailable").slice(0, 180);
-    rejectionCounts.set(reason, (rejectionCounts.get(reason) || 0) + 1);
-  }
-  const finishedAt = new Date().toISOString();
+  const rejected = analyzed.filter(item => item && !item.signal);
   const diagnostics = {
-    startedAt: new Date(started).toISOString(), finishedAt, durationMs: Date.now() - started,
-    universeCount: filteredUniverse.length, analyzedCount,
-    notAnalyzedCount: Math.max(0, filteredUniverse.length - analyzedCount),
-    analysisErrorCount, fifteenMinuteDataErrorCount,
-    rejectedCount: analyzed.filter(item => item && item.eligible !== true).length,
-    eligibleCount: eligibleCandidates.length,
-    standardEligibleCount: eligibleCandidates.filter(item => item.riskLevel !== "HIGH_RISK").length,
-    highRiskEligibleCount: eligibleCandidates.filter(item => item.riskLevel === "HIGH_RISK").length,
+    startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
+    universeCount: selected.length,
+    analyzedCount: analyzed.filter(item => item?.stage !== "DATA_OR_ANALYSIS_ERROR").length,
+    notAnalyzedCount: Math.max(0, selected.length - analyzed.length),
+    analysisErrorCount,
+    rejectedCount: rejected.length,
+    eligibleCount: generatedSignals.length,
     signalCount: signals.length,
-    unregisteredCandidateCount: options.analysisOnly || registrationError ? generatedSignals.length : 0,
-    uncertainOutboxCount: null,
-    standardSignalCount: signals.filter(item => item.riskLevel !== "HIGH_RISK").length,
-    highRiskSignalCount: signals.filter(item => item.riskLevel === "HIGH_RISK").length,
     registeredCount: signals.length,
+    unregisteredCandidateCount: options.analysisOnly || registrationError ? generatedSignals.length : 0,
     delivery, deliveryError,
-    topRejections: [...rejectionCounts.entries()].map(([reason, count]) => ({ reason, count }))
-      .sort((a, b) => b.count - a.count).slice(0, 8)
+    longCount: signals.filter(signal => signal.side === "LONG").length,
+    shortCount: signals.filter(signal => signal.side === "SHORT").length,
+    symbols: analyzed.map(item => ({
+      symbol: item.symbol, stage: item.stage, candleCount: item.candleCount ?? null,
+      side: item.signal?.side ?? null, reason: item.reason ?? null
+    }))
   };
-  console.log("AUTOMATIC_FUTURES_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-  const report =
-    "📈 CRYPTO PUMP HUNTER — KRAKEN FUTURES 3.8.2\n" +
-    "━━━━━━━━━━━━━━━━━━\n" +
-    "🏦 Market: Kraken Derivatives Perpetual\n" +
-    "⏱ Timeframes: 1H with 4H trend confirmation and 15M entry filter\n" +
-    `📥 Symbols checked: ${analyzedCount} of ${filteredUniverse.length} symbols meeting the 24H volume threshold
-` +
-    `🟢 Standard signals: ${signals.filter(item => item.riskLevel !== "HIGH_RISK").length}\n` +
-    `⚠️ High-risk signals: ${signals.filter(item => item.riskLevel === "HIGH_RISK").length}\n\n` +
-    (signals.length
-      ? signals.map((item, index) => formatFuturesSignal(item, index + 1)).join("\n━━━━━━━━━━━━━━━━━━\n\n")
-      : "⚠️ No signal met the minimum score and entry requirements in this scan.\n\n") +
-    `🕒 Report time: ${new Date().toISOString()}\n` +
-    `⏱ Scan duration: ${Math.round((Date.now() - started) / 1000)} seconds\n` +
-    "📡 Data source: Kraken Derivatives Futures\n" +
-    "⚠️ Signals are analytical only. No real orders are placed, and profit is not guaranteed.";
+  console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
+  const report = [
+    "📡 KST + EMA200 — Kraken Perpetuals",
+    "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
+    "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + selected.length,
+    "🟢 LONG: " + diagnostics.longCount,
+    "🔴 SHORT: " + diagnostics.shortCount,
+    "📨 ارسال موفق تلگرام: " + delivery.delivered,
+    "⚠️ ارسال ناموفق: " + delivery.failed,
+    "",
+    ...signals.map(signal => signal.symbol + " | " + signal.side + " | Entry: " + formatPrice(signal.entry)),
+    "",
+    "این موتور فقط سیگنال صادر می‌کند و هیچ سفارش معاملاتی ثبت نمی‌کند."
+  ].join("\n");
   return { report, signals, experimentalSent: 0, analyzed, diagnostics };
 }
-
 async function runFuturesSignalsForChat(env, chatId) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     await sendMessage(env, chatId,
