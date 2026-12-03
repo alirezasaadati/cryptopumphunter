@@ -1,0 +1,31 @@
+name: Validate GitHub-hosted Kraken Market Data
+
+on:
+  pull_request:
+    paths:
+      - "src/github-kraken-market-data.js"
+      - "src/index.js"
+      - "scripts/fetch-kraken-futures-snapshot.mjs"
+      - "scripts/github-kraken-market-data.test.mjs"
+      - ".github/workflows/refresh-kraken-futures-market-data.yml"
+      - ".github/workflows/validate-kraken-market-data.yml"
+  push:
+    branches:
+      - feat/github-actions-kraken-market-data
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Check Worker syntax
+        run: npm run check
+      - name: Test GitHub-hosted market-data snapshot validation
+        run: node --test scripts/github-kraken-market-data.test.mjs
