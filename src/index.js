@@ -224,7 +224,7 @@ export default {
         ok: true,
         service: "Crypto Pump Hunter",
         version: CONFIG.VERSION,
-        mode: "Kraken Derivatives Futures signals",
+        mode: "OKX USDT Perpetual Futures signals",
         kv: Boolean(env.APP_KV),
         membership: true
       });
@@ -1410,8 +1410,8 @@ async function showConnectionTest(env, chatId) {
   await sendMessage(env, chatId, "🔌 در حال بررسی اتصال به منابع داده...");
   const result=await testDataSources();
   const lines=[
-    (result.krakenFutures?.ok?"✅":"❌")+" موتور کراکن: "+(result.krakenFutures?.ok?"متصل":"قطع"),
-    result.krakenFutures?.error?"خطای فیوچرز: "+result.krakenFutures.error.slice(0,350):"",
+    (result.okx?.ok?"✅":"❌")+" موتور OKX: "+(result.okx?.ok?"متصل":"قطع"),
+    result.okx?.error?"خطای فیوچرز: "+result.okx.error.slice(0,350):"",
     "نسخه: V"+CONFIG.VERSION
   ].filter(Boolean);
   await sendMessage(env,chatId,lines.join("\n"),menuForChat(env,chatId));
@@ -1458,13 +1458,19 @@ async function registerWebhook(request, env) {
 // ---------------- DATA SOURCES ----------------
 
 async function testDataSources() {
-  const result = { version: CONFIG.VERSION, krakenFutures: { ok: false } };
+  const result = { version: CONFIG.VERSION, okx: { ok: false } };
   try {
-    const tickers = await getKrakenFuturesUniverse();
-    const candles = await getKrakenFuturesCandles(tickers[0].symbol, "1h");
-    result.krakenFutures = { ok: candles.length > 0, symbols: tickers.length, sample: tickers[0].symbol, candles: candles.length,
-      error: candles.length ? undefined : "Kraken Futures returned no closed candles." };
-  } catch (error) { result.krakenFutures = { ok: false, error: error.message }; }
+    const tickers = await getOkxPerpetualUniverse({ minQuoteVolume: FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME });
+    const sample = tickers[0];
+    const candles = await getOkxClosedCandles(sample.symbol, { bar: "1H", limit: FUTURES_CONFIG.KLINE_LIMIT });
+    result.okx = {
+      ok: candles.length >= 200, symbols: tickers.length, sample: sample.symbol,
+      candles: candles.length,
+      error: candles.length >= 200 ? undefined : "OKX returned fewer than 200 closed 1H candles."
+    };
+  } catch (error) {
+    result.okx = { ok: false, error: String(error?.message || error).slice(0, 400) };
+  }
   return result;
 }
 
