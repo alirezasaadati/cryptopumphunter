@@ -1,0 +1,36 @@
+name: Research - KST swing stop backtest
+
+on:
+  push:
+    branches:
+      - research/kst-swing-backtest-20261203
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kst-swing-backtest-research
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout research branch
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run historical Kraken Futures backtest
+        run: node scripts/kst-swing-backtest.mjs artifacts
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kst-swing-backtest-report
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
