@@ -56,7 +56,7 @@ async function loadUniverse() {
 async function loadCandles(symbol) {
   const rows = await post("/api/v3/market/kline", {
     category: "linear", symbol, interval: "1h",
-    startTime: FETCH_START, endTime: TEST_END, limit: LIMIT, type: "mark"
+    limit: LIMIT, type: "mark"
   }, symbol + " 1h candles");
   const seen = new Set();
   return rows.map(x => ({
