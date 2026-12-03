@@ -18,7 +18,7 @@ Five strategy buckets are evaluated:
 4. newPair: a new Trend Filter trigger or Kalman crossover, confirmed by the other indicator's direction.
 5. combined: baseline KST + EMA200 trigger, confirmed by both BigBeluga trend states.
 
-Signals are evaluated only after a 1h candle closes. Default indicator parameters match published defaults.
+Signals are evaluated only after a 1h candle closes. The first 300 bars are warm-up only, matching the production scanner's 300-candle input window. Default indicator parameters match published defaults. KST EMA200 is recomputed from the same rolling 300-candle window as the live engine.
 
 ## Execution and risk assumptions
 
@@ -29,6 +29,7 @@ Signals are evaluated only after a 1h candle closes. Default indicator parameter
 - Default cost assumption: 0.04% taker fee + 0.02% slippage per side. Override with FEE_RATE and SLIPPAGE_RATE.
 - Maximum holding window: 240 bars (10 days), configurable with MAX_HOLD_BARS.
 - Funding payments, liquidation, spread dynamics, and market impact beyond fixed slippage are not modeled.
+- Results include a chronological 70% in-sample / 30% out-of-sample split. The aggregate max drawdown is a trade-sequence R drawdown, not a fully capital-constrained portfolio simulation.
 - No liquidity/turnover filter is applied. Universe is all online, active LBank linear USDT instruments, including TradFi instruments if listed in that contract category.
 - No Kraken source is used.
 
