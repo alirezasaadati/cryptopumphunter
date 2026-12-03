@@ -1,0 +1,23 @@
+name: KST EMA200 signal engine tests
+on:
+  push:
+    branches: [research/kst-30m-standalone]
+    paths:
+      - "src/kst-ema200-engine.js"
+      - "src/index.js"
+      - "src/futures-alerts.js"
+      - "src/signal-direction-policy.js"
+      - "scripts/kst-ema200-engine.test.mjs"
+      - ".github/workflows/kst-signal-engine.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm test
