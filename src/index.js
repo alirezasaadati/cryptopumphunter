@@ -1547,7 +1547,7 @@ const FUTURES_PROVIDER_ORDER = ["Kraken"];
 async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL) {
   // Kraken can briefly return 5xx/429 during maintenance or load spikes.
   // Retry with exponential backoff; never substitute stale market data.
-  const maxAttempts = 4;
+  const maxAttempts = 5;
   const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524, 526]);
   const baseDelayMs = 1000;
   const maxDelayMs = 15000;
@@ -3348,7 +3348,9 @@ async function runFuturesSignalsForChat(env, chatId) {
         "نمادهای دارای شرایط لازم حجم معاملات: " + (d.universeCount ?? "—") + "\n" +
         "نمادهای ردشده: " + (d.rejectedCount ?? "—") + "\n" +
         "مدت‌زمان اسکن: " + (d.durationMs != null ? Math.round(d.durationMs / 1000) + " ثانیه" : "—") +
-        "\n\nبا تغییر شرایط بازار می‌توانید اسکن دیگری اجرا کنید.",
+        "\n\n" + (d.universeError
+          ? "اسکن زمان‌بندی‌شده در چرخه بعدی (حداکثر تا ۵ دقیقه دیگر) دوباره تلاش می‌کند."
+          : "با تغییر شرایط بازار می‌توانید اسکن دیگری اجرا کنید."),
         menuForChat(env, chatId));
       return;
     }
