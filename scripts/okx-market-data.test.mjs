@@ -20,9 +20,9 @@ test("OKX universe joins live USDT swaps to fresh tickers and sorts by quote vol
       { instId: "OLD-USDT-SWAP", settleCcy: "USDT", state: "suspend" }
     ]);
     if (path.endsWith("/market/tickers")) return jsonResponse([
-      { instId: "BTC-USDT-SWAP", last: "90000", volCcy24h: "9000000", open24h: "88000" },
-      { instId: "ETH-USDT-SWAP", last: "3000", volCcy24h: "4000000", open24h: "3100" },
-      { instId: "BTC-USD-SWAP", last: "90000", volCcy24h: "90000000", open24h: "88000" }
+      { instId: "BTC-USDT-SWAP", last: "90000", volCcyQuote: "9000000", open24h: "88000" },
+      { instId: "ETH-USDT-SWAP", last: "3000", volCcyQuote: "4000000", open24h: "3100" },
+      { instId: "BTC-USD-SWAP", last: "90000", volCcyQuote: "90000000", open24h: "88000" }
     ]);
     throw new Error("Unexpected request");
   });
