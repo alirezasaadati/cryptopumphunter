@@ -1,0 +1,31 @@
+name = "cryptopumphunter-kst-staging"
+main = "src/index.js"
+compatibility_date = "2026-11-16"
+
+[vars]
+APP_MODE = "kst-staging-analysis-only"
+KST_STAGING_MODE = "true"
+
+[[kv_namespaces]]
+binding = "APP_KV"
+id = "416970d1d259485c895d7ea6cd923b7c"
+
+[[durable_objects.bindings]]
+name = "SIGNAL_DELIVERY"
+class_name = "SignalDeliveryCoordinator"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["SignalDeliveryCoordinator"]
+
+[observability]
+enabled = true
+redact_query_string = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.01
