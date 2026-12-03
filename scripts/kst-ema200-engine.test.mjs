@@ -13,23 +13,44 @@ test("KST + EMA200 waits for 200 closed candles", () => {
   assert.equal(calculateKstEma200(candlesFromCloses(Array(199).fill(100))).ready, false);
 });
 
-test("KST engine reports valid closed-candle diagnostics and deterministic signal identity", () => {
-  const closes = Array.from({ length: 240 }, (_, i) => 100 + i * 0.1 + Math.sin(i / 5));
+test("bullish KST cross above EMA200 creates a LONG signal on the last closed candle", () => {
+  const closes = Array.from({ length: 260 }, (_, i) =>
+    100 + 0.05 * i + Math.sin(i * 2 * Math.PI / 5)
+  );
+  closes[259] += 0.5;
   const candles = candlesFromCloses(closes);
-  const result = calculateKstEma200(candles);
-  assert.equal(result.ready, true);
-  assert.equal(Number.isFinite(result.ema200), true);
-  assert.equal(Number.isFinite(result.kst), true);
-  assert.equal(Number.isFinite(result.kstSignal), true);
   const signal = createKstEma200Signal({ symbol: "PF_XBTUSD" }, candles);
-  if (signal) {
-    assert.equal(signal.timeframe, "1h");
-    assert.equal(signal.candleTime, candles.at(-1).time);
-    assert.equal(signal.id, `kst-ema200-PF_XBTUSD-${signal.side}-${candles.at(-1).time}`);
-  }
+  assert.equal(signal?.side, "LONG");
+  assert.equal(signal?.timeframe, "1h");
+  assert.equal(signal?.candleTime, candles.at(-1).time);
+  assert.equal(signal?.entry, candles.at(-1).close);
 });
 
-test("signal builder never invents a direction when the last candle has no qualifying cross", () => {
-  const closes = Array.from({ length: 240 }, (_, i) => 100 + i * 0.1);
+test("bearish KST cross below EMA200 creates a SHORT signal on the last closed candle", () => {
+  const closes = Array.from({ length: 260 }, (_, i) =>
+    100 - 0.05 * i + Math.sin(i * 2 * Math.PI / 8)
+  );
+  closes[259] -= 15;
+  const candles = candlesFromCloses(closes);
+  const signal = createKstEma200Signal({ symbol: "PF_XBTUSD" }, candles);
+  assert.equal(signal?.side, "SHORT");
+  assert.equal(signal?.timeframe, "1h");
+  assert.equal(signal?.candleTime, candles.at(-1).time);
+  assert.equal(signal?.entry, candles.at(-1).close);
+});
+
+test("signal builder does not create a signal without a qualifying crossover", () => {
+  const closes = Array.from({ length: 260 }, (_, i) => 100 + i * 0.1);
   assert.equal(createKstEma200Signal({ symbol: "PF_XBTUSD" }, candlesFromCloses(closes)), null);
+});
+
+test("signal identity is deterministic for repeated scans of the same candle", () => {
+  const closes = Array.from({ length: 260 }, (_, i) =>
+    100 + 0.05 * i + Math.sin(i * 2 * Math.PI / 5)
+  );
+  closes[259] += 0.5;
+  const candles = candlesFromCloses(closes);
+  const first = createKstEma200Signal({ symbol: "PF_XBTUSD" }, candles, 123);
+  const second = createKstEma200Signal({ symbol: "PF_XBTUSD" }, candles, 456);
+  assert.equal(first.id, second.id);
 });
