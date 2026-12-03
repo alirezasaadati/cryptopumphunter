@@ -34,9 +34,9 @@ export function kalmanSeries(values, length, R = 0.01, Q = 0.1) {
   let estimate = NaN, errorEst = 1.0;
   const errorMeas = R * length, out = [];
   for (let i = 0; i < values.length; i++) {
-    // Pine initializes with src[1], the previous candle's close.
+    // Pine initializes estimate from src[1]. On the first bar estimate remains na,
+    // but Pine still updates error_est; preserve that state transition exactly.
     if (!Number.isFinite(estimate)) estimate = i > 0 ? Number(values[i - 1]) : NaN;
-    if (!Number.isFinite(estimate)) { out.push(NaN); continue; }
     const prediction = estimate, gain = errorEst / (errorEst + errorMeas);
     estimate = prediction + gain * (Number(values[i]) - prediction);
     errorEst = (1 - gain) * errorEst + Q / length;
@@ -81,7 +81,7 @@ export function lastConfirmedSwing(candles, signalIndex, side, left = 2, right =
   const oldestAllowedPivot = Math.max(left, signalIndex - lookback + left);
   for (let i = signalIndex - right; i >= oldestAllowedPivot; i--) {
     const candle = candles[i], x = side === "LONG" ? Number(candle?.low) : Number(candle?.high);
-    if (!Number.isFinite(x) || !(Number(candle?.low) > 0) || Number(candle?.high) < Number(candle?.low)) continue;
+    if (!Number.isFinite(x) || !Number.isFinite(Number(candle?.high)) || !Number.isFinite(Number(candle?.low)) || !(Number(candle.low) > 0) || Number(candle.high) < Number(candle.low)) continue;
     let ok = true;
     for (let j = 1; j <= left; j++) {
       const v = side === "LONG" ? Number(candles[i - j]?.low) : Number(candles[i - j]?.high);
