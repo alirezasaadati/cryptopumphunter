@@ -8,6 +8,7 @@ on:
       - "src/futures-alerts.js"
       - "src/signal-direction-policy.js"
       - "scripts/kst-ema200-engine.test.mjs"
+      - "scripts/signal-direction-policy.test.mjs"
       - ".github/workflows/kst-signal-engine.yml"
   workflow_dispatch:
 permissions:
@@ -20,4 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - run: npm test
+      - name: Syntax-check Worker
+        run: node --check src/index.js
+      - name: Test KST + EMA200 and bidirectional policy
+        run: node --test scripts/kst-ema200-engine.test.mjs scripts/signal-direction-policy.test.mjs
