@@ -1,0 +1,50 @@
+name: Refresh Kraken Futures 1H Market Data
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: kraken-futures-market-data-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Check out application source
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch Kraken public Futures tickers and closed 1H candles
+        env:
+          OUTPUT_PATH: /tmp/kraken-futures-1h.json
+        run: node scripts/fetch-kraken-futures-snapshot.mjs
+
+      - name: Publish snapshot to the dedicated public data branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch origin market-data-snapshot
+          git checkout -B market-data-snapshot origin/market-data-snapshot
+          cp /tmp/kraken-futures-1h.json kraken-futures-1h.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add kraken-futures-1h.json
+          if git diff --cached --quiet; then
+            echo "Snapshot unchanged; no commit needed."
+          else
+            git commit -m "Refresh Kraken Futures 1H market data"
+            git push origin HEAD:market-data-snapshot
+          fi

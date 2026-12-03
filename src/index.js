@@ -1,5 +1,6 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
 import { createKstEma200Signal } from "./kst-ema200-engine.js";
+import { fetchKrakenMarketSnapshot, getSnapshotCandles } from "./github-kraken-market-data.js";
 // KST market data is sourced from Kraken Futures public REST endpoints.
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
@@ -3201,8 +3202,10 @@ async function runFuturesSignalScan(env, options = {}) {
   const started = Date.now();
   const startedAt = new Date(started).toISOString();
   let universe;
+  let marketDataSnapshot;
   try {
-    universe = await getKrakenFuturesUniverse();
+    marketDataSnapshot = await fetchKrakenMarketSnapshot();
+    universe = marketDataSnapshot.tickers;
   } catch (error) {
     const universeError = String(error?.message || error).slice(0, 500);
     const diagnostics = {
@@ -3222,12 +3225,11 @@ async function runFuturesSignalScan(env, options = {}) {
   let analysisErrorCount = 0;
   const analyzed = await mapLimit(universe, FUTURES_CONFIG.CONCURRENCY, async ticker => {
     try {
-      // Reuse the original production candle coordinator/cache path.
-      const marketData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
-      const candles = marketData.candles?.["1h"];
+      // Kraken network access is performed by GitHub Actions. The Worker
+      // consumes only the latest validated, closed 1H snapshot from GitHub.
+      const candles = getSnapshotCandles(marketDataSnapshot, ticker.symbol);
       if (!Array.isArray(candles) || candles.length < 200) {
-        throw new Error(marketData.errors?.["1h"] ||
-          "Kraken 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
+        throw new Error("GitHub Actions snapshot has insufficient closed 1H candles for " + ticker.symbol + ".");
       }
       const signal = createKstEma200Signal(ticker, candles);
       return {
