@@ -1,0 +1,21 @@
+name: BTC regime 1m scalp research checks
+on:
+  push:
+    branches:
+      - backtest/btc-regime-1m-scalp-v1
+    paths:
+      - "src/btc-regime-scalp-engine.js"
+      - "scripts/btc-regime-scalp-engine.test.mjs"
+      - ".github/workflows/btc-regime-scalp-v1.yml"
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test scripts/btc-regime-scalp-engine.test.mjs
+      - run: node --check src/btc-regime-scalp-engine.js
