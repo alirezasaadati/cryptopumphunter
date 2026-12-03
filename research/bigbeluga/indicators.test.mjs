@@ -30,7 +30,7 @@ test("Kalman trend output aligns one-to-one with closed candles",()=>{
 });
 
 test("confirmed swing uses only pivots with two right-side closed candles",()=>{
-  const c=candles.map(x=>({...x}));
+  const c=Array.from({length:20},(_,i)=>({time:i,open:10,high:15,low:5,close:10}));
   c[10].low=1;c[9].low=2;c[8].low=1.5;c[11].low=2;c[12].low=1.7;
   const p=lastConfirmedSwing(c,12,"LONG");
   assert.equal(p.index,10);
