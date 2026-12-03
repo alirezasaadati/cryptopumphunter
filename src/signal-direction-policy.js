@@ -1,8 +1,6 @@
-// Central direction allowlist for all signal creation and delivery paths.
-// SHORT-only mode blocks LONG candidates before registration, archive, and delivery.
-// The existing SHORT strategy, scoring, risk, and entry filters remain unchanged.
+// KST + EMA200 emits either direction after its directional EMA200 check.
 export function isAllowedSignalDirection(signal) {
-  return signal?.side === "SHORT";
+  return signal?.side === "LONG" || signal?.side === "SHORT";
 }
 
 export function filterAllowedSignals(signals) {
