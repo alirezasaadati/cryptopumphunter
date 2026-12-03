@@ -39,10 +39,21 @@ async function post(path, body, label, attempt = 0) {
   return data.data.list;
 }
 
+async function loadCryptoSymbolSet() {
+  const response = await fetch("https://api.coingecko.com/api/v3/coins/list?include_platform=false", {
+    headers: { accept: "application/json" }, signal: AbortSignal.timeout(30000)
+  });
+  if (!response.ok) throw new Error("CoinGecko crypto-universe validation failed: HTTP " + response.status);
+  const coins = await response.json();
+  if (!Array.isArray(coins) || coins.length < 1000) throw new Error("CoinGecko crypto-universe response was incomplete.");
+  return new Set(coins.map(x => String(x.symbol || "").toUpperCase()).filter(Boolean));
+}
+
 async function loadUniverse() {
-  const [tickerRows, instruments] = await Promise.all([
+  const [tickerRows, instruments, cryptoSymbols] = await Promise.all([
     post("/api/v3/market/tickers-full", { category: "linear" }, "LBank futures tickers"),
-    post("/api/v3/market/symbols", { category: "linear" }, "LBank futures instruments")
+    post("/api/v3/market/symbols", { category: "linear" }, "LBank futures instruments"),
+    loadCryptoSymbolSet()
   ]);
   const active = new Map(instruments
     .filter(x => x.category === "linear" && x.quoteCoin === "USDT" &&
@@ -50,15 +61,15 @@ async function loadUniverse() {
     .map(x => [String(x.symbol || "").toUpperCase(), x]));
   // Rank active USDT linear contracts by 24h USDT turnover (ticker field "u"),
   // which is comparable across coins with very different unit prices.
-  // Exclude known non-crypto equity/index/commodity underlyings.
-  const nonCrypto = new Set(["KWEB","TSLA","NVDA","AAPL","MSFT","GOOGL","AMZN","META","COIN","MSTR","SPX","USOIL","GOLD","SILVER","XAU","XAG"]);
+  // Validate base assets against CoinGecko's cryptocurrency catalogue.
+  // This excludes tokenized equities, ETFs, indices, and commodity contracts.
   const eligible = tickerRows.map(row => {
     const symbol = String(row.s || "").toUpperCase();
     const instrument = active.get(symbol);
     const baseCoin = String(instrument?.baseCoin || symbol.replace(/USDT$/, "")).toUpperCase();
     return { symbol, instrument, baseCoin, turnover24: Number(row.u), volume24: Number(row.v) };
   }).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && x.instrument &&
-    !nonCrypto.has(x.baseCoin) && Number.isFinite(x.turnover24) && x.turnover24 > 0);
+    cryptoSymbols.has(x.baseCoin) && Number.isFinite(x.turnover24) && x.turnover24 > 0);
   return eligible.sort((a,b)=>b.turnover24-a.turnover24 || b.volume24-a.volume24 ||
     a.symbol.localeCompare(b.symbol)).slice(0,SAMPLE_SIZE);
 }
@@ -290,7 +301,7 @@ async function main() {
     venue:"LBank linear USDT perpetuals",
     period:{from:new Date(TEST_START).toISOString(),to:new Date(TEST_END).toISOString(),days:DAYS,warmupHours:WARMUP_HOURS},
     universe:{activeContracts:universe.length,tested:good.length,failed:failed.length,
-      selection:"Top 15 current online/trading LBank linear USDT crypto contracts ranked by 24h USDT turnover (ticker field u); known equity/index/commodity underlyings excluded. Turnover is a ranking criterion, not a trade filter. Current-universe survivorship limitation applies.",
+      selection:"Top 15 current online/trading LBank linear USDT contracts ranked by 24h USDT turnover (ticker field u), after validating base assets against CoinGecko's crypto catalogue to exclude tokenized equities, ETFs, indices, and commodity underlyings. Turnover is a ranking criterion, not a trade filter. Current-universe survivorship limitation applies.",
       rankedSymbols:universe.map((x,i)=>({rank:i+1,symbol:x.symbol,turnover24Usdt:x.turnover24,volume24:x.volume24}))},
     assumptions:{
       signal:"Production KST + EMA200 calculation; closed 1h candles only; KST ROC 10/15/20/30, smoothing 10/10/10/15, weights 1/2/3/4, signal 9, EMA200.",
