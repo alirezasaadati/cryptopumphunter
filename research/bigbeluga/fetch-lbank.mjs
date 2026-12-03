@@ -12,7 +12,7 @@ const from=now-DAYS*24*HOUR;
 
 async function post(path,body,attempt=0){
   await sleep(GAP_MS);
-  const res=await fetch(BASE+path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+  const res=await fetch(BASE+path,{method:"POST",headers:{"content-type":"application/json","ex-timestamp":(BigInt(Date.now())*1000000n).toString()},body:JSON.stringify(body)});
   if(!res.ok){
     if(attempt<5 && (res.status===429||res.status>=500)){await sleep(1000*(attempt+1));return post(path,body,attempt+1);}
     throw new Error("LBank HTTP "+res.status+" for "+path);
