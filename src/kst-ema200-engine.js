@@ -5,8 +5,6 @@ export const KST_CONFIG = Object.freeze({
   rocWeights: [1, 2, 3, 4],
   signalLength: 9,
   emaLength: 200,
-  atrLength: 14,
-  atrMultiplier: 1.5,
   timeframe: "1h"
 });
 
@@ -28,30 +26,6 @@ export function calculateKstEma200(candles) {
   const closes = candles.map(c => Number(c?.close));
   if (!closes.every(v => Number.isFinite(v) && v > 0)) {
     return { ready: false, reason: "Candle close data is invalid." };
-  }
-
-  const trueRanges = new Array(closes.length);
-  for (let i = 0; i < candles.length; i++) {
-    const high = Number(candles[i]?.high);
-    const low = Number(candles[i]?.low);
-    if (!Number.isFinite(high) || !Number.isFinite(low) || high < low) {
-      return { ready: false, reason: "Candle high/low data is invalid; ATR14 cannot be calculated." };
-    }
-    const previousClose = i === 0 ? closes[i] : closes[i - 1];
-    trueRanges[i] = Math.max(
-      high - low,
-      Math.abs(high - previousClose),
-      Math.abs(low - previousClose)
-    );
-  }
-  const atr = new Array(closes.length).fill(NaN);
-  const firstAtrIndex = KST_CONFIG.atrLength - 1;
-  if (closes.length > firstAtrIndex) {
-    const initialTrueRange = trueRanges.slice(0, KST_CONFIG.atrLength);
-    atr[firstAtrIndex] = initialTrueRange.reduce((sum, value) => sum + value, 0) / KST_CONFIG.atrLength;
-    for (let i = KST_CONFIG.atrLength; i < closes.length; i++) {
-      atr[i] = (atr[i - 1] * (KST_CONFIG.atrLength - 1) + trueRanges[i]) / KST_CONFIG.atrLength;
-    }
   }
 
   const ema = new Array(closes.length);
@@ -77,7 +51,7 @@ export function calculateKstEma200(candles) {
   const last = closes.length - 1;
   const previous = last - 1;
   if (last < KST_CONFIG.emaLength - 1 ||
-      ![ema[last], atr[last], kst[previous], kst[last], signal[previous], signal[last]].every(Number.isFinite)) {
+      ![ema[last], kst[previous], kst[last], signal[previous], signal[last]].every(Number.isFinite)) {
     return { ready: false, reason: "KST or EMA200 is not warmed up." };
   }
 
@@ -88,7 +62,7 @@ export function calculateKstEma200(candles) {
     : shortCross && close < ema[last] ? "SHORT" : null;
 
   return {
-    ready: true, side, close, ema200: ema[last], atr14: atr[last],
+    ready: true, side, close, ema200: ema[last],
     kst: kst[last], kstSignal: signal[last],
     previousKst: kst[previous], previousKstSignal: signal[previous],
     candleTime: Number(candles[last].time)
@@ -106,10 +80,6 @@ export function createKstEma200Signal(ticker, candles, now = Date.now()) {
     symbol, exchange: "Kraken", side: result.side,
     strategyId: "kst-ema200-1h", strategyName: "KST + EMA200 (1H)",
     timeframe: "1h", entry: result.close, ema200: result.ema200,
-    atr14: result.atr14,
-    stop: result.side === "LONG"
-      ? result.close - result.atr14 * KST_CONFIG.atrMultiplier
-      : result.close + result.atr14 * KST_CONFIG.atrMultiplier,
     kst: result.kst, kstSignal: result.kstSignal,
     candleTime, setupTime: candleTime,
     createdAt: now, expiresAt: candleTime + 2 * 60 * 60 * 1000,
