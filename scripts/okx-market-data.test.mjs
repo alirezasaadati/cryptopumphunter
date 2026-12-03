@@ -20,13 +20,13 @@ test("OKX universe joins live USDT swaps to fresh tickers and sorts by quote vol
       { instId: "OLD-USDT-SWAP", settleCcy: "USDT", state: "suspend" }
     ]);
     if (path.endsWith("/market/tickers")) return jsonResponse([
-      { instId: "BTC-USDT-SWAP", last: "90000", volCcyQuote: "9000000", open24h: "88000" },
-      { instId: "ETH-USDT-SWAP", last: "3000", volCcyQuote: "4000000", open24h: "3100" },
-      { instId: "BTC-USD-SWAP", last: "90000", volCcyQuote: "90000000", open24h: "88000" }
+      { instId: "BTC-USDT-SWAP", last: "90000", volCcy24h: "100", ts: String(Date.UTC(2026, 11, 3, 11, 59, 0)), open24h: "88000" },
+      { instId: "ETH-USDT-SWAP", last: "3000", volCcy24h: "2000", ts: String(Date.UTC(2026, 11, 3, 11, 59, 0)), open24h: "3100" },
+      { instId: "BTC-USD-SWAP", last: "90000", volCcy24h: "1000", ts: String(Date.UTC(2026, 11, 3, 11, 59, 0)), open24h: "88000" }
     ]);
     throw new Error("Unexpected request");
   });
-  const result = await getOkxPerpetualUniverse();
+  const result = await getOkxPerpetualUniverse({ now: Date.UTC(2026, 11, 3, 12, 0, 0) });
   assert.deepEqual(result.map(x => x.symbol), ["BTC-USDT-SWAP", "ETH-USDT-SWAP"]);
   assert.equal(result[0].quoteVolume, 9000000);
   assert.ok(paths.some(x => x.endsWith("/public/instruments")));
