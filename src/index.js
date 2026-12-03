@@ -1555,7 +1555,7 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
   // Kraken can briefly return 5xx/429 during maintenance or load spikes.
   // Retry with exponential backoff; never substitute stale market data.
   const maxAttempts = 4;
-  const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524, 526]);
+  const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524]);
   const baseDelayMs = 1000;
   const maxDelayMs = 15000;
   let lastError = null;
@@ -1597,6 +1597,20 @@ async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL)
 
     const body = await response.text();
     if (!response.ok) {
+      // Capture Cloudflare/CDN diagnostics before parsing the body. These headers
+      // help identify which edge/origin layer generated TLS and HTTP failures.
+      const diagnostics = {
+        label,
+        status: response.status,
+        cfErrorOrigin: response.headers.get("cf-error-origin"),
+        cfErrorType: response.headers.get("cf-error-type"),
+        cfRay: response.headers.get("cf-ray"),
+        server: response.headers.get("server"),
+        contentType: response.headers.get("content-type"),
+        body: body.slice(0, 1200)
+      };
+      console.error("Kraken HTTP request failed:", JSON.stringify(diagnostics));
+
       // Check status before JSON parsing: CDN/proxy failures often return HTML.
       const detail = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
       lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
