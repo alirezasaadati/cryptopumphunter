@@ -1,9 +1,9 @@
 // Research-only mathematical implementations for closed 1h candles.
-// Trend Filter (2-pole): BigBeluga, TradingView publication updated 2025-01-20.
-// Kalman Trend Levels: BigBeluga, TradingView publication 2024-11-15.
+// Trend Filter (2-pole) [BigBeluga], TradingView publication updated 2025-01-20.
+// Kalman Trend Levels [BigBeluga], TradingView publication 2024-11-15.
 // Adapted indicator mathematics; no original Pine source is redistributed.
-// Original scripts are published under CC BY-NC-SA 4.0 per available source copies.
-// Attribution: © BigBeluga. https://creativecommons.org/licenses/by-nc-sa/4.0/
+// Attribution: © BigBeluga. Available source copies identify CC BY-NC-SA 4.0.
+// https://creativecommons.org/licenses/by-nc-sa/4.0/
 
 export const DEFAULTS = Object.freeze({
   trendFilter: { length: 20, damping: 0.9, risingFalling: 5, bands: 1.0 },
@@ -12,9 +12,7 @@ export const DEFAULTS = Object.freeze({
 
 export function trendFilter2Pole(candles, cfg = DEFAULTS.trendFilter) {
   const { length, damping, risingFalling } = { ...DEFAULTS.trendFilter, ...cfg };
-  const omega = 2 * Math.PI / length;
-  const alpha = damping * omega;
-  const beta = omega ** 2;
+  const omega = 2 * Math.PI / length, alpha = damping * omega, beta = omega ** 2;
   let f1 = 0, f2 = 0, rising = 0, falling = 0;
   const out = [];
   for (let i = 0; i < candles.length; i++) {
@@ -33,16 +31,13 @@ export function trendFilter2Pole(candles, cfg = DEFAULTS.trendFilter) {
 }
 
 export function kalmanSeries(values, length, R = 0.01, Q = 0.1) {
-  let estimate = NaN;
-  let errorEst = 1.0;
-  const errorMeas = R * length;
-  const out = [];
+  let estimate = NaN, errorEst = 1.0;
+  const errorMeas = R * length, out = [];
   for (let i = 0; i < values.length; i++) {
-    // Pine initializes with src[1], i.e. previous bar's close.
+    // Pine initializes with src[1], the previous candle's close.
     if (!Number.isFinite(estimate)) estimate = i > 0 ? Number(values[i - 1]) : NaN;
     if (!Number.isFinite(estimate)) { out.push(NaN); continue; }
-    const prediction = estimate;
-    const gain = errorEst / (errorEst + errorMeas);
+    const prediction = estimate, gain = errorEst / (errorEst + errorMeas);
     estimate = prediction + gain * (Number(values[i]) - prediction);
     errorEst = (1 - gain) * errorEst + Q / length;
     out.push(estimate);
@@ -61,16 +56,12 @@ export function atrRma(candles, length = 200) {
   for (let i = 0; i < length; i++) seed += tr[i];
   let prev = seed / length;
   out[length - 1] = prev;
-  for (let i = length; i < tr.length; i++) {
-    prev = (prev * (length - 1) + tr[i]) / length;
-    out[i] = prev;
-  }
+  for (let i = length; i < tr.length; i++) { prev = (prev * (length - 1) + tr[i]) / length; out[i] = prev; }
   return out;
 }
 
 export function kalmanTrendLevels(candles, cfg = DEFAULTS.kalman) {
-  const c = { ...DEFAULTS.kalman, ...cfg };
-  const closes = candles.map(x => Number(x.close));
+  const c = { ...DEFAULTS.kalman, ...cfg }, closes = candles.map(x => Number(x.close));
   const short = kalmanSeries(closes, c.shortLength, c.R, c.Q);
   const long = kalmanSeries(closes, c.longLength, c.R, c.Q);
   const atr = atrRma(candles, c.atrLength);
@@ -78,30 +69,28 @@ export function kalmanTrendLevels(candles, cfg = DEFAULTS.kalman) {
     const ready = Number.isFinite(short[i]) && Number.isFinite(long[i]);
     const up = ready && short[i] > long[i];
     const prevUp = i > 0 && Number.isFinite(short[i - 1]) && Number.isFinite(long[i - 1]) && short[i - 1] > long[i - 1];
-    return {
-      short: short[i], long: long[i], atrZone: atr[i] * c.atrMultiplier,
+    return { short: short[i], long: long[i], atrZone: atr[i] * c.atrMultiplier,
       trend: ready ? (up ? 1 : -1) : 0,
       longSignal: ready && i > 0 && up && !prevUp,
-      shortSignal: ready && i > 0 && !up && prevUp
-    };
+      shortSignal: ready && i > 0 && !up && prevUp };
   });
 }
 
-// Confirmed pivot logic matches the live KST engine: two left and two right bars.
-// A pivot only becomes usable on its second right-hand confirmation close.
+// Same asymmetric 2-left/2-right comparisons as the live KST engine.
 export function lastConfirmedSwing(candles, signalIndex, side, left = 2, right = 2) {
   for (let i = signalIndex - right; i >= left; i--) {
-    const x = side === "LONG" ? Number(candles[i].low) : Number(candles[i].high);
-    let ok = Number.isFinite(x);
+    const candle = candles[i], x = side === "LONG" ? Number(candle?.low) : Number(candle?.high);
+    if (!Number.isFinite(x) || !(Number(candle?.low) > 0) || Number(candle?.high) < Number(candle?.low)) continue;
+    let ok = true;
     for (let j = 1; j <= left; j++) {
-      const v = side === "LONG" ? Number(candles[i - j].low) : Number(candles[i - j].high);
-      ok &&= side === "LONG" ? x < v : x > v;
+      const v = side === "LONG" ? Number(candles[i - j]?.low) : Number(candles[i - j]?.high);
+      ok &&= j === 1 ? (side === "LONG" ? x < v : x > v) : (side === "LONG" ? x <= v : x >= v);
     }
     for (let j = 1; j <= right; j++) {
-      const v = side === "LONG" ? Number(candles[i + j].low) : Number(candles[i + j].high);
-      ok &&= side === "LONG" ? x < v : x > v;
+      const v = side === "LONG" ? Number(candles[i + j]?.low) : Number(candles[i + j]?.high);
+      ok &&= j === 1 ? (side === "LONG" ? x < v : x > v) : (side === "LONG" ? x <= v : x >= v);
     }
-    if (ok) return { index: i, price: x, time: Number(candles[i].time) };
+    if (ok) return { index: i, price: x, time: Number(candle.time) };
   }
   return null;
 }
