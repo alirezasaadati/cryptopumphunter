@@ -33,16 +33,19 @@ export async function getOkxPerpetualUniverse({ minQuoteVolume = DEFAULT_MIN_QUO
     .filter(item => item.state === "live" && item.settleCcy === "USDT" && /^[A-Z0-9]+-USDT-SWAP$/.test(item.instId || ""))
     .map(item => {
       const ticker = tickerById.get(item.instId);
-      const quoteVolume = Number(ticker?.volCcyQuote);
+      const baseVolume24h = Number(ticker?.volCcy24h);
       const last = Number(ticker?.last);
+      const tickerTs = Number(ticker?.ts);
+      const quoteVolume = baseVolume24h * last;
       if (!ticker || !Number.isFinite(quoteVolume) || quoteVolume < minQuoteVolume ||
-          !Number.isFinite(last) || last <= 0) return null;
+          !Number.isFinite(last) || last <= 0 || !Number.isFinite(tickerTs) ||
+          tickerTs > now + 30_000 || now - tickerTs > MAX_TICKER_AGE_MS) return null;
       return {
         symbol: item.instId,
         exchange: "OKX",
         last,
         quoteVolume,
-        priceChangePercent: Number(ticker.sodUtc0) && Number(ticker.open24h)
+        priceChangePercent: Number(ticker.open24h) > 0
           ? ((last / Number(ticker.open24h)) - 1) * 100 : 0,
         fundingRate: null
       };
