@@ -69,11 +69,20 @@ function recentExtreme(candles,index,side,lookback) {
   return side==="LONG"?Math.min(...slice.map(c=>c.low)):Math.max(...slice.map(c=>c.high));
 }
 // One confirmed 1m entry candidate; actual simulated fill is next candle open.
-export function findScalpEntry(candles,index,side,overrides={}) {
+const preparedCache = new WeakMap();
+export function prepareScalpSeries(candles, overrides={}) {
+  const cfg={...SCALP_CONFIG,...overrides};
+  const closes=candles.map(c=>Number(c.close));
+  return {ema:ema(closes,cfg.entryEma),atr:atr(candles,cfg.atrLength)};
+}
+export function findScalpEntry(candles,index,side,overrides={},prepared=null) {
   const cfg={...SCALP_CONFIG,...overrides};
   if(!Array.isArray(candles)||!["LONG","SHORT"].includes(side)||index<30||index>=candles.length-1) return null;
-  if(!candles.slice(0,index+1).every(valid)) return null;
-  const closes=candles.map(c=>Number(c.close)), e=ema(closes,cfg.entryEma), a=atr(candles,cfg.atrLength);
+  const checkFrom=Math.max(0,index-Math.max(cfg.stopLookback,cfg.pullbackLookback)-2);
+  if(!candles.slice(checkFrom,index+2).every(valid)) return null;
+  const series=prepared||preparedCache.get(candles)||prepareScalpSeries(candles,cfg);
+  if(!prepared) preparedCache.set(candles,series);
+  const e=series.ema, a=series.atr;
   const c=candles[index], atrNow=a[index], emaNow=e[index];
   if(!Number.isFinite(atrNow)||atrNow<=0||!Number.isFinite(emaNow)) return null;
   const from=Math.max(1,index-cfg.pullbackLookback+1);
@@ -127,3 +136,5 @@ export function simulateScalpTrade(candles,setup,options={}) {
 }
 
 // Research-only module: no exchange order placement or production bindings.
+
+// Precomputed EMA/ATR arrays are reusable across every minute in a historical run.
