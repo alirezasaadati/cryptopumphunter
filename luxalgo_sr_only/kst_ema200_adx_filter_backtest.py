@@ -128,6 +128,10 @@ def simulate(x,symbol,tf,method,ema_filter=False,adx_filter=False):
             ema=float(x.ema200.iloc[i]); close=float(x.close.iloc[i])
             if not np.isfinite(ema) or (side==1 and close<=ema) or (side==-1 and close>=ema):
                 i+=1; continue
+        if adx_filter:
+            adx=float(x.adx.iloc[i])
+            if not np.isfinite(adx) or adx<=25:
+                i+=1; continue
         row,next_i=one_trade(x,symbol,tf,method,i,side)
         if row: rows.append(row)
         i=max(i+1,next_i)
