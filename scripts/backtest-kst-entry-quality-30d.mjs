@@ -61,15 +61,23 @@ async function loadUniverse() {
     .map(x => [String(x.symbol || "").toUpperCase(), x]));
   // Rank active USDT linear contracts by 24h USDT turnover (ticker field "u"),
   // which is comparable across coins with very different unit prices.
-  // Validate base assets against CoinGecko's cryptocurrency catalogue.
-  // This excludes tokenized equities, ETFs, indices, and commodity contracts.
+  // Validate base assets against CoinGecko's cryptocurrency catalogue and
+  // explicitly remove LBank tokenized equities, ETFs, indices, and commodities.
+  const nonCrypto = new Set(["SOXL","SOXS","SILVER","GOLD","KORU","QQQ","NVDA","MSTR",
+    "SKHY","SKHYNIX","SNXX","MUSTOCK","KWEB","TSLA","AAPL","MSFT","GOOGL","AMZN",
+    "META","COIN","SPX","USOIL","XAU","XAG","SPY","TQQQ","SQQQ","NVDL","NVDX",
+    "TSLL","TSLS","CONL","CONI","BITX","IBIT","GBTC","ARKK","ARKB","SMCI","AMD",
+    "PLTR","HOOD","ORCL","INTC","BABA","PDD","JD","DIS","NFLX","GOOG","BRK",
+    "DJI","DOW","NASDAQ","HANGSENG","HSI","US500","US30","US100","WTI","BRENT"]);
   const eligible = tickerRows.map(row => {
     const symbol = String(row.s || "").toUpperCase();
     const instrument = active.get(symbol);
     const baseCoin = String(instrument?.baseCoin || symbol.replace(/USDT$/, "")).toUpperCase();
     return { symbol, instrument, baseCoin, turnover24: Number(row.u), volume24: Number(row.v) };
   }).filter(x => /^[A-Z0-9]+USDT$/.test(x.symbol) && x.instrument &&
-    cryptoSymbols.has(x.baseCoin) && Number.isFinite(x.turnover24) && x.turnover24 > 0);
+    cryptoSymbols.has(x.baseCoin) && !nonCrypto.has(x.baseCoin) &&
+    !/(STOCK|ETF|INDEX)$/.test(x.baseCoin) &&
+    Number.isFinite(x.turnover24) && x.turnover24 > 0);
   return eligible.sort((a,b)=>b.turnover24-a.turnover24 || b.volume24-a.volume24 ||
     a.symbol.localeCompare(b.symbol)).slice(0,SAMPLE_SIZE);
 }
@@ -301,7 +309,7 @@ async function main() {
     venue:"LBank linear USDT perpetuals",
     period:{from:new Date(TEST_START).toISOString(),to:new Date(TEST_END).toISOString(),days:DAYS,warmupHours:WARMUP_HOURS},
     universe:{activeContracts:universe.length,tested:good.length,failed:failed.length,
-      selection:"Top 15 current online/trading LBank linear USDT contracts ranked by 24h USDT turnover (ticker field u), after validating base assets against CoinGecko's crypto catalogue to exclude tokenized equities, ETFs, indices, and commodity underlyings. Turnover is a ranking criterion, not a trade filter. Current-universe survivorship limitation applies.",
+      selection:"Top 15 current online/trading LBank linear USDT contracts ranked by 24h USDT turnover (ticker field u), after validating base assets against CoinGecko's crypto catalogue and excluding known LBank tokenized equities, ETFs, indices, and commodities. Turnover is a ranking criterion, not a trade filter. Current-universe survivorship limitation applies.",
       rankedSymbols:universe.map((x,i)=>({rank:i+1,symbol:x.symbol,turnover24Usdt:x.turnover24,volume24:x.volume24}))},
     assumptions:{
       signal:"Production KST + EMA200 calculation; closed 1h candles only; KST ROC 10/15/20/30, smoothing 10/10/10/15, weights 1/2/3/4, signal 9, EMA200.",
