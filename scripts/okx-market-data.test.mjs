@@ -51,3 +51,21 @@ test("OKX candles retain only valid, closed candles and normalize OHLCV", async 
 test("OKX candle adapter rejects non-USDT perpetual IDs", async () => {
   await assert.rejects(getOkxClosedCandles("BTC-USD-SWAP"), /Invalid OKX/);
 });
+
+test("OKX candle requests retry HTTP 429 before returning fresh closed candles", async t => {
+  let calls = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    calls++;
+    if (calls === 1) {
+      return new Response(JSON.stringify({ code: "50011", msg: "Too Many Requests", data: [] }), {
+        status: 429, headers: { "content-type": "application/json" }
+      });
+    }
+    return jsonResponse([]);
+  });
+  const result = await getOkxClosedCandles("BTC-USDT-SWAP", {
+    now: Date.UTC(2026, 11, 3, 12, 0, 0), limit: 300
+  });
+  assert.deepEqual(result, []);
+  assert.equal(calls, 2);
+});
