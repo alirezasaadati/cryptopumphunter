@@ -54,7 +54,7 @@ test("Kraken universe remains unavailable when both bulk and instruments endpoin
   t.mock.method(globalThis, "fetch", async url => {
     const path = new URL(String(url)).pathname;
     if (path.endsWith("/tickers")) return jsonResponse({ error: "bulk unavailable" }, 404);
-    if (path.endsWith("/instruments")) return jsonResponse({ error: "instruments unavailable" }, 503);
+    if (path.endsWith("/instruments")) return jsonResponse({ error: "instruments unavailable" }, 404);
     return jsonResponse({}, 404);
   });
 
