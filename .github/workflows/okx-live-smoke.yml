@@ -1,5 +1,8 @@
 name: OKX Live Market Data Smoke Test
 on:
+  push:
+    branches:
+      - "test/okx-public-market-data-20261203"
   pull_request:
     paths:
       - "src/okx-market-data.js"
