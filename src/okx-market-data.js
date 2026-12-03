@@ -32,7 +32,7 @@ export async function getOkxPerpetualUniverse({ minQuoteVolume = DEFAULT_MIN_QUO
     .filter(item => item.state === "live" && item.settleCcy === "USDT" && /^[A-Z0-9]+-USDT-SWAP$/.test(item.instId || ""))
     .map(item => {
       const ticker = tickerById.get(item.instId);
-      const quoteVolume = Number(ticker?.volCcy24h);
+      const quoteVolume = Number(ticker?.volCcyQuote);
       const last = Number(ticker?.last);
       if (!ticker || !Number.isFinite(quoteVolume) || quoteVolume < minQuoteVolume ||
           !Number.isFinite(last) || last <= 0) return null;
