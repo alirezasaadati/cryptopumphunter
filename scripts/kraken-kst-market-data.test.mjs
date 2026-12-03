@@ -13,7 +13,8 @@ test("KST provider reads Kraken USD perpetual universe from live ticker response
   let requestedUrl = "";
   t.mock.method(globalThis, "fetch", async (url, options) => {
     requestedUrl = String(url);
-    assert.equal(options.headers["User-Agent"], "CryptoPumpHunter/11.3.0");
+    assert.equal(options.headers.Accept, "application/json");
+    assert.equal(options.headers["User-Agent"], undefined);
     return jsonResponse({
       result: "success",
       tickers: [
