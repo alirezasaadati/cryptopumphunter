@@ -1,0 +1,55 @@
+name: BigBeluga research backtest
+
+on:
+  push:
+    branches:
+      - experiment/bigbeluga-indicator-backtest
+    paths:
+      - "research/bigbeluga/**"
+      - ".github/workflows/bigbeluga-backtest.yml"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Historical days to download
+        required: false
+        default: "180"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/bigbeluga-indicator-backtest
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Validate indicator calculations
+        run: node --test research/bigbeluga/indicators.test.mjs
+      - name: Download LBank 1h closed candles for every active linear USDT instrument
+        env:
+          DAYS: ${{ github.event.inputs.days || '180' }}
+          REQUEST_GAP_MS: "150"
+        run: node research/bigbeluga/fetch-lbank.mjs
+      - name: Run five-strategy comparison
+        env:
+          FEE_RATE: "0.0004"
+          SLIPPAGE_RATE: "0.0002"
+          MAX_HOLD_BARS: "240"
+        run: node research/bigbeluga/run.mjs
+      - name: Upload research results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bigbeluga-backtest-results
+          path: |
+            research/bigbeluga/data/universe.json
+            research/bigbeluga/data/download-report.json
+            research/bigbeluga/data/backtest-summary.json
+            research/bigbeluga/data/trades.csv
+          if-no-files-found: warn
+          retention-days: 30
