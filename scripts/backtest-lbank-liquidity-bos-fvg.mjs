@@ -42,20 +42,25 @@ function normalize(list, intervalMs) {
 }
 async function fetchCandles(symbol, tf, from, to) {
   const all = [];
-  // LBank documents a maximum of 1,000 candles per request.
-  const chunk = tf.ms * 950;
-  for (let start=from; start<to; start+=chunk) {
-    const end = Math.min(to, start + chunk);
+  // LBank's documented startTime-only mode pages backward, up to 1,000 bars.
+  let cursor = to;
+  for (let page = 0; page < 12 && cursor >= from; page++) {
     const data = await postJson("/api/v3/market/kline", {
       category: "linear", symbol, interval: tf.interval,
-      startTime: start, endTime: end, limit: 1000, type: "mark"
+      startTime: cursor, limit: 1000, type: "mark"
     });
     const list = data?.data?.list;
-    if (!Array.isArray(list)) throw new Error(`${symbol} ${tf.key}: missing kline list`);
-    all.push(...normalize(list, tf.ms));
+    if (!Array.isArray(list) || list.length === 0) break;
+    const batch = normalize(list, tf.ms);
+    if (!batch.length) break;
+    all.push(...batch);
+    const oldest = Math.min(...batch.map(c => c.time));
+    if (oldest <= from || batch.length < 1000) break;
+    if (oldest >= cursor) throw new Error(`${symbol} ${tf.key}: pagination did not move backward`);
+    cursor = oldest - 1;
     await sleep(120);
   }
-  const map = new Map(all.map(c => [c.time,c]));
+  const map = new Map(all.filter(c => c.time >= from && c.time <= to).map(c => [c.time,c]));
   return [...map.values()].sort((a,b)=>a.time-b.time);
 }
 function pivots(candles, left=2, right=2) {
@@ -121,8 +126,9 @@ function detectSignals(candles) {
     if(eqLow && c.low<eqLow.level && c.close>eqLow.level) activeSweep={side:"LONG",index:i,level:eqLow.level};
     if(eqHigh && c.high>eqHigh.level && c.close<eqHigh.level) activeSweep={side:"SHORT",index:i,level:eqHigh.level};
     if(!activeSweep || i-activeSweep.index>48 || i-activeSweep.index<2) continue;
-    const priorHigh=[...sw.highs].reverse().find(p=>p.i<i-2 && p.i>activeSweep.index);
-    const priorLow=[...sw.lows].reverse().find(p=>p.i<i-2 && p.i>activeSweep.index);
+    // BOS breaks the latest confirmed structure before the BOS candle; that pivot may predate the sweep.
+    const priorHigh=[...sw.highs].reverse().find(p=>p.i<i-2);
+    const priorLow=[...sw.lows].reverse().find(p=>p.i<i-2);
     if(activeSweep.side==="LONG" && priorHigh && c.close>priorHigh.price && c.close>c.open){
       // The BOS impulse candle itself must complete a three-candle bullish FVG.
       const left=candles[i-2];
@@ -184,7 +190,13 @@ async function main(){
   const tickers=await postJson("/api/v3/market/tickers-full",{category:"linear"});
   const list=tickers?.data?.list;
   if(!Array.isArray(list)) throw new Error("LBank linear tickers response missing data.list");
-  const symbols=list.filter(x=>/^[A-Z0-9]+USDT$/.test(String(x.s||"")) && Number(x.c)>0 && Number(x.u)>0)
+  // Keep crypto underlyings only; LBank's linear list also includes tokenized equities/commodities.
+  const cryptoBases = new Set(("BTC ETH SOL XRP DOGE BNB ADA LINK AVAX LTC BCH DOT UNI SUI APT HYPE ZEC XLM TRX TON NEAR ATOM ETC FIL AAVE OP ARB INJ SEI PEPE SHIB WIF BONK FET RENDER TAO ICP CRO MNT TIA JUP ONDO MKR CRV LDO ENA PENDLE POL KAS XMR EGLD VET ALGO").split(" "));
+  const symbols=list.filter(x=>{
+      const s=String(x.s||"").toUpperCase();
+      const base=s.endsWith("USDT")?s.slice(0,-4):"";
+      return /^[A-Z0-9]+USDT$/.test(s) && cryptoBases.has(base) && Number(x.c)>0 && Number(x.u)>0;
+    })
     .sort((a,b)=>Number(b.u)-Number(a.u)).slice(0,SYMBOL_LIMIT);
   if(!symbols.length) throw new Error("No USDT linear contracts found in LBank ticker response");
   const results=[];
