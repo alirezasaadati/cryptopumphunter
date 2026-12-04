@@ -21,6 +21,7 @@ jobs:
           ZEC_SIGNAL_TIME: "2026-11-19T20:00:00Z"
         run: node scripts/replay-zec-signal-2026-11-19.mjs
 
+  # Experimental LBank data retrieval and artifact validation; isolated from production.
   lbank-xaut-history:
     if: github.event_name == 'pull_request' && github.head_ref == 'experiment/lbank-xaut-5m-backtest'
     runs-on: ubuntu-latest
