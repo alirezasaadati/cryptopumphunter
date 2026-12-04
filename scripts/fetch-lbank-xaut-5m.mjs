@@ -20,7 +20,7 @@ if (SYMBOL !== "XAUTUSDT") {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function requestChunk(startTime, endTime) {
+async function requestChunk(startTime) {
   let lastError;
   for (let attempt = 1; attempt <= 5; attempt += 1) {
     try {
@@ -35,8 +35,7 @@ async function requestChunk(startTime, endTime) {
           category: "linear",
           symbol: SYMBOL,
           interval: INTERVAL,
-          startTime: String(startTime),
-          endTime: String(endTime),
+          startTime,
           limit: LIMIT,
           type: "mark"
         }),
@@ -59,12 +58,19 @@ async function requestChunk(startTime, endTime) {
 
 const endTime = Math.floor(Date.now() / INTERVAL_MS) * INTERVAL_MS - INTERVAL_MS;
 const startTime = endTime - DAYS * 24 * 60 * 60 * 1000;
-const chunkSpan = (LIMIT - 1) * INTERVAL_MS;
 const byTimestamp = new Map();
+let cursor = endTime;
+let previousOldest = Infinity;
+let page = 0;
 
-for (let cursor = startTime; cursor <= endTime; cursor += chunkSpan + INTERVAL_MS) {
-  const chunkEnd = Math.min(cursor + chunkSpan, endTime);
-  const rows = await requestChunk(cursor, chunkEnd);
+while (cursor >= startTime) {
+  const rows = await requestChunk(cursor);
+  if (rows.length === 0) {
+    console.log(`No more LBank candles before ${new Date(cursor).toISOString()}`);
+    break;
+  }
+
+  const pageTimestamps = [];
   for (const row of rows) {
     const timestamp = Number(row.timestamp);
     const open = Number(row.open);
@@ -75,8 +81,21 @@ for (let cursor = startTime; cursor <= endTime; cursor += chunkSpan + INTERVAL_M
     if (![timestamp, open, high, low, close, volume].every(Number.isFinite)) continue;
     if (timestamp < startTime || timestamp > endTime) continue;
     byTimestamp.set(timestamp, { timestamp, open, high, low, close, volume });
+    pageTimestamps.push(timestamp);
   }
-  console.log(`Fetched ${rows.length} rows through ${new Date(chunkEnd).toISOString()}; unique=${byTimestamp.size}`);
+
+  if (pageTimestamps.length === 0) {
+    throw new Error(`LBank returned ${rows.length} rows but none were inside the requested time range`);
+  }
+
+  const oldest = Math.min(...pageTimestamps);
+  if (oldest >= previousOldest) {
+    throw new Error(`LBank pagination made no backward progress at ${new Date(oldest).toISOString()}`);
+  }
+  previousOldest = oldest;
+  cursor = oldest - INTERVAL_MS;
+  page += 1;
+  console.log(`Page ${page}: fetched ${rows.length} rows; oldest=${new Date(oldest).toISOString()}; unique=${byTimestamp.size}`);
   await sleep(250);
 }
 
