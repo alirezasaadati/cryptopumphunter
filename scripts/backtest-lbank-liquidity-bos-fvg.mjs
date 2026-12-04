@@ -55,7 +55,7 @@ async function fetchCandles(symbol, tf, from, to) {
     if (!batch.length) break;
     all.push(...batch);
     const oldest = Math.min(...batch.map(c => c.time));
-    if (oldest <= from || batch.length < 1000) break;
+    if (oldest <= from || list.length < 1000) break;
     if (oldest >= cursor) throw new Error(`${symbol} ${tf.key}: pagination did not move backward`);
     cursor = oldest - 1;
     await sleep(120);
