@@ -1,0 +1,30 @@
+name: LBank 30D Liquidity BOS FVG timeframe comparison
+on:
+  push:
+    branches:
+      - "research/liquidity-bos-fvg-30d-backtest"
+    paths:
+      - "scripts/backtest-lbank-liquidity-bos-fvg-30d.mjs"
+      - ".github/workflows/lbank-liquidity-bos-fvg-30d.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch LBank linear futures candles and compare 15m, 1h, 4h
+        run: node scripts/backtest-lbank-liquidity-bos-fvg-30d.mjs
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-liquidity-bos-fvg-30d
+          path: artifacts/
+          if-no-files-found: warn
