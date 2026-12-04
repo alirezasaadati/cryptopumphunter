@@ -1,5 +1,11 @@
 name: LBank XAUTUSDT 5m Historical Data
 on:
+  push:
+    branches:
+      - experiment/lbank-xaut-5m-backtest
+    paths:
+      - ".github/workflows/lbank-xaut-5m-data.yml"
+      - "scripts/fetch-lbank-xaut-5m.mjs"
   workflow_dispatch:
     inputs:
       days:
@@ -19,14 +25,14 @@ jobs:
           node-version: 22
       - name: Fetch LBank linear futures 5m candles
         env:
-          BACKTEST_DAYS: ${{ inputs.days }}
+          BACKTEST_DAYS: ${{ inputs.days || '365' }}
           LBANK_SYMBOL: XAUTUSDT
         run: node scripts/fetch-lbank-xaut-5m.mjs
       - name: Upload historical candles and metadata
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lbank-xautusdt-5m-${{ inputs.days }}d
+          name: lbank-xautusdt-5m-${{ inputs.days || '365' }}d
           path: artifacts/
           if-no-files-found: error
           retention-days: 30
