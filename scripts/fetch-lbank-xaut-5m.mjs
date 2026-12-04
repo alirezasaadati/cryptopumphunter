@@ -26,7 +26,11 @@ async function requestChunk(startTime, endTime) {
     try {
       const response = await fetch(BASE_URL, {
         method: "POST",
-        headers: { "content-type": "application/json", "accept": "application/json" },
+        headers: {
+          "content-type": "application/json",
+          "accept": "application/json",
+          "ex-timestamp": String(Date.now() * 1_000_000)
+        },
         body: JSON.stringify({
           category: "linear",
           symbol: SYMBOL,
