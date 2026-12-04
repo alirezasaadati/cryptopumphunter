@@ -1,0 +1,37 @@
+name: LBank Liquidity BOS FVG 30D Backtest
+on:
+  push:
+    branches:
+      - backtest/lbank-liquidity-bos-fvg-30d
+    paths:
+      - "scripts/backtest-lbank-liquidity-bos-fvg.mjs"
+      - ".github/workflows/lbank-liquidity-bos-fvg-30d.yml"
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "Number of top LBank USDT linear contracts"
+        required: false
+        default: "20"
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run 30-day backtests on all three timeframes
+        env:
+          BACKTEST_SYMBOLS: ${{ github.event.inputs.symbols || '20' }}
+          BACKTEST_FEE: "0.0005"
+          BACKTEST_SLIPPAGE: "0.0003"
+        run: node scripts/backtest-lbank-liquidity-bos-fvg.mjs
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-liquidity-bos-fvg-30d
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
