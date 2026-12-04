@@ -16,7 +16,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function postJson(path, payload) {
   const response = await fetch(BASE + path, {
     method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json" },
+    headers: { "content-type": "application/json", accept: "application/json", "ex-timestamp": String(Date.now() * 1_000_000) },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(30000)
   });
