@@ -1,7 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 
-const INPUT = "artifacts/market-data/xautusdt-5m.csv";
 const OUT = "artifacts/gold-engine-backtest";
 const DAYS = 180, PIVOT_WIDTH = 2, EMA_PERIOD = 50, RR = 2;
 const FEE_PER_SIDE = Number(process.env.FEE_PER_SIDE || 0.0005);
@@ -101,8 +100,7 @@ function summary(trades) {
   };
 }
 
-function backtest(raw, executionMinutes, windowStart, windowEnd) {
-  const execution = resample(raw, executionMinutes);
+function backtest(execution, executionMinutes, windowStart, windowEnd) {
   const htfMinutes = executionMinutes * 4;
   const higher = resample(execution, htfMinutes, executionMinutes);
   const points = pivots(execution);
@@ -194,22 +192,31 @@ function backtest(raw, executionMinutes, windowStart, windowEnd) {
   return { trades, diagnostics };
 }
 
-const raw = readCsv(await fs.readFile(INPUT, "utf8"));
-if (raw.length < 5_000) throw new Error("Insufficient XAUTUSDT 5m candles: " + raw.length);
-const end = raw.at(-1).time + 5 * 60_000;
-const windowStart = end - DAYS * 86_400_000;
+const raw2h = readCsv(await fs.readFile("artifacts/market-data/xautusdt-2h.csv", "utf8"));
+const raw4h = readCsv(await fs.readFile("artifacts/market-data/xautusdt-4h.csv", "utf8"));
+if (raw2h.length < 200 || raw4h.length < 100) {
+  throw new Error("Insufficient closed XAUTUSDT execution candles: 2H=" + raw2h.length + ", 4H=" + raw4h.length);
+}
+const windowEnd = Math.min(
+  raw2h.at(-1).time + 120 * 60_000,
+  raw4h.at(-1).time + 240 * 60_000
+);
+const windowStart = windowEnd - DAYS * 86_400_000;
 const reports = [];
 for (const minutes of EXECUTION_MINUTES) {
-  const result = backtest(raw, minutes, windowStart, end);
+  const duration = minutes * 60_000;
+  const source = minutes === 120 ? raw2h : raw4h;
+  const execution = source.filter(c => c.time + duration <= windowEnd);
   const label = minutes === 120 ? "2H" : "4H";
+  const result = backtest(execution, minutes, windowStart, windowEnd);
   reports.push({
     timeframe: label, ...summary(result.trades),
     diagnostics: result.diagnostics, trades: result.trades
   });
 }
 const report = {
-  source: "LBank linear futures XAUTUSDT Mark Price 5m candles",
-  window: { start: new Date(windowStart).toISOString(), end: new Date(end).toISOString(), days: DAYS },
+  source: "LBank linear futures XAUTUSDT Mark Price Kline API",
+  window: { start: new Date(windowStart).toISOString(), end: new Date(windowEnd).toISOString(), days: DAYS },
   assumptions: {
     strategy: "SHORT only; confirmed H-L-lower-H Point-1 structure; Point-3 close break; retest touch plus bearish close; next execution candle open",
     trend: "EMA50 on 4x higher timeframe, only fully closed HTF candles",
@@ -217,7 +224,7 @@ const report = {
     feePerSide: FEE_PER_SIDE, slippagePerSide: SLIPPAGE_PER_SIDE,
     priceSource: "Mark Price", entryWindow: "Last 180 days",
     concurrency: "Overlapping signals allowed; no portfolio cap",
-    note: "This is a historical simulation of the engine rules, not a live execution guarantee."
+    note: "Uses LBank's native closed 2H and 4H candles; HTF bars are resampled from the same execution candles as the live engine. This is a historical simulation, not a live execution guarantee."
   },
   results: reports.map(({ trades, ...row }) => row),
   trades: reports.flatMap(x => x.trades)
