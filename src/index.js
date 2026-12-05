@@ -1,14 +1,15 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
-// Gold HTF Point-1 is the only active signal engine.
+// Active signal engines: Price Action (LONG/SHORT) and Gold HTF Point-1 (SHORT only).
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
+import { analyzePriceAction } from "./price-action-engine.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.4.0",
+  VERSION: "11.5.0",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -2890,22 +2891,161 @@ async function runGoldEngineScan(env) {
   }
 }
 
+async function getPriceActionScanDue(now = Date.now()) {
+  const minute = new Date(now).getUTCMinutes();
+  return [5, 20, 35, 50].includes(minute);
+}
+
+function formatPriceActionSignalMessage(signal) {
+  const price = value => Number(value).toLocaleString("en-US", {
+    minimumFractionDigits: 2, maximumFractionDigits: 8
+  });
+  const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
+  return [
+    "⚪ <b>موتور پرایس اکشن | سیگنال معتبر</b>",
+    `⭐ امتیاز: <b>${signal.score}/100</b>`,
+    "",
+    `نماد: <b>${signal.symbol}</b>`,
+    `جهت: <b>${side}</b>`,
+    `استراتژی: <b>${signal.strategyName}</b>`,
+    "تایم‌فریم: <b>4H / 1H / 15M</b>",
+    "",
+    `ورود: <b>${price(signal.entry)}</b>`,
+    `هدف ۱: <b>${price(signal.target1)}</b>`,
+    `هدف ۲: <b>${price(signal.target2)}</b>`,
+    `هدف ۳: <b>${price(signal.target3)}</b>`,
+    `حد ضرر: <b>${price(signal.stop)}</b>`,
+    "",
+    `دلیل: ${String(signal.reason || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}`,
+    "",
+    "<i>Price Action مستقل | داده بازار LBank</i>"
+  ].join("\n");
+}
+
+async function runPriceActionEngineScan(env) {
+  if (SIGNAL_ISSUANCE_PAUSED) return { scanned: false, paused: true };
+  const now = Date.now();
+  if (![5, 20, 35, 50].includes(new Date(now).getUTCMinutes())) {
+    return { scanned: false, reason: "waiting for the 15m candle-close safety window" };
+  }
+  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
+    throw new Error("Price Action requires SIGNAL_DELIVERY coordination.");
+  }
+
+  const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:price-action-scan-lock"));
+  const headers = {
+    "content-type": "application/json",
+    "x-signal-delivery-secret": getSignalDeliverySecret(env)
+  };
+  const token = crypto.randomUUID();
+  const acquireResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/acquire", {
+    method: "POST", headers, body: JSON.stringify({ token })
+  });
+  const acquire = await acquireResponse.json();
+  if (!acquireResponse.ok || !acquire.ok) throw new Error(acquire.error || "Could not acquire Price Action scan lock.");
+  if (!acquire.acquired) return { scanned: false, skipped: true, reason: "Price Action scan already running" };
+
+  try {
+    const universe = await getLbankFuturesUniverse();
+    const selected = universe.slice(0, 30);
+    let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
+    const results = await mapLimit(selected, 3, async ticker => {
+      const [fifteenMin, oneHour, fourHour] = await Promise.all([
+        getLbankFuturesCandles(ticker.symbol, "15m"),
+        getLbankFuturesCandles(ticker.symbol, "1h"),
+        getLbankFuturesCandles(ticker.symbol, "4h")
+      ]);
+      const analysis = analyzePriceAction({
+        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last
+      });
+      return { ticker, analysis };
+    });
+
+    for (let i = 0; i < results.length; i++) {
+      const item = results[i];
+      if (item?.rejected) {
+        failed++;
+        console.error("PRICE_ACTION_SYMBOL_ERROR", JSON.stringify({
+          symbol: selected[i]?.symbol, error: String(item.rejected).slice(0, 350)
+        }));
+        continue;
+      }
+      if (!item?.analysis) continue;
+      analyzed++;
+      const signal = item.analysis.signals?.[0];
+      if (!signal) continue;
+      generated++;
+      const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
+      const publishable = {
+        ...signal,
+        id: `price-action-${signal.symbol}-${signal.strategyId}-${signal.side}-${setupTime}`,
+        exchange: "LBank",
+        timeframe: "15m",
+        candleTime: setupTime,
+        strategyId: `price-action-${signal.strategyId}`,
+        strategyName: signal.strategyName || "Price Action"
+      };
+      try {
+        const delivery = await publishSignalToArchive(
+          env, publishable, formatPriceActionSignalMessage(publishable), "HTML"
+        );
+        if (delivery?.published) published++;
+        else if (delivery?.duplicate) duplicates++;
+        else failed++;
+        console.log("PRICE_ACTION_SIGNAL_RESULT", JSON.stringify({
+          signalId: publishable.id, symbol: publishable.symbol, side: publishable.side,
+          strategyId: publishable.strategyId, score: publishable.score,
+          published: delivery?.published === true, duplicate: delivery?.duplicate === true
+        }));
+      } catch (error) {
+        failed++;
+        console.error("PRICE_ACTION_DELIVERY_ERROR", JSON.stringify({
+          symbol: publishable.symbol, signalId: publishable.id,
+          error: String(error?.message || error).slice(0, 400)
+        }));
+      }
+    }
+    const summary = { exchange: "LBank", universeCount: universe.length, selectedCount: selected.length,
+      analyzed, generated, published, duplicates, failed };
+    console.log("PRICE_ACTION_SCAN_SUMMARY", JSON.stringify(summary));
+    return { scanned: true, ...summary };
+  } finally {
+    try {
+      const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
+        method: "POST", headers, body: JSON.stringify({ token })
+      });
+      if (!releaseResponse.ok) console.error("Could not release Price Action scan lock:", releaseResponse.status);
+    } catch (error) {
+      console.error("Could not release Price Action scan lock:", String(error?.message || error));
+    }
+  }
+}
+
 async function runAutomaticFuturesAlertScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     console.log("SIGNAL_ISSUANCE_PAUSED: Gold HTF Point-1 scan skipped.");
     return { scanned: false, paused: true };
   }
-  try {
-    return await runGoldEngineScan(env);
-  } catch (error) {
-    const diagnostic = String(error?.stack || error?.message || error).slice(0, 1400);
-    console.error("GOLD_ENGINE_SCAN_FATAL", JSON.stringify({
-      timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
-    }));
-    await notifyOwnerScanDiagnostics(env, "🚨 GOLD ENGINE SCAN ERROR\n\n" + diagnostic,
-      "gold:scan-diagnostic:fatal", 15 * 60);
-    return { scanned: false, error: diagnostic };
+  const results = await Promise.allSettled([
+    runPriceActionEngineScan(env),
+    runGoldEngineScan(env)
+  ]);
+  const labels = ["PRICE_ACTION", "GOLD_ENGINE"];
+  const summary = {};
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    if (result.status === "fulfilled") summary[labels[i]] = result.value;
+    else {
+      const diagnostic = String(result.reason?.stack || result.reason?.message || result.reason).slice(0, 1200);
+      summary[labels[i]] = { scanned: false, error: diagnostic };
+      console.error(labels[i] + "_SCAN_FATAL", JSON.stringify({
+        timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
+      }));
+      await notifyOwnerScanDiagnostics(env, "🚨 " + labels[i] + " SCAN ERROR\\n\\n" + diagnostic,
+        labels[i].toLowerCase() + ":scan-diagnostic:fatal", 15 * 60);
+    }
   }
+  return summary;
 }
 
 async function deliverFuturesSignalAlerts(env, signals, excludeChatId = null) {
