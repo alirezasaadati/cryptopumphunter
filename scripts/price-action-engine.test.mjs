@@ -210,3 +210,14 @@ test("late-entry filtering happens before conflict resolution",()=>{
   assert.equal(result.signals.length,1);
   assert.equal(result.signals[0].side,"LONG");
 });
+
+
+test("reports the specific missing market-structure condition instead of a generic no-setup reason",()=>{
+  const result=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour:flatCandles(50,100,3600000),
+    fourHour:flatCandles(50,100,14400000),fifteenMin:flatCandles(50,100,900000),livePrice:100
+  });
+  const structure=result.diagnostics.find(x=>x.strategyId==="market_structure");
+  assert.equal(structure.status,"no_setup");
+  assert.match(structure.reason,/سقف و کف نوسانی تأییدشده/);
+});
