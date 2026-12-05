@@ -214,8 +214,6 @@ export default {
       return;
     }
     ctx.waitUntil(runAutomaticFuturesAlertScan(env));
-    // Gold engine is isolated: its errors cannot interrupt the existing futures scan.
-    ctx.waitUntil(runGoldEngineScan(env));
   },
 
   async fetch(request, env, ctx) {
@@ -3072,7 +3070,12 @@ async function runAutomaticFuturesAlertScan(env) {
     return { scanned: false, paused: true };
   }
   try {
-    return await runAutomaticFuturesAlertScanInternal(env);
+    const [futuresResult] = await Promise.allSettled([
+      runAutomaticFuturesAlertScanInternal(env),
+      runGoldEngineScan(env)
+    ]);
+    if (futuresResult.status === "rejected") throw futuresResult.reason;
+    return futuresResult.value;
   } catch (error) {
     const diagnostic = String(error?.stack || error?.message || error).slice(0, 1400);
     console.error("AUTOMATIC_FUTURES_SCAN_FATAL", JSON.stringify({
