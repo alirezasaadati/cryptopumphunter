@@ -23,7 +23,7 @@ test("resamples only complete, closed four-candle HTF bars", () => {
     time: start + i * 2 * 60 * 60 * 1000,
     open: 100 + i, high: 102 + i, low: 99 + i, close: 101 + i, volume: 1
   }));
-  const result = resampleHigherTimeframe(candles, 120, 8 * 2 * 60 * 60 * 1000);
+  const result = resampleHigherTimeframe(candles, 120, 8 * 60 * 60 * 1000);
   assert.equal(result.length, 1);
   assert.equal(result[0].count, 4);
   assert.equal(result[0].open, 100);
