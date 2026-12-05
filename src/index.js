@@ -177,9 +177,8 @@ const CAPITAL_MANAGEMENT_TEXT =
 function mainMenuForChat(env, chatId) {
   const owner = isOwner(chatId, env);
   const keyboard = [
-    [
-      { text: "🥇 سیگنال‌های طلا", callback_data: "gold_signals" }
-    ],
+    [{ text: "📊 سیگنال فیوچرز", callback_data: "futures_signals" }],
+    [{ text: "سیگنال طلا", callback_data: "gold_signals" }],
     [{ text: "🛡️ راهنمای مدیریت ریسک", callback_data: "capital_guide" }],
     owner
       ? [
@@ -408,6 +407,15 @@ async function sendSignalCardOrText(env, chatId, signal, messageText, replyMarku
 
 async function sendCapitalManagementGuide(env, chatId) {
   return sendMessage(env, chatId, CAPITAL_MANAGEMENT_TEXT, null, "HTML");
+}
+
+async function sendScanRequestAcknowledgement(env, chatId) {
+  const message =
+    "🔍 <b>درخواست اسکن دریافت شد</b>\\n\\n" +
+    "━━━━━━━━━━━━━━━━━━\\n\\n" +
+    "📊 موتور ربات در حال بررسی بازار است.\\n\\n" +
+    "در صورت شناسایی فرصت معتبر، سیگنال مستقیماً در کانال عمومی و VIP منتشر می‌شود.";
+  return sendMessage(env, chatId, message, menuForChat(env, chatId), "HTML");
 }
 
 async function sendLongMessage(env, chatId, text) {
@@ -947,7 +955,10 @@ function replyMenuForChat(env, chatId) {
   const owner = isOwner(chatId, env);
   const keyboard = [
     [
-      { text: "🥇 سیگنال‌های طلا" }
+      { text: "📊 سیگنال فیوچرز" }
+    ],
+    [
+      { text: "سیگنال طلا" }
     ],
     [
       { text: "🛡️ راهنمای مدیریت ریسک" }
@@ -1093,7 +1104,10 @@ async function handleReplyMenuAction(action, env, chatId, message) {
       "💠 تریدیار | پایش هوشمند بازار", menuForChat(env, chatId), "HTML");
     return;
   }
-  if (action === "gold_signals") { await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و در صورت شناسایی موقعیت معتبر، سیگنال شورت به‌صورت خودکار منتشر می‌شود.", menuForChat(env, chatId)); return; }
+  if (action === "gold_signals" || action === "futures_signals") {
+    await sendScanRequestAcknowledgement(env, chatId);
+    return;
+  }
   if (action === "issued_signals") return sendArchiveAccessLink(env, chatId);
   if (action === "capital_guide") {
     await sendCapitalManagementGuide(env, chatId);
@@ -1321,8 +1335,8 @@ async function handleCallback(query, env) {
         "💠 تریدیار | پایش هوشمند بازار", null, "HTML");
       return;
     }
-    if (action === "gold_signals") {
-      await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و در صورت شناسایی موقعیت معتبر، سیگنال شورت به‌صورت خودکار منتشر می‌شود.", menuForChat(env, chatId));
+    if (action === "gold_signals" || action === "futures_signals") {
+      await sendScanRequestAcknowledgement(env, chatId);
       return;
     }
     if (action === "issued_signals" || action === "ledger:archive" || action === "ledger:history") return sendArchiveAccessLink(env,chatId);
