@@ -20,18 +20,19 @@ function arrFromTickers(x){
   if(Array.isArray(x))return x;
   return [];
 }
-function vol(t){for(const k of ["vol24h","volume24h","volume","vol24hQuote","volumeQuote"]){const v=Number(t[k]);if(Number.isFinite(v)&&v>0)return v;}return 0;}
+function vol(t){for(const k of ["vol24h","volume24h","volume"]){const v=Number(t[k]);if(Number.isFinite(v)&&v>0)return v;}return 0;}
+function quoteTurnover(t){const v=vol(t),p=Number(t.last||t.markPrice||t.lastPrice||t.price||0);return p>0?v*p:v;}
 async function getUniverse(){
   const payload=await getJson(BASE+"/derivatives/api/v3/tickers");
   const tickers=arrFromTickers(payload);
   const active=tickers.filter(t=>String(t.symbol||"").startsWith("PF_")&&vol(t)>0);
-  active.sort((a,b)=>vol(b)-vol(a));
+  active.sort((a,b)=>quoteTurnover(b)-quoteTurnover(a));
   const btc=active.find(t=>t.symbol==="PF_XBTUSD");
   const chosen=[...(btc?[btc]:[])];
   for(const t of active){if(chosen.length>=10)break;if(!chosen.some(x=>x.symbol===t.symbol))chosen.push(t);}
   if(!chosen.some(x=>x.symbol==="PF_XBTUSD"))throw new Error("PF_XBTUSD missing from Kraken Futures tickers response");
   if(chosen.length<5)throw new Error("Only "+chosen.length+" active PF contracts found; cannot form a meaningful crypto universe");
-  return chosen.map(t=>({symbol:t.symbol,vol24h:vol(t)}));
+  return chosen.map(t=>({symbol:t.symbol,vol24h:vol(t),quoteTurnover24h:quoteTurnover(t)}));
 }
 async function fetchHourly(symbol,fromSec,toSec){
   const url=BASE+"/api/charts/v1/trade/"+encodeURIComponent(symbol)+"/1h?from="+fromSec+"&to="+toSec;
@@ -60,7 +61,7 @@ function htfTrend(c,htf){
 }
 function runSymbol(symbol,hourly,windowStart,windowEnd){
   const c=resample(hourly,240), htf=resample(hourly,960), trend=htfTrend(c,htf);
-  const {hi,lo}=pivots(c), merged=[...hi.map(x=>({...x,type:"H"})),...lo.map(x=>({...x,type:"L"}))].sort((a,b)=>a.i-b.i);
+  const {hi,lo}=pivots(c), diagnostics={pivotHighs:hi.length,pivotLows:lo.length,patternCandidates:0,trendPass:0,breakFound:0,retestFound:0,entryInWindow:0}, merged=[...hi.map(x=>({...x,type:"H"})),...lo.map(x=>({...x,type:"L"}))].sort((a,b)=>a.i-b.i);
   const events=[];
   for(let k=0;k+2<merged.length;k++){
     const a=merged[k],b=merged[k+1],d=merged[k+2],known=d.i+PIVOT;
@@ -74,19 +75,19 @@ function runSymbol(symbol,hourly,windowStart,windowEnd){
   for(const ev of events){
     let broken=-1;
     for(let i=ev.known;i<c.length;i++){if(ev.side==="SHORT"?c[i].close<ev.neck:c[i].close>ev.neck){broken=i;break;}}
-    if(broken<0)continue;
+    if(broken<0)continue; diagnostics.breakFound++;
     let confirm=-1;
     for(let i=broken+1;i<c.length-1;i++){
       const x=c[i],touch=x.low<=ev.neck&&x.high>=ev.neck;
       const directional=ev.side==="SHORT"?(x.close<x.open&&x.close<ev.neck):(x.close>x.open&&x.close>ev.neck);
       if(touch&&directional){confirm=i;break;}
     }
-    if(confirm<0)continue;
+    if(confirm<0)continue; diagnostics.retestFound++;
     const entryIndex=confirm+1, entry=c[entryIndex].open, stop=ev.side==="SHORT"?ev.point1.p:ev.point1.p;
     const risk=ev.side==="SHORT"?stop-entry:entry-stop;if(!(risk>0))continue;
     const target=ev.side==="SHORT"?entry-RR*risk:entry+RR*risk;
     const entryTime=c[entryIndex].timestamp;
-    if(entryTime<windowStart||entryTime>=windowEnd)continue;
+    if(entryTime<windowStart||entryTime>=windowEnd)continue; diagnostics.entryInWindow++;
     let exit=null,reason="OPEN";
     for(let j=entryIndex;j<c.length;j++){
       const z=c[j],sl=ev.side==="SHORT"?z.high>=stop:z.low<=stop,tp=ev.side==="SHORT"?z.low<=target:z.high>=target;
@@ -99,7 +100,7 @@ function runSymbol(symbol,hourly,windowStart,windowEnd){
     const cost=(entry+mark)*(FEE+SLIPPAGE)/risk;
     trades.push({symbol,side:ev.side,point1Time:new Date(c[ev.point1.i].timestamp).toISOString(),point2Time:new Date(c[ev.point2.i].timestamp).toISOString(),breakTime:new Date(c[broken].timestamp).toISOString(),confirmationTime:new Date(c[confirm].timestamp).toISOString(),entryTime:new Date(entryTime).toISOString(),entry,stopPoint1:stop,target2R:target,exit:exit??"",exitReason:reason,grossR:+gross.toFixed(4),costR:+cost.toFixed(4),netR:+(gross-cost).toFixed(4)});
   }
-  return {candles4h:c.length,htfCandles16h:htf.length,trades};
+  return {candles4h:c.length,htfCandles16h:htf.length,diagnostics,trades};
 }
 function summarize(rows){
   const closed=rows.filter(x=>x.exitReason!=="OPEN"),wins=closed.filter(x=>x.netR>0),losses=closed.filter(x=>x.netR<=0);
@@ -117,8 +118,8 @@ for(const item of universe){
     const rows=await fetchHourly(item.symbol,Math.floor(fetchStart/1000),Math.floor(end/1000));
     const result=runSymbol(item.symbol,rows,windowStart,end);
     all.push(...result.trades);
-    perSymbol.push({symbol:item.symbol,vol24h:item.vol24h,hourlyCandles:rows.length,...summarize(result.trades),candles4h:result.candles4h,htfCandles16h:result.htfCandles16h});
-    console.log(item.symbol+": "+result.trades.length+" signals from "+rows.length+" hourly candles");
+    perSymbol.push({symbol:item.symbol,vol24h:item.vol24h,hourlyCandles:rows.length,...summarize(result.trades),candles4h:result.candles4h,htfCandles16h:result.htfCandles16h,diagnostics:result.diagnostics});
+    console.log(item.symbol+": "+result.trades.length+" signals from "+rows.length+" hourly candles; diagnostics="+JSON.stringify(result.diagnostics));
   }catch(e){failures.push({symbol:item.symbol,error:String(e.message||e)});console.error("FAILED "+item.symbol+": "+String(e.message||e));}
   await sleep(250);
 }
