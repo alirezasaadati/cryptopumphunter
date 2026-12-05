@@ -5,6 +5,7 @@ import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertS
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
+import { fetchGoldShortSignal, formatGoldSignalMessage } from "./gold-engine.js";
 
 const CONFIG = {
   VERSION: "11.3.0",
@@ -213,6 +214,8 @@ export default {
       return;
     }
     ctx.waitUntil(runAutomaticFuturesAlertScan(env));
+    // Gold engine is isolated: its errors cannot interrupt the existing futures scan.
+    ctx.waitUntil(runGoldEngineScan(env));
   },
 
   async fetch(request, env, ctx) {
@@ -3018,6 +3021,49 @@ async function notifyOwnerScanDiagnostics(env, message, throttleKey, ttlSeconds)
     console.error("SCAN_DIAGNOSTIC_TELEGRAM_FAILED", String(error?.stack || error?.message || error));
     return false;
   }
+}
+
+async function runGoldEngineScan(env) {
+  if (SIGNAL_ISSUANCE_PAUSED) {
+    console.log("GOLD_ENGINE_SKIPPED: signal issuance is paused.");
+    return { scanned: false, paused: true };
+  }
+  const results = await Promise.allSettled(["2h", "4h"].map(timeframe =>
+    fetchGoldShortSignal(timeframe)
+  ));
+  let published = 0, duplicates = 0, failed = 0;
+  for (let i = 0; i < results.length; i++) {
+    const timeframe = i === 0 ? "2h" : "4h";
+    const result = results[i];
+    if (result.status === "rejected") {
+      failed++;
+      console.error("GOLD_ENGINE_DATA_ERROR", JSON.stringify({
+        symbol: "XAUTUSDT", timeframe, error: String(result.reason?.message || result.reason).slice(0, 500)
+      }));
+      continue;
+    }
+    const signal = result.value;
+    if (!signal) continue;
+    try {
+      const delivery = await publishSignalToArchive(
+        env, signal, formatGoldSignalMessage(signal), "HTML"
+      );
+      if (delivery?.published) published++;
+      else if (delivery?.duplicate) duplicates++;
+      else failed++;
+      console.log("GOLD_ENGINE_SIGNAL_RESULT", JSON.stringify({
+        signalId: signal.id, timeframe, entry: signal.entry, stop: signal.stop,
+        target: signal.target, published: delivery?.published === true,
+        duplicate: delivery?.duplicate === true
+      }));
+    } catch (error) {
+      failed++;
+      console.error("GOLD_ENGINE_DELIVERY_ERROR", JSON.stringify({
+        signalId: signal.id, timeframe, error: String(error?.message || error).slice(0, 500)
+      }));
+    }
+  }
+  return { scanned: true, published, duplicates, failed };
 }
 
 async function runAutomaticFuturesAlertScan(env) {
