@@ -3103,10 +3103,13 @@ async function runAutomaticFuturesAlertScan(env) {
     return { scanned: false, paused: true };
   }
   try {
-    const [futuresResult] = await Promise.allSettled([
+    const [futuresResult, goldResult] = await Promise.allSettled([
       runAutomaticFuturesAlertScanInternal(env),
       runGoldEngineScan(env)
     ]);
+    if (goldResult.status === "rejected") {
+      console.error("GOLD_ENGINE_SCAN_FATAL", String(goldResult.reason?.stack || goldResult.reason?.message || goldResult.reason).slice(0, 1000));
+    }
     if (futuresResult.status === "rejected") throw futuresResult.reason;
     return futuresResult.value;
   } catch (error) {
