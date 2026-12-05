@@ -8,8 +8,8 @@ export const LBANK_FUTURES_CONFIG = Object.freeze({
   SYMBOLS_PATH: "/api/v3/market/symbols",
   KLINE_PATH: "/api/v3/market/kline",
   MIN_QUOTE_TURNOVER: 2_500_000,
-  REQUEST_TIMEOUT_MS: 12_000,
-  MAX_ATTEMPTS: 4
+  REQUEST_TIMEOUT_MS: 10_000,
+  MAX_ATTEMPTS: 3
 });
 
 const INTERVAL_MS = Object.freeze({
