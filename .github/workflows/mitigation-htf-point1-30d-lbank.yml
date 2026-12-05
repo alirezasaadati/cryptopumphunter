@@ -1,0 +1,37 @@
+name: LBank 30-Day Mitigation HTF Point-1 Backtest
+on:
+  push:
+    branches:
+      - "experiment/mitigation-htf-point1-30d-lbank"
+    paths:
+      - "scripts/fetch-lbank-crypto-30d.mjs"
+      - "scripts/backtest-mitigation-htf-point1-30d-lbank.mjs"
+      - ".github/workflows/mitigation-htf-point1-30d-lbank.yml"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch 65 days of LBank linear futures mark-price candles
+        env:
+          BACKTEST_DAYS: "65"
+          LBANK_SYMBOLS: "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,LTCUSDT,AVAXUSDT"
+        run: node scripts/fetch-lbank-crypto-30d.mjs
+      - name: Run last-30-day HTF point-1 backtest
+        env:
+          LBANK_SYMBOLS: "BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,LTCUSDT,AVAXUSDT"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-30d-lbank.mjs
+      - name: Upload reports, diagnostics and trades
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-mitigation-htf-point1-30d
+          path: artifacts/mitigation-htf-point1-30d/
+          if-no-files-found: warn
