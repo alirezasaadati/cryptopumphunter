@@ -29,8 +29,8 @@ function structuralCandles({breakout=false}={}) {
 
 function triggerCandles(last, previous={open:100,high:100.1,low:99.9,close:100}) {
   const data=flatCandles(40,100,900000);
-  data[38]={time:38*900000,...previous,volume:100};
-  data[39]={time:39*900000,...last,volume:100};
+  data[38]={time:40*3600000+38*900000,...previous,volume:100};
+  data[39]={time:40*3600000+39*900000,...last,volume:100};
   return data;
 }
 const fourHour=flatCandles(40,100,14400000);
