@@ -1,14 +1,15 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
 import { createKstEma200Signal } from "./kst-ema200-engine.js";
-// KST market data is sourced from Kraken Futures public REST endpoints.
+// Both signal engines use LBank linear futures public market data only.
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
+import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.3.0",
+  VERSION: "11.4.0",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -225,7 +226,7 @@ export default {
         ok: true,
         service: "Crypto Pump Hunter",
         version: CONFIG.VERSION,
-        mode: "Kraken Futures perpetual signals",
+        mode: "LBank linear perpetual signals",
         kv: Boolean(env.APP_KV),
         membership: true
       });
@@ -1019,7 +1020,7 @@ async function configureTelegramMenu(env, chatId) {
   // توضیحات پروفایل ربات برای زبان پیش‌فرض و فارسی ثبت می‌شود.
   
   const botDescription =
-    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند کراکن\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
+    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند LBank\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
   const botShortDescription =
     "⚡🤖 شناسایی هوشمند معاملات بازار فیوچرز";
 
@@ -1398,7 +1399,7 @@ async function showStatus(env, chatId) {
     `🟢 وضعیت ربات\n\n` +
     `نسخه ربات:\n\u200FV${CONFIG.VERSION}\n` +
     "حالت فعالیت:\n" +
-    "موتور سیگنال‌دهی فیوچرز کراکن\n" +
+    "موتور سیگنال‌دهی فیوچرز LBank\n" +
     "اتصال KV:\n" +
     `${env.APP_KV ? "متصل" : "قطع" }\n` +
     "آخرین اسکن فیوچرز:\n" +
@@ -1411,8 +1412,8 @@ async function showConnectionTest(env, chatId) {
   await sendMessage(env, chatId, "🔌 در حال بررسی اتصال به منابع داده...");
   const result=await testDataSources();
   const lines=[
-    (result.kraken?.ok?"✅":"❌")+" موتور Kraken Futures: "+(result.kraken?.ok?"متصل":"قطع"),
-    result.kraken?.error?"خطای فیوچرز: "+result.kraken.error.slice(0,350):"",
+    (result.lbank?.ok?"✅":"❌")+" منبع داده LBank Futures: "+(result.lbank?.ok?"متصل":"قطع"),
+    result.lbank?.error?"خطای فیوچرز: "+result.lbank.error.slice(0,350):"",
     "نسخه: V"+CONFIG.VERSION
   ].filter(Boolean);
   await sendMessage(env,chatId,lines.join("\n"),menuForChat(env,chatId));
@@ -1459,18 +1460,18 @@ async function registerWebhook(request, env) {
 // ---------------- DATA SOURCES ----------------
 
 async function testDataSources() {
-  const result = { version: CONFIG.VERSION, kraken: { ok: false } };
+  const result = { version: CONFIG.VERSION, lbank: { ok: false } };
   try {
-    const tickers = await getKrakenFuturesUniverse();
+    const tickers = await getLbankFuturesUniverse();
     const sample = tickers[0];
-    const candles = await getKrakenFuturesCandles(sample.symbol, "1h");
-    result.kraken = {
+    const candles = await getLbankFuturesCandles(sample.symbol, "1h");
+    result.lbank = {
       ok: candles.length >= 200, symbols: tickers.length, sample: sample.symbol,
       candles: candles.length,
-      error: candles.length >= 200 ? undefined : "Kraken returned fewer than 200 closed 1H candles."
+      error: candles.length >= 200 ? undefined : "LBank returned fewer than 200 closed 1H candles."
     };
   } catch (error) {
-    result.kraken = { ok: false, error: String(error?.message || error).slice(0, 400) };
+    result.lbank = { ok: false, error: String(error?.message || error).slice(0, 400) };
   }
   return result;
 }
@@ -1520,11 +1521,11 @@ function average(values) {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-// ---------------- MULTI-EXCHANGE USDT-M PERPETUAL FUTURES DATA ----------------
+// ---------------- LBANK LINEAR PERPETUAL FUTURES DATA ----------------
 // Public market data only. No private credentials and no order endpoints are used.
 const FUTURES_CONFIG = {
-  BASE_URL: "https://futures.kraken.com/derivatives/api/v3",
-  CHARTS_URL: "https://futures.kraken.com/api/charts/v1",
+  BASE_URL: LBANK_FUTURES_CONFIG.BASE_URL,
+  CHARTS_URL: LBANK_FUTURES_CONFIG.BASE_URL,
   CONCURRENCY: 5, MAX_SCAN_DURATION_MS: 180000, SCAN_FINALIZATION_RESERVE_MS: 45000,
   REQUEST_TIMEOUT_MS: 12000, MAX_SIGNALS_PER_SCAN: 6,
   MIN_QUOTE_VOLUME: 5_000_000, HIGH_RISK_MIN_QUOTE_VOLUME: 2_500_000,
@@ -1550,240 +1551,52 @@ function calculateFourHourTrend(candles4h) {
   return "NEUTRAL";
 }
 
-const FUTURES_PROVIDER_ORDER = ["Kraken"];
-
-async function krakenFuturesJson(path, label, baseUrl = FUTURES_CONFIG.BASE_URL) {
-  // Kraken can briefly return 5xx/429 during maintenance or load spikes.
-  // Retry with exponential backoff; never substitute stale market data.
-  const maxAttempts = 4;
-  const retryableStatuses = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524]);
-  const baseDelayMs = 1000;
-  const maxDelayMs = 15000;
-  let lastError = null;
-
-  const retryDelay = (response, attempt) => {
-    const retryAfter = response?.headers?.get("Retry-After");
-    if (retryAfter) {
-      const seconds = Number(retryAfter);
-      const retryAt = Date.parse(retryAfter);
-      const requestedMs = Number.isFinite(seconds)
-        ? seconds * 1000
-        : (Number.isFinite(retryAt) ? retryAt - Date.now() : NaN);
-      if (Number.isFinite(requestedMs) && requestedMs > 0) {
-        return Math.min(maxDelayMs, Math.max(baseDelayMs, requestedMs));
-      }
-    }
-    return Math.min(maxDelayMs, baseDelayMs * (2 ** (attempt - 1)));
-  };
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    let response;
-    try {
-      response = await fetch(`${baseUrl}${path}`, {
-        headers: { Accept: "application/json" },
-        signal: AbortSignal.timeout(FUTURES_CONFIG.REQUEST_TIMEOUT_MS)
-      });
-    } catch (error) {
-      lastError = new Error(
-        `${label}: Connection failed (attempt ${attempt}/${maxAttempts}): ${String(error?.message || error).slice(0, 180)}`
-      );
-      if (attempt === maxAttempts) throw lastError;
-      const delayMs = retryDelay(null, attempt);
-      console.warn("Kraken request temporarily unavailable; retrying:", JSON.stringify({
-        label, attempt, maxAttempts, delayMs, error: String(error?.message || error).slice(0, 180)
-      }));
-      await new Promise(resolve => setTimeout(resolve, delayMs));
-      continue;
-    }
-
-    const body = await response.text();
-    if (!response.ok) {
-      // Capture Cloudflare/CDN diagnostics before parsing the body. These headers
-      // help identify which edge/origin layer generated TLS and HTTP failures.
-      const diagnostics = {
-        label,
-        status: response.status,
-        cfErrorOrigin: response.headers.get("cf-error-origin"),
-        cfErrorType: response.headers.get("cf-error-type"),
-        cfRay: response.headers.get("cf-ray"),
-        server: response.headers.get("server"),
-        contentType: response.headers.get("content-type"),
-        body: body.slice(0, 1200)
-      };
-      console.error("Kraken HTTP request failed:", JSON.stringify(diagnostics));
-
-      // Check status before JSON parsing: CDN/proxy failures often return HTML.
-      const detail = body.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
-      lastError = new Error(`${label}: HTTP ${response.status}${detail ? ` — ${detail}` : ""}`);
-      if (retryableStatuses.has(response.status) && attempt < maxAttempts) {
-        const delayMs = retryDelay(response, attempt);
-        console.warn("Kraken returned a retryable HTTP status; retrying:", JSON.stringify({
-          label, status: response.status, attempt, maxAttempts, delayMs
-        }));
-        await new Promise(resolve => setTimeout(resolve, delayMs));
-        continue;
-      }
-      throw lastError;
-    }
-
-    let data;
-    try {
-      data = JSON.parse(body);
-    } catch {
-      throw new Error(`${label}: HTTP ${response.status} succeeded, but the response was not valid JSON.`);
-    }
-    if (data?.result === "error" || (Array.isArray(data?.errors) && data.errors.length)) {
-      throw new Error(`${label}: ${(data.errors || []).join(", ") || data.error || "Kraken error"}`);
-    }
-    return data;
-  }
-
-  throw lastError || new Error(`${label}: Request failed.`);
-}
-
-function isKrakenPerpetualTicker(item) {
-  if (!item || item.tag !== "perpetual" || item.suspended === true) return false;
-  const symbol = String(item.symbol || "").toUpperCase();
-  // Kraken perpetual contracts use PI_ (inverse) or PF_ (multi-collateral) symbols.
-  if (!/^(PI|PF)_[A-Z0-9]+USD$/.test(symbol)) return false;
-  const quoteVolume = Number(item.volumeQuote);
-  const last = Number(item.last);
-  return Number.isFinite(quoteVolume) && quoteVolume >= FUTURES_CONFIG.HIGH_RISK_MIN_QUOTE_VOLUME &&
-    Number.isFinite(last) && last > 0;
-}
-
-function normalizeKrakenFuturesTickers(tickers) {
-  return tickers
-    .filter(isKrakenPerpetualTicker)
-    .sort((a, b) => Number(b.volumeQuote) - Number(a.volumeQuote))
-    .map(t => ({
-      ...t,
-      priceChangePercent: Number(t.change24h) || 0,
-      quoteVolume: Number(t.volumeQuote) || 0,
-      premium: { lastFundingRate: Number(t.fundingRate) }
-    }));
-}
-
-async function getKrakenFuturesUniverse() {
-  const data = await krakenFuturesJson("/tickers", "Kraken Futures tickers");
-  if (!Array.isArray(data?.tickers)) {
-    throw new Error("Kraken Futures returned an invalid symbol list.");
-  }
-  return data.tickers
-    .filter(isKrakenPerpetualTicker)
-    .sort((a, b) => Number(b.volumeQuote) - Number(a.volumeQuote))
-    .map(t => ({
-      ...t,
-      priceChangePercent: Number(t.change24h) || 0,
-      quoteVolume: Number(t.volumeQuote) || 0,
-      premium: { lastFundingRate: Number(t.fundingRate) }
-    }));
-}
-
-async function getKrakenFuturesCandles(symbol, interval) {
-  const url = `${FUTURES_CONFIG.CHARTS_URL}/trade/${encodeURIComponent(symbol)}/${encodeURIComponent(interval)}?count=${FUTURES_CONFIG.KLINE_LIMIT}`;
-  const data = await krakenFuturesJson(url.replace(FUTURES_CONFIG.CHARTS_URL, ""),
-    `Kraken ${symbol} ${interval}`, FUTURES_CONFIG.CHARTS_URL);
-  if (!Array.isArray(data?.candles)) {
-    throw new Error(`Kraken returned an invalid candle structure for ${symbol}.`);
-  }
-  const candles = data.candles.map(row => ({
-    time: Number(row.time) < 1e12 ? Number(row.time) * 1000 : Number(row.time),
-    open: Number(row.open),
-    high: Number(row.high),
-    low: Number(row.low),
-    close: Number(row.close),
-    volume: Number(row.volume)
-  })).filter(c =>
-    Number.isFinite(c.time) && Number.isFinite(c.close) && c.close > 0 &&
-    Number.isFinite(c.high) && Number.isFinite(c.low) && c.high >= c.low && c.low > 0 &&
-    Number.isFinite(c.volume) && c.volume >= 0
-  ).sort((a, b) => a.time - b.time);
-
-  // Exclude the currently forming candle. Kraken chart responses may include it.
-  const intervalMsMap={"1m":60000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"4h":14400000,"12h":43200000,"1d":86400000,"1w":604800000};
-  const intervalMs=intervalMsMap[interval]||3600000;
-  const now = Date.now();
-  // Exclude the currently forming candle, then enforce the configured local cap
-  // even if the upstream API returns more candles than requested.
-  return candles
-    .filter(c => c.time + intervalMs <= now)
-    .slice(-FUTURES_CONFIG.KLINE_LIMIT);
-}
-
-// Per-isolate cache avoids Cache API subrequests; entries expire at the next candle close.
+const FUTURES_PROVIDER_ORDER = ["LBank"];
 const FUTURES_MARKET_DATA_MEMORY_CACHE = new Map();
 
-async function getKrakenFuturesCandlesViaCoordinator(env, symbol, intervals) {
-  // Stateless Worker performs all exchange I/O. The strategy receives the same
-  // closed-candle arrays and response shape, without consuming Cache API quota.
+async function getLbankFuturesCandlesViaCoordinator(env, symbol, intervals) {
   const normalizedSymbol = String(symbol || "").trim().toUpperCase();
   const requestedIntervals = [...new Set(Array.isArray(intervals) ? intervals : [])];
   const intervalMsMap = { "5m": 300000, "15m": 900000, "1h": 3600000, "4h": 14400000 };
-  if (!/^(PI|PF)_[A-Z0-9]+USD$/.test(normalizedSymbol)) {
-    throw new Error("Invalid Kraken perpetual symbol for market-data request.");
+  if (!/^[A-Z0-9]+USDT$/.test(normalizedSymbol)) throw new Error("Invalid LBank linear perpetual symbol for market-data request.");
+  if (!requestedIntervals.length || requestedIntervals.length > 3 || requestedIntervals.some(x => !Object.hasOwn(intervalMsMap, x))) {
+    throw new Error("Invalid LBank candle interval request.");
   }
-  if (!requestedIntervals.length || requestedIntervals.length > 3 ||
-      requestedIntervals.some(interval => !Object.hasOwn(intervalMsMap, interval))) {
-    throw new Error("Invalid Kraken candle interval request.");
-  }
-
   const now = Date.now();
   const results = await Promise.all(requestedIntervals.map(async interval => {
-    const cacheKey = normalizedSymbol + "|" + interval;
+    const key = normalizedSymbol + "|" + interval;
     try {
-      const cached = FUTURES_MARKET_DATA_MEMORY_CACHE.get(cacheKey);
-      if (cached && cached.expiresAt > now) {
-        return { interval, candles: cached.candles, cache: "HIT" };
-      }
-      if (cached) FUTURES_MARKET_DATA_MEMORY_CACHE.delete(cacheKey);
-
-      const candles = await getKrakenFuturesCandles(normalizedSymbol, interval);
-      const nextClose = (Math.floor(now / intervalMsMap[interval]) + 1) * intervalMsMap[interval];
-      const expiresAt = nextClose + 1500;
-      FUTURES_MARKET_DATA_MEMORY_CACHE.set(cacheKey, { candles, expiresAt });
-      // Keep the opportunistic isolate cache bounded.
+      const cached = FUTURES_MARKET_DATA_MEMORY_CACHE.get(key);
+      if (cached && cached.expiresAt > now) return { interval, candles: cached.candles, cache: "HIT" };
+      if (cached) FUTURES_MARKET_DATA_MEMORY_CACHE.delete(key);
+      const candles = await getLbankFuturesCandles(normalizedSymbol, interval);
+      const expiresAt = (Math.floor(now / intervalMsMap[interval]) + 1) * intervalMsMap[interval] + 1500;
+      FUTURES_MARKET_DATA_MEMORY_CACHE.set(key, { candles, expiresAt });
       if (FUTURES_MARKET_DATA_MEMORY_CACHE.size > 256) {
-        for (const [key, value] of FUTURES_MARKET_DATA_MEMORY_CACHE) {
-          if (value.expiresAt <= now || FUTURES_MARKET_DATA_MEMORY_CACHE.size > 192) {
-            FUTURES_MARKET_DATA_MEMORY_CACHE.delete(key);
-          }
+        for (const [cacheKey, value] of FUTURES_MARKET_DATA_MEMORY_CACHE) {
+          if (value.expiresAt <= now || FUTURES_MARKET_DATA_MEMORY_CACHE.size > 192) FUTURES_MARKET_DATA_MEMORY_CACHE.delete(cacheKey);
           if (FUTURES_MARKET_DATA_MEMORY_CACHE.size <= 192) break;
         }
       }
       return { interval, candles, cache: "MISS" };
-    } catch (error) {
-      return { interval, error: String(error?.message || error).slice(0, 400), cache: "ERROR" };
-    }
+    } catch (error) { return { interval, error: String(error?.message || error).slice(0, 400), cache: "ERROR" }; }
   }));
-
-  const candles = {};
-  const errors = {};
-  const cacheStats = { hit: 0, miss: 0, error: 0 };
-  for (const result of results) {
-    if (result.error) errors[result.interval] = result.error;
-    else candles[result.interval] = result.candles;
-    cacheStats[result.cache.toLowerCase()]++;
+  const candles = {}, errors = {}, cacheStats = { hit: 0, miss: 0, error: 0 };
+  for (const item of results) {
+    if (item.error) errors[item.interval] = item.error;
+    else candles[item.interval] = item.candles;
+    cacheStats[item.cache.toLowerCase()]++;
   }
-  console.log("FUTURES_MARKET_DATA_FETCH", JSON.stringify({
-    symbol: normalizedSymbol, intervals: requestedIntervals, cache: cacheStats
-  }));
-  return { ok: true, symbol: normalizedSymbol, candles, errors, cacheStats };
-}
-
-
-function normalizeKrakenFuturesUnderlying(symbol) {
-  const raw = String(symbol || "").toUpperCase().replace(/^(PI|PF)_/, "").replace(/-USDT-SWAP$/, "").replace(/USD$/, "");
-  return raw === "XBT" ? "BTC" : raw;
+  console.log("FUTURES_MARKET_DATA_FETCH", JSON.stringify({ exchange: "LBank", symbol: normalizedSymbol, intervals: requestedIntervals, cache: cacheStats }));
+  return { ok: true, exchange: "LBank", symbol: normalizedSymbol, candles, errors, cacheStats };
 }
 
 async function getFuturesUniverse() {
-  return { exchange: "Kraken", tickers: await getKrakenFuturesUniverse(), fallbackReason: null };
+  return { exchange: "LBank", tickers: await getLbankFuturesUniverse(), fallbackReason: null };
 }
-
 async function getFuturesCandles(exchange, symbol, interval) {
-  if (exchange !== "Kraken") throw new Error(`Unknown data source: ${exchange}`);
-  return getKrakenFuturesCandles(symbol, interval);
+  if (exchange !== "LBank") throw new Error("Only LBank market data is permitted.");
+  return getLbankFuturesCandles(symbol, interval);
 }
 
 function calculateAtr(candles, period = 14) {
@@ -1924,7 +1737,7 @@ function evaluateFuturesEntryFilters({ ticker, candles1h, candles15m, side, refe
 
 function passesLongDistanceThreshold(side, candles1h, threshold = 0.005) {
   // Retained as a pure compatibility utility for historical tests only.
-  // The restored Kraken Futures 3.8.2 analyzer does not call this LONG-only filter.
+  // The restored LBank Futures 3.8.2 analyzer does not call this LONG-only filter.
   if (side !== "LONG") return true;
   if (!Array.isArray(candles1h) || candles1h.length < 3) return false;
   const last3 = candles1h.slice(-3);
@@ -2174,7 +1987,7 @@ async function monitorOpenFuturesTrades(env, now = Date.now()) {
     const symbolTrades = openTrades.filter(t => t.symbol === symbol);
     let candles;
     try {
-      const marketData = await getKrakenFuturesCandlesViaCoordinator(env, symbol, ["5m"]);
+      const marketData = await getLbankFuturesCandlesViaCoordinator(env, symbol, ["5m"]);
       if (marketData.errors?.["5m"]) throw new Error(marketData.errors["5m"]);
       candles = marketData.candles["5m"];
     } catch (error) {
@@ -2260,7 +2073,7 @@ function tradeOutcomePercent(t,exitPrice){const realized=Number(t?.marginReturnP
 function getNewClosedFuturesCandles(candles,lastCheckedCandleTime=0){return(Array.isArray(candles)?candles:[]).filter(c=>Number(c.time)>Number(lastCheckedCandleTime||0)).sort((a,b)=>a.time-b.time)}
 function ensureTradeTrackingCheckpoint(trade,now=Date.now()){if(!Number.isFinite(Number(trade?.lastCheckedCandleTime))||Number(trade.lastCheckedCandleTime)<=0){trade.lastCheckedCandleTime=Math.floor(now/60000)*60000;trade.trackingMode=trade.trackingMode||"LEGACY_CONTINUED";return true}return false}
 function isValidFuturesSignalLevels(signal){const entry=Number(signal?.entry),stop=Number(signal?.stop),targets=[Number(signal?.target1),Number(signal?.target2),Number(signal?.target3)];if(!signal?.id||!signal?.symbol||!["LONG","SHORT"].includes(signal?.side)||![entry,stop,...targets].every(Number.isFinite)||![entry,stop,...targets].every(v=>v>0))return false;return signal.side==="LONG"?stop<entry&&entry<targets[0]&&targets[0]<targets[1]&&targets[1]<targets[2]:stop>entry&&entry>targets[0]&&targets[0]>targets[1]&&targets[1]>targets[2]}
-function createTrackedFuturesTrade(signal,chatId){if(!isValidFuturesSignalLevels(signal))return null;const entry=Number(signal.entry),stop=Number(signal.stop),createdAt=Date.now();return{id:crypto.randomUUID(),signalId:signal.id,chatId:String(chatId),symbol:signal.symbol,exchange:signal.exchange||"Kraken",side:signal.side,tier:"STANDARD",strategyId:signal.strategyId||"kraken-futures-engine",strategyName:signal.strategyName||"Kraken Futures 3.8.2",reason:signal.reason||"",plannedEntry:entry,actualEntry:entry,initialStop:stop,currentStop:stop,target1:Number(signal.target1),target2:Number(signal.target2),target3:Number(signal.target3),initialRisk:tradeDir(signal.side)*(entry-stop),tpHits:[],status:"OPEN",trackingMode:"SIGNAL_EVALUATION",createdAt:new Date(createdAt).toISOString(),lastPrice:entry,lastCheckedAt:new Date(createdAt).toISOString(),lastCheckedCandleTime:Math.floor(createdAt/60000)*60000}}
+function createTrackedFuturesTrade(signal,chatId){if(!isValidFuturesSignalLevels(signal))return null;const entry=Number(signal.entry),stop=Number(signal.stop),createdAt=Date.now();return{id:crypto.randomUUID(),signalId:signal.id,chatId:String(chatId),symbol:signal.symbol,exchange:signal.exchange||"LBank",side:signal.side,tier:"STANDARD",strategyId:signal.strategyId||"lbank-futures-engine",strategyName:signal.strategyName||"LBank Futures 3.8.2",reason:signal.reason||"",plannedEntry:entry,actualEntry:entry,initialStop:stop,currentStop:stop,target1:Number(signal.target1),target2:Number(signal.target2),target3:Number(signal.target3),initialRisk:tradeDir(signal.side)*(entry-stop),tpHits:[],status:"OPEN",trackingMode:"SIGNAL_EVALUATION",createdAt:new Date(createdAt).toISOString(),lastPrice:entry,lastCheckedAt:new Date(createdAt).toISOString(),lastCheckedCandleTime:Math.floor(createdAt/60000)*60000}}
 async function persistSignalOutboxMirror(env,chatId,signalId,record,label){
   if(!env.APP_KV)return false;
   try{
@@ -3181,13 +2994,13 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "The 1H trend and optimal RSI zone were not confirmed together": "تأیید نشدن هم‌زمان روند ۱ ساعته و محدوده بهینه RSI",
         "Bitcoin's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته بیت‌کوین با جهت سیگنال",
         "No symbol met the minimum 24-hour volume requirement.": "هیچ نمادی حداقل حجم معاملات ۲۴ ساعته را نداشت.",
-        "Kraken Futures perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز کراکن در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
+        "LBank Futures market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز LBank در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
       "━━━━━━━━━━━━━━━━━━",
       diagnostics.signalCount ? "سیگنال تولید شده است؛ این گزارش خطا یا وضعیت نیست." :
         diagnostics.universeError
-          ? "اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال OKX ناموفق بود. خطای منبع داده: " + diagnostics.universeError
+          ? "اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال LBank ناموفق بود. خطای منبع داده: " + diagnostics.universeError
           : diagnostics.analysisErrorCount > 0
             ? "اسکن کامل نشد؛ بخشی از نمادها به‌دلیل خطای دریافت داده یا تحلیل بررسی نشدند."
             : "اسکن کامل شد؛ در نمادهای بررسی‌شده سیگنال واجد شرایطی پیدا نشد."
@@ -3208,17 +3021,17 @@ async function runAutomaticFuturesAlertScanInternal(env) {
   }
 }
 
-// Owner-only, read-only diagnostics. This path reads public Kraken market data only;
+// Owner-only, read-only diagnostics. This path reads public LBank market data only;
 // it never registers signals, writes KV/DO state, or delivers trading alerts.
 async function runFuturesEntryDiagnostics(env) {
   const startedAt = new Date().toISOString();
-  const universe = await getKrakenFuturesUniverse();
+  const universe = await getLbankFuturesUniverse();
   const analyzed = await mapLimit(
     universe.slice(0, 30),
     FUTURES_CONFIG.CONCURRENCY,
     async ticker => {
       try {
-        const marketData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, [
+        const marketData = await getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, [
           FUTURES_CONFIG.INTERVAL, FUTURES_CONFIG.CONFIRM_INTERVAL, FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL
         ]);
         const oneHour = marketData.candles[FUTURES_CONFIG.INTERVAL];
@@ -3230,7 +3043,7 @@ async function runFuturesEntryDiagnostics(env) {
         if (!Array.isArray(oneHour) || !Array.isArray(fourHour)) {
           throw new Error(marketData.errors?.[FUTURES_CONFIG.INTERVAL] ||
             marketData.errors?.[FUTURES_CONFIG.CONFIRM_INTERVAL] ||
-            "Required Kraken candle data is missing.");
+            "Required LBank candle data is missing.");
         }
         const result = analyzeFuturesSymbol(ticker, oneHour, fourHour, fifteenMinute);
         return {
@@ -3266,7 +3079,7 @@ function formatFuturesEntryDiagnostics(d) {
     "Symbols meeting market-volume requirements: " + d.universeCount,
     "Symbols sampled and analyzed: " + d.sampledCount,
     "",
-    "Kraken Futures 3.8.2 engine analysis result:"
+    "LBank Futures signal engine analysis result:"
   ];
   for (const [stage, count] of Object.entries(d.stageCounts || {})) lines.push("• " + stage + ": " + count);
   lines.push("", "Symbol details:");
@@ -3289,7 +3102,7 @@ async function runFuturesSignalScan(env, options = {}) {
   const startedAt = new Date(started).toISOString();
   let universe;
   try {
-    universe = await getKrakenFuturesUniverse();
+    universe = await getLbankFuturesUniverse();
   } catch (error) {
     const universeError = String(error?.message || error).slice(0, 500);
     const diagnostics = {
@@ -3299,10 +3112,10 @@ async function runFuturesSignalScan(env, options = {}) {
       signalCount: 0, registeredCount: 0,
       delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
       deliveryError: null, universeError,
-      topRejections: [{ reason: "Kraken Futures market universe unavailable; scan safely skipped.", count: 1 }]
+      topRejections: [{ reason: "LBank Futures market universe unavailable; scan safely skipped.", count: 1 }]
     };
     console.error("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-    return { report: "Kraken Futures market data unavailable; no signals generated.", signals: [], diagnostics };
+    return { report: "LBank Futures market data unavailable; no signals generated.", signals: [], diagnostics };
   }
 
   const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
@@ -3310,11 +3123,11 @@ async function runFuturesSignalScan(env, options = {}) {
   const analyzed = await mapLimit(universe, FUTURES_CONFIG.CONCURRENCY, async ticker => {
     try {
       // Reuse the original production candle coordinator/cache path.
-      const marketData = await getKrakenFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
+      const marketData = await getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
       const candles = marketData.candles?.["1h"];
       if (!Array.isArray(candles) || candles.length < 200) {
         throw new Error(marketData.errors?.["1h"] ||
-          "Kraken 1H closed-candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
+          "LBank 1H closed Mark Price candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
       }
       const signal = createKstEma200Signal(ticker, candles);
       return {
@@ -3380,7 +3193,7 @@ async function runFuturesSignalScan(env, options = {}) {
   };
   console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
   const report = [
-    "📡 KST + EMA200 — Kraken Futures Perpetuals",
+    "📡 KST + EMA200 — LBank Linear Perpetuals",
     "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
     "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + universe.length,
     "🟢 LONG: " + diagnostics.longCount,
@@ -3446,7 +3259,7 @@ async function runFuturesSignalsForChat(env, chatId) {
     await sendMessage(env, chatId,
       "🔍 <b>درخواست اسکن دریافت شد</b>\n" +
       "━━━━━━━━━━━━━━━━━━\n\n" +
-      "📊 موتور کراکن در حال بررسی بازار است.\n\n" +
+      "📊 موتور فیوچرز LBank در حال بررسی بازار است.\n\n" +
       "در صورت شناسایی فرصت معتبر، سیگنال مستقیماً در کانال عمومی و VIP منتشر می‌شود.\n\n" +
       "⚡ <b>تریدیار | پایش هوشمند بازار</b>",
       menuForChat(env, chatId),
@@ -3458,7 +3271,7 @@ async function runFuturesSignalsForChat(env, chatId) {
       const d = result.diagnostics || {};
       await sendMessage(env, chatId,
         (d.universeError
-          ? "⚠️ اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال OKX ناموفق بود.\n\nخطا: " + String(d.universeError).slice(0, 500) + "\n\n"
+          ? "⚠️ اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال LBank ناموفق بود.\n\nخطا: " + String(d.universeError).slice(0, 500) + "\n\n"
           : "📊 اسکن فیوچرز به پایان رسید؛ سیگنال معتبری پیدا نشد.\n\n") +
         "نمادهای بررسی‌شده: " + (d.analyzedCount ?? "—") + "\n" +
         "نمادهای دارای شرایط لازم حجم معاملات: " + (d.universeCount ?? "—") + "\n" +
@@ -3567,7 +3380,7 @@ async function mapLimit(items, limit, callback, shouldContinue = () => true) {
 
 // Named exports expose pure strategy functions to Node's offline test suite.
 // They do not add HTTP routes or enable order execution.
-export { FUTURES_CONFIG, mapLimit, passesLongDistanceThreshold, FUTURES_PROVIDER_ORDER, isKrakenPerpetualTicker, normalizeKrakenFuturesUnderlying, getKrakenFuturesUniverse, getKrakenFuturesCandles, calculateAtr, evaluateFuturesEntryFilters, analyzeFuturesSymbol, getFuturesUniverse, getFuturesCandles, tradeResultR, priceChangePercent, tradeOutcomePercent, targetReached, stopReached, getNewClosedFuturesCandles, ensureTradeTrackingCheckpoint, isValidFuturesSignalLevels, sendAndArchiveFuturesSignal, publishSignalToArchive, deliverFuturesSignalAlerts };
+export { FUTURES_CONFIG, mapLimit, passesLongDistanceThreshold, FUTURES_PROVIDER_ORDER, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles, calculateAtr, evaluateFuturesEntryFilters, analyzeFuturesSymbol, getFuturesUniverse, getFuturesCandles, tradeResultR, priceChangePercent, tradeOutcomePercent, targetReached, stopReached, getNewClosedFuturesCandles, ensureTradeTrackingCheckpoint, isValidFuturesSignalLevels, sendAndArchiveFuturesSignal, publishSignalToArchive, deliverFuturesSignalAlerts };
 // Experimental futures signal engine validation branch; Telegram and UI handlers remain from main.
 
 // Re-run the pinned comparison harness after switching to the current TP lifecycle.

@@ -1,4 +1,4 @@
-name: Aurum XAUT USD 1Y Kraken Backtest
+name: Aurum XAUT USD 1Y isolated backtest
 on:
   push:
     branches:

@@ -30,7 +30,7 @@ jobs:
       - name: Run existing Futures alert formatting tests
         run: node --test scripts/futures-alerts.test.mjs
       - name: Run existing KST and direction-policy tests
-        run: node --test scripts/kst-ema200-engine.test.mjs scripts/signal-direction-policy.test.mjs scripts/kraken-kst-market-data.test.mjs
+        run: node --test scripts/kst-ema200-engine.test.mjs scripts/signal-direction-policy.test.mjs scripts/lbank-kst-market-data.test.mjs
       - name: Build Worker without deploying
         run: npx wrangler deploy --dry-run --outdir /tmp/gold-worker-dry-run
       - name: Verify live LBank XAUT 2H and 4H market data

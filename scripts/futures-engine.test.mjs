@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {
   FUTURES_CONFIG,
   SignalDeliveryCoordinator,
-  isKrakenPerpetualTicker,
+  isLbankLinearPerpetualTicker,
   calculateAtr,
   evaluateFuturesEntryFilters,
   analyzeFuturesSymbol,
-  getKrakenFuturesCandles,
-  getKrakenFuturesUniverse,
+  getLbankFuturesCandles,
+  getLbankFuturesUniverse,
   mapLimit
 } from "../src/index.js";
 
@@ -197,20 +197,20 @@ test("v3.8.2 configuration is preserved",()=>{
 });
 
 
-test("Kraken universe is not truncated by a fixed symbol count",async()=>{
+test("LBank universe is dynamically discovered and not truncated by a fixed symbol count",async()=>{
   const originalFetch=globalThis.fetch;
-  const tickers=Array.from({length: 30},(_,i)=>({
-    tag:"perpetual",symbol:`PF_TEST${String(i).padStart(2,"0")}USD`,
-    volumeQuote:10_000_000+i,last:100+i,suspended:false
-  }));
-  globalThis.fetch=async url=>{
-    assert.match(String(url),/derivatives\/api\/v3\/tickers/);
-    return new Response(JSON.stringify({tickers}),{status:200});
+  const tickers=Array.from({length:30},(_,i)=>({s:`TEST${String(i).padStart(2,"0")}USDT`,c:String(100+i),u:String(10_000_000+i),p:"0.01",f:"0.0001"}));
+  const contracts=tickers.map(t=>({symbol:t.s,category:"linear",state:1,status:"online"}));
+  globalThis.fetch=async(url,options)=>{
+    assert.match(String(url),/openapi\.lbank\.com\/api\/v3\/market\//);
+    assert.equal(JSON.parse(options.body).category,"linear");
+    return new Response(JSON.stringify({code:200,data:{list:String(url).endsWith("tickers-full")?tickers:contracts}}),{status:200});
   };
   try{
-    const universe=await getKrakenFuturesUniverse();
+    const universe=await getLbankFuturesUniverse();
     assert.equal(universe.length,30);
-    assert.equal(universe[0].symbol,"PF_TEST29USD");
+    assert.equal(universe[0].symbol,"TEST29USDT");
+    assert.equal(universe[0].exchange,"LBank");
   }finally{globalThis.fetch=originalFetch;}
 });
 
@@ -226,12 +226,11 @@ test("mapLimit stops assigning new symbols when the safe time budget ends",async
   assert.equal(results[3],undefined);
 });
 
-test("Kraken perpetual filter accepts only liquid PI/PF USD perpetuals",()=>{
-  assert.equal(isKrakenPerpetualTicker({tag:"perpetual",symbol:"PF_XBTUSD",volumeQuote:8_000_000,last:50_000}),true);
-  assert.equal(isKrakenPerpetualTicker({tag:"month",symbol:"PF_XBTUSD",volumeQuote:8_000_000,last:50_000}),false);
-  assert.equal(isKrakenPerpetualTicker({tag:"perpetual",symbol:"BTC/USD",volumeQuote:8_000_000,last:50_000}),false);
-  assert.equal(isKrakenPerpetualTicker({tag:"perpetual",symbol:"PF_XBTUSD",volumeQuote:1_000_000,last:50_000}),true);
-  assert.equal(isKrakenPerpetualTicker({tag:"perpetual",symbol:"PF_XBTUSD",volumeQuote:999_999,last:50_000}),false);
+test("LBank ticker filter accepts only liquid USDT linear perpetuals",()=>{
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"8000000"}),true);
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSD",c:"50000",u:"8000000"}),false);
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"1000000"}),false);
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"0",u:"8000000"}),false);
 });
 
 test("ATR rejects insufficient candles and calculates positive volatility",()=>{
@@ -453,17 +452,15 @@ test("HIGH_RISK rejects quote volume below the 1M USD safety floor",()=>{
   assert.equal(result.entryDiagnostics.minimumHighRiskQuoteVolume,1_000_000);
 });
 
-test("Kraken universe includes symbols above 1M USD for HIGH_RISK evaluation",async()=>{
+test("LBank universe includes symbols above the configured high-risk turnover floor",async()=>{
   const originalFetch=globalThis.fetch;
-  const tickers=[
-    {tag:"perpetual",symbol:"PF_TESTLOWUSD",volumeQuote:2_000_000,last:10,suspended:false},
-    {tag:"perpetual",symbol:"PF_TESTDEADUSD",volumeQuote:999_999,last:10,suspended:false}
-  ];
-  globalThis.fetch=async()=>new Response(JSON.stringify({tickers}),{status:200});
-  try {
-    const universe=await getKrakenFuturesUniverse();
-    assert.deepEqual(universe.map(x=>x.symbol),["PF_TESTLOWUSD"]);
-  } finally { globalThis.fetch=originalFetch; }
+  const tickers=[{s:"TESTLOWUSDT",c:"10",u:"2000000"},{s:"TESTDEADUSDT",c:"10",u:"999999"}];
+  const contracts=tickers.map(t=>({symbol:t.s,category:"linear",state:1,status:"online"}));
+  globalThis.fetch=async url=>new Response(JSON.stringify({code:200,data:{list:String(url).endsWith("tickers-full")?tickers:contracts}}),{status:200});
+  try{
+    const universe=await getLbankFuturesUniverse();
+    assert.deepEqual(universe.map(x=>x.symbol),["TESTLOWUSDT"]);
+  }finally{globalThis.fetch=originalFetch;}
 });
 
 test("HIGH_RISK rejects relative volume below 0.3x",()=>{
@@ -542,23 +539,25 @@ test("risk distance outside the original 0.2%-8% band is rejected",()=>{
   assert.ok(result.rejected || result.eligible===false);
 });
 
-test("Kraken candle loader excludes the currently forming candle",async()=>{
+test("LBank candle loader excludes the currently forming Mark Price candle",async()=>{
   const originalFetch=globalThis.fetch;
   const now=Date.now(),hour=60*60*1000;
-  globalThis.fetch=async url=>{
-    assert.match(String(url),/api\/charts\/v1\/trade\/PF_TESTUSD\/1h/);
-    return new Response(JSON.stringify({candles:[
-      {time:now-3*hour,open:100,high:102,low:99,close:101,volume:20},
-      {time:now-2*hour,open:101,high:103,low:100,close:102,volume:30},
-      {time:now-hour/2,open:102,high:104,low:101,close:103,volume:40}
-    ]}),{status:200});
+  globalThis.fetch=async(url,options)=>{
+    assert.match(String(url),/openapi\.lbank\.com\/api\/v3\/market\/kline/);
+    const body=JSON.parse(options.body);
+    assert.equal(body.category,"linear");
+    assert.equal(body.symbol,"TESTUSDT");
+    return new Response(JSON.stringify({code:200,data:{list:[
+      {timestamp:String(now-3*hour),open:"100",high:"102",low:"99",close:"101",qty:"20"},
+      {timestamp:String(now-2*hour),open:"101",high:"103",low:"100",close:"102",qty:"30"},
+      {timestamp:String(now-hour/2),open:"102",high:"104",low:"101",close:"103",qty:"40"}
+    ]}}),{status:200});
   };
   try{
-    const candles=await getKrakenFuturesCandles("PF_TESTUSD","1h");
+    const candles=await getLbankFuturesCandles("TESTUSDT","1h");
     assert.deepEqual(candles.map(x=>x.close),[101,102]);
   }finally{globalThis.fetch=originalFetch;}
 });
-
 
 test("entry drift filter rejects a stale candle-close entry",()=>{
   const {ticker,oneHour,fifteenMinute}=makeSetup("LONG");

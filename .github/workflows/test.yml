@@ -13,10 +13,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - name: Check Worker syntax
+        run: npm run check
+      - name: Run LBank-only market-data and both-engine regression tests
+        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs scripts/futures-alerts.test.mjs scripts/signal-direction-policy.test.mjs
+      - name: Live LBank linear-perpetual smoke test (no deployment)
+        run: node scripts/lbank-market-data-smoke.mjs
       - run: npm test
-      - name: Replay reference ZEC signal at 2026-11-19 23:30 Iran time
-        env:
-          ZEC_KRAKEN_SYMBOL: PF_ZECUSD
-          ZEC_SIGNAL_ENTRY: "902.69"
-          ZEC_SIGNAL_TIME: "2026-11-19T20:00:00Z"
-        run: node scripts/replay-zec-signal-2026-11-19.mjs

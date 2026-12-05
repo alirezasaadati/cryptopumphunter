@@ -1,0 +1,40 @@
+name: LBank-only market data validation
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - ".github/workflows/lbank-market-data-validation.yml"
+      - "package.json"
+      - "package-lock.json"
+  push:
+    branches:
+      - "experiment/lbank-only-market-data"
+    paths:
+      - "src/**"
+      - "scripts/**"
+      - ".github/workflows/lbank-market-data-validation.yml"
+      - "package.json"
+      - "package-lock.json"
+  workflow_dispatch:
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Check Worker syntax
+        run: npm run check
+      - name: Run LBank futures, gold, coordinator and strategy regression tests
+        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs scripts/futures-alerts.test.mjs scripts/signal-direction-policy.test.mjs
+      - name: Build Worker without deployment
+        run: npx wrangler deploy --dry-run --outdir /tmp/lbank-worker-dry-run
+      - name: Smoke-test LBank linear perpetual universe and candles
+        run: node scripts/lbank-market-data-smoke.mjs
