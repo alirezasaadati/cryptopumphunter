@@ -241,7 +241,7 @@ export function formatGoldSignalMessage(signal) {
     "",
     `🔸<b>نقطه ورود : ${price(signal.entry)}</b>`,
     "",
-    `<b>🎯 تارگت 1 : ${price(signal.target)}</b>`,
+    `<b>🎯 تارگت نهایی (2R) : ${price(signal.target)}</b>`,
     "",
     `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
   ].join("\n");
