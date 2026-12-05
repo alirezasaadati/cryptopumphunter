@@ -244,5 +244,5 @@ export function formatGoldSignalMessage(signal) {
     `<b>🎯 تارگت 1 : ${price(signal.target)}</b>`,
     "",
     `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
-  ].join("\\n");
+  ].join("\n");
 }
