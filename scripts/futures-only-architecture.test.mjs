@@ -3,30 +3,45 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+const gold = await readFile(new URL("../src/gold-engine.js", import.meta.url), "utf8");
 
-test("Gold HTF Point-1 is the only active signal engine", () => {
+test("Price Action and Gold are the only active signal engines", () => {
   assert.ok(source.includes('from "./gold-engine.js"'));
+  assert.ok(source.includes('from "./price-action-engine.js"'));
+  assert.ok(source.includes("analyzePriceAction"));
+  assert.ok(source.includes("async function runPriceActionEngineScan(env)"));
   assert.ok(source.includes("async function runGoldEngineScan(env)"));
-  assert.ok(source.includes("fetchGoldShortSignal(timeframe)"));
-  assert.ok(source.includes("return await runGoldEngineScan(env)"));
+  assert.ok(source.includes("runPriceActionEngineScan(env),"));
+  assert.ok(source.includes("runGoldEngineScan(env)"));
   for (const removed of ["kst-ema200", "createKstEma200Signal", "KST_EMA200_SCAN_DIAGNOSTICS",
-    "runFuturesSignalScan", "runFuturesSignalsForChat", "runFuturesEntryDiagnostics",
-    "price-action-engine", "analyzePriceAction", "resolvePriceActionSignals"]) {
+    "runFuturesSignalScan", "runFuturesSignalsForChat", "runFuturesEntryDiagnostics"]) {
     assert.equal(source.includes(removed), false, "removed engine reference remains: " + removed);
   }
   assert.ok(source.includes("ctx.waitUntil(runAutomaticFuturesAlertScan(env))"));
 });
 
-test("Gold engine keeps its independent lock and publication path", () => {
-  const start = source.indexOf("async function runGoldEngineScan");
+test("Price Action uses LBank candles and has an independent scan lock", () => {
+  const start = source.indexOf("async function runPriceActionEngineScan");
   const end = source.indexOf("\nasync function runAutomaticFuturesAlertScan", start);
   assert.ok(start >= 0 && end > start);
-  const gold = source.slice(start, end);
-  assert.ok(gold.includes("global:gold-engine-scan-lock"));
-  assert.ok(gold.includes("formatGoldSignalMessage(signal)"));
-  assert.ok(gold.includes("GOLD_ENGINE_SIGNAL_RESULT"));
-  assert.equal(gold.includes("KST"), false);
-  assert.equal(gold.includes("EMA200"), false);
+  const pa = source.slice(start, end);
+  assert.ok(pa.includes('getLbankFuturesUniverse()'));
+  assert.ok(pa.includes('"15m"'));
+  assert.ok(pa.includes('"1h"'));
+  assert.ok(pa.includes('"4h"'));
+  assert.ok(pa.includes("global:price-action-scan-lock"));
+  assert.ok(pa.includes("formatPriceActionSignalMessage(publishable)"));
+  assert.ok(pa.includes("PRICE_ACTION_SCAN_SUMMARY"));
+});
+
+test("Gold engine retains its existing source and independent publication path", () => {
+  assert.ok(source.includes("global:gold-engine-scan-lock"));
+  assert.ok(source.includes("fetchGoldShortSignal(timeframe)"));
+  assert.ok(source.includes("formatGoldSignalMessage(signal)"));
+  assert.match(gold, /TARGET_R = 2/);
+  assert.match(gold, /export async function fetchGoldShortSignal/);
+  assert.match(gold, /Gold HTF Point-1 Short/);
+  assert.equal(gold.includes("price-action"), false);
 });
 
 test("LBank is the only configured futures data provider", () => {

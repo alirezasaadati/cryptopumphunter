@@ -22,8 +22,8 @@ jobs:
         run: npm run check
       - name: Test Telegram futures alert formatting
         run: node --test scripts/futures-alerts.test.mjs
-      - name: Test Gold HTF Point-1 engine
-        run: node --test scripts/gold-engine.test.mjs scripts/signal-direction-policy.test.mjs scripts/lbank-kst-market-data.test.mjs
+      - name: Test Gold and Price Action engines
+        run: node --test scripts/gold-engine.test.mjs scripts/price-action-engine.test.mjs scripts/signal-direction-policy.test.mjs scripts/lbank-kst-market-data.test.mjs
       # Production APP_KV binding is aligned with the Worker account's existing namespace.
 # The full suite remains visible as a diagnostic, but unrelated existing failures
       # must not block this isolated message-format-only deployment.
