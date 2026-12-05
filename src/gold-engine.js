@@ -226,20 +226,23 @@ export async function fetchGoldShortSignal(timeframe, options = {}) {
 }
 
 export function formatGoldSignalMessage(signal) {
-  const price = value => Number(value).toLocaleString("en-US", {
-    minimumFractionDigits: 2, maximumFractionDigits: 5
-  });
+  const price = value => {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "—";
+    const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
+    return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
+  };
   return [
-    "🟡 <b>موتور طلا | سیگنال معتبر</b>",
+    "⚪ <b>سیگنال معتبر (موتور طلا)</b>",
     "",
-    "نماد: <b>XAUTUSDT</b>",
-    "جهت: 🔴 <b>شورت / Short</b>",
-    `تایم‌فریم: <b>${signal.timeframe.toUpperCase()}</b>`,
+    "نماد: <b>XAUT</b>",
     "",
-    `ورود: <b>${price(signal.entry)}</b>`,
-    `حد ضرر: <b>${price(signal.stop)}</b>`,
-    `هدف (${signal.targetR}R): <b>${price(signal.target)}</b>`,
+    "<b>جهت: 🔴 شورت / Short</b>",
     "",
-    "<i>موتور مستقل طلا | LBank Mark Price</i>"
+    `🔸<b>نقطه ورود : ${price(signal.entry)}</b>`,
+    "",
+    `<b>🎯 تارگت 1 : ${price(signal.target)}</b>`,
+    "",
+    `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
   ].join("\n");
 }
