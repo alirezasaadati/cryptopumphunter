@@ -96,6 +96,26 @@ function bestSwing(swings, side, beforeIndex=Infinity) {
   return [...list].reverse().find(x=>x.index<beforeIndex) || null;
 }
 function lastClosed(candles) { return candles[candles.length-1]; }
+function recentDirectionalCandle(candles, side, afterTime, maxBars=4) {
+  const start=Math.max(0,candles.length-maxBars);
+  for(let i=candles.length-1;i>=start;i--) {
+    const c=candles[i];
+    if(c.time>=afterTime && candleDirection(c)===side) return c;
+  }
+  return null;
+}
+function recentRetestCandle(candles, side, level, afterTime, maxBars=8) {
+  const start=Math.max(0,candles.length-maxBars);
+  for(let i=candles.length-1;i>=start;i--) {
+    const c=candles[i];
+    if(c.time<afterTime || candleDirection(c)!==side) continue;
+    const retested=side==="LONG"
+      ? c.low<=level*(1+PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close>level
+      : c.high>=level*(1-PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close<level;
+    if(retested) return c;
+  }
+  return null;
+}
 function findRecentBreakout(oneHour, swings, maxBars = 3) {
   // Evaluate each possible breakout against levels that were already confirmed
   // BEFORE that candle. Using the latest swings from the full series can leak
@@ -118,9 +138,11 @@ function scoreBase(...checks) { return Math.min(98, 60+checks.filter(Boolean).le
 
 function structureStrategy({symbol, oneHour, fourHour, fifteenMin}) {
   const s1=describeStructure(oneHour), s4=describeStructure(fourHour);
-  const swings=findSwings(oneHour), trigger=lastClosed(fifteenMin);
+  const swings=findSwings(oneHour);
   const breakout=findRecentBreakout(oneHour,swings,3);
-  if (!breakout || candleDirection(trigger)!==breakout.side) return null;
+  if (!breakout) return null;
+  const trigger=recentDirectionalCandle(fifteenMin,breakout.side,breakout.time+3_600_000,4);
+  if (!trigger) return null;
   const side=breakout.side;
   const swing=bestSwing(swings,side,breakout.index);
   if (!swing) return null;
@@ -150,16 +172,13 @@ function rejectionStrategy({symbol, oneHour, fourHour, fifteenMin}) {
 }
 
 function breakoutRetestStrategy({symbol, oneHour, fourHour, fifteenMin}) {
-  const swings=findSwings(oneHour), c=lastClosed(fifteenMin);
+  const swings=findSwings(oneHour);
   const breakout=findRecentBreakout(oneHour,swings,4);
   if (!breakout) return null;
   const side=breakout.side, level=breakout.level;
   const breakoutClosedAt=breakout.time+3_600_000;
-  if (c.time<breakoutClosedAt) return null;
-  const retested=side==="LONG"
-    ? c.low<=level*(1+PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close>level && candleDirection(c)==="LONG"
-    : c.high>=level*(1-PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close<level && candleDirection(c)==="SHORT";
-  if (!retested) return null;
+  const c=recentRetestCandle(fifteenMin,side,level,breakoutClosedAt,8);
+  if (!c) return null;
   const pad=levelBuffer(fifteenMin,c.close);
   return makePlan({symbol,side,strategyId:"breakout_retest",strategyName:"شکست و پولبک",score:scoreBase(true,true,Math.abs(c.close-level)/level<0.01),reason:"شکست تثبیت‌شده سطح 1H طی چهار کندل اخیر، بازآزمایی بعدی سطح و بسته‌شدن 15M در جهت شکست",entry:c.close,invalidation:side==="LONG"?Math.min(c.low,level)-pad:Math.max(c.high,level)+pad,context:{level,breakoutTime:breakout.time,triggerTime:c.time}});
 }
@@ -189,9 +208,9 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
     if (!high || !low) return "سقف و کف نوسانی تأییدشده برای تشخیص شکست در 1H کافی نیست.";
     const breakout = findRecentBreakout(oneHour,swings,3);
     if (!breakout) return "در سه کندل بسته‌شده اخیر 1H شکست تازه‌ای بالای آخرین سقف یا پایین آخرین کف رخ نداده است.";
-    if (candleDirection(trigger) !== breakout.side) return breakout.side === "LONG"
-      ? "شکست صعودی تازه 1H رخ داده، اما آخرین کندل بسته‌شده 15M صعودی نیست."
-      : "شکست نزولی تازه 1H رخ داده، اما آخرین کندل بسته‌شده 15M نزولی نیست.";
+    if (!recentDirectionalCandle(fifteenMin,breakout.side,breakout.time+3_600_000,4)) return breakout.side === "LONG"
+      ? "شکست صعودی تازه 1H رخ داده، اما در چهار کندل بسته‌شده 15M پس از شکست، تأیید صعودی وجود ندارد."
+      : "شکست نزولی تازه 1H رخ داده، اما در چهار کندل بسته‌شده 15M پس از شکست، تأیید نزولی وجود ندارد.";
     return "شکست شناسایی شده، اما نقطه ابطال معتبر برای تعیین حد ضرر پیدا نشد یا ریسک خارج از محدوده 0.15٪ تا 6٪ است.";
   }
 
@@ -219,11 +238,8 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
     const breakout = findRecentBreakout(oneHour,swings,4);
     if (!breakout) return "در چهار کندل بسته‌شده اخیر 1H شکست تازه سقف/کف تأیید نشده است.";
     if (trigger.time < breakout.time + 3_600_000) return "شکست 1H رخ داده، اما هنوز کندل 15M پس از بسته‌شدن کندل شکست تشکیل نشده است.";
-    const retested = breakout.side === "LONG"
-      ? trigger.low <= breakout.level * (1 + PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close > breakout.level
-      : trigger.high >= breakout.level * (1 - PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close < breakout.level;
-    if (!retested) return "شکست 1H رخ داده، اما آخرین کندل 15M سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
-    if (candleDirection(trigger) !== breakout.side) return "بازآزمایی سطح دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
+    if (!recentRetestCandle(fifteenMin,breakout.side,breakout.level,breakout.time+3_600_000,8))
+      return "شکست 1H رخ داده، اما در هشت کندل بسته‌شده 15M پس از شکست، پولبک معتبر همراه با بسته‌شدن هم‌جهت پیدا نشد.";
     return "شکست و پولبک دیده شده، اما حد ضرر معتبر با ریسک مجاز ساخته نشده است.";
   }
 
