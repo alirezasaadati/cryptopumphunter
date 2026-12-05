@@ -19,16 +19,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Download archived XAUT 5m dataset
+      - name: Fetch one-year gold and crypto 5m futures candles
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          mkdir -p data
-          gh run download 47491351808 -R "$GITHUB_REPOSITORY" -n lbank-xautusdt-5m-365d -D data/xaut-archive
-          find data/xaut-archive -type f -maxdepth 3 -print
-          cd data/xaut-archive
-          zip -qr ../lbank-xaut.zip .
-          cd ../..
+          BACKTEST_DAYS: "365"
+          LBANK_SYMBOLS: XAUTUSDT,BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,LTCUSDT
+        run: node scripts/fetch-lbank-multi-5m.mjs
       - name: Run EMA8 Fibonacci comparison backtest
         env:
           FEE_PER_SIDE: "0.0005"
