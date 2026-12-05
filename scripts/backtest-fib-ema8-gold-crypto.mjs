@@ -43,36 +43,26 @@ async function loadBinance(symbol) {
   return {symbol,exchange:"Binance Spot",candles:out,requests:calls};
 }
 
-async function loadXaut() {
-  const {execFileSync}=await import("node:child_process");
-  execFileSync("unzip",["-o","data/lbank-xaut.zip","-d","data/xaut"],{stdio:"inherit"});
-  const {readdir}=await import("node:fs/promises");
-  async function findCsv(dir){
-    for(const ent of await readdir(dir,{withFileTypes:true})){
-      const p=dir+"/"+ent.name;
-      if(ent.isDirectory()){const x=await findCsv(p);if(x)return x;}
-      else if(ent.name.toLowerCase().endsWith(".csv")) return p;
+async function loadMarkets() {
+  const manifest=JSON.parse(await readFile("artifacts/market-data/manifest.json","utf8"));
+  const markets=[];
+  for(const item of manifest.results.filter(x=>!x.error)){
+    const raw=(await readFile("artifacts/market-data/"+item.symbol.toLowerCase()+"-5m.csv","utf8")).trim().split(/\\r?\\n/);
+    raw.shift();
+    const candles=[];
+    for(const line of raw){
+      const a=line.split(",");
+      const c={time:+a[0],open:+a[2],high:+a[3],low:+a[4],close:+a[5],volume:+a[6]};
+      if(c.time>=START&&c.time<END&&[c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.low>0&&c.high>=c.low)candles.push(c);
     }
-    return null;
+    candles.sort((a,b)=>a.time-b.time);
+    if(candles.length<10000){console.log("Skipping "+item.symbol+": insufficient bars "+candles.length);continue;}
+    markets.push({symbol:item.symbol,exchange:"LBank Linear Futures Mark Price",candles,requests:0});
   }
-  const path=await findCsv("data/xaut");
-  if(!path) throw new Error("XAUT artifact contains no CSV");
-  const raw=(await readFile(path,"utf8")).trim().split(/\r?\n/);
-  const head=raw.shift().split(",").map(x=>x.trim().toLowerCase());
-  const idx=(names)=>head.findIndex(x=>names.includes(x));
-  const ti=idx(["timestamp","time","ts","open_time","opentime","date"]);
-  const oi=idx(["open","o"]),hi=idx(["high","h"]),li=idx(["low","l"]),ci=idx(["close","c"]),vi=idx(["volume","vol","v"]);
-  if([ti,oi,hi,li,ci].some(x=>x<0)) throw new Error("Unrecognized XAUT CSV header: "+head.join(","));
-  const candles=[];
-  for(const line of raw){const a=line.split(",");let t=Number(a[ti]);if(t<1e12)t*=1000;
-    const c={time:t,open:+a[oi],high:+a[hi],low:+a[li],close:+a[ci],volume:vi>=0?+a[vi]:0};
-    if(c.time>=START&&c.time<END&&[c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.low>0&&c.high>=c.low)candles.push(c);
-  }
-  candles.sort((a,b)=>a.time-b.time);
-  if(candles.length<10000) throw new Error("Insufficient XAUT candles: "+candles.length);
-  return {symbol:"XAUTUSDT",exchange:"LBank Spot",candles,requests:0};
+  if(!markets.some(x=>x.symbol==="XAUTUSDT"))throw new Error("XAUTUSDT missing from fetched LBank market data");
+  if(markets.length<2)throw new Error("Need gold plus at least one crypto market");
+  return markets;
 }
-
 function ema(values,period){const k=2/(period+1),out=Array(values.length).fill(null);let v=null;
   for(let i=0;i<values.length;i++){v=v===null?values[i]:values[i]*k+v*(1-k);out[i]=v;}return out;}
 function pivots(c,left=3,right=3){
@@ -159,9 +149,8 @@ function summarize(rows,target){
 }
 async function main(){
   await mkdir("artifacts",{recursive:true});
-  const markets=[await loadXaut()];
-  for(const s of SYMBOLS){console.log("Loading Binance",s);markets.push(await loadBinance(s));}
-  const all=[];const summary=[];
+  const markets=await loadMarkets();
+  const all=[],summary=[];
   for(const m of markets){
     console.log("Backtesting",m.symbol,m.candles.length);
     const r=evaluate(m);all.push(...r.trades);
@@ -170,20 +159,20 @@ async function main(){
       summary.push({symbol:r.symbol,exchange:r.exchange,side,target:"TP2",...summarize(rows,"tp2")});}
   }
   const keys=Object.keys(all[0]??{symbol:"",side:""});
-  const csv=(arr,cols)=>[cols.join(","),...arr.map(x=>cols.map(k=>JSON.stringify(x[k]??"")).join(","))].join("\n");
+  const csv=(arr,cols)=>[cols.join(","),...arr.map(x=>cols.map(k=>JSON.stringify(x[k]??"")).join(","))].join("\\n");
   await writeFile("artifacts/fib-ema8-trades.csv",csv(all,keys));
   await writeFile("artifacts/fib-ema8-comparison.csv",csv(summary,Object.keys(summary[0]??{})));
-  const report={strategy:"EMA8 + Fibonacci 38.2-61.8 pullback / -50 & -100 extensions",period:{start:new Date(START).toISOString(),end:new Date(END).toISOString()},
-    rules:{trend:"close vs EMA8 and EMA8 slope over 3 bars",swing:"confirmed 3-left/3-right pivots, latest impulse in trend direction",entry:"pullback candle within 38.2-61.8 zone; short requires bullish candle, long requires bearish candle; next bar open",stop:"prior impulse extreme beyond retracement zone",targets:"extension 50% and 100% beyond impulse end",ambiguousBar:"stop checked before target",positionManagement:"TP1 and TP2 tested as separate all-out scenarios; no invented partial allocation"},
-    costs:{feePerSide:FEE,slippagePerSide:SLIPPAGE},markets:markets.map(m=>({symbol:m.symbol,exchange:m.exchange,candles:m.candles.length,first:new Date(m.candles[0].time).toISOString(),last:new Date(m.candles.at(-1).time).toISOString()})),summary,tradeCount:all.length};
+  const report={strategy:"EMA8 + Fibonacci retracement 38.2-61.8 and -50/-100 extensions",period:{start:new Date(START).toISOString(),end:new Date(END).toISOString()},
+    rules:{trend:"close relative to EMA8 plus EMA8 slope over 3 closed bars",swing:"confirmed alternating 3-left/3-right pivots, latest impulse in trend direction",entry:"price returns to 38.2-61.8 zone; short requires bullish pullback candle, long requires bearish pullback candle; enter next bar open",stop:"beyond prior impulse swing extreme",targets:"TP1 50% extension and TP2 100% extension beyond end of impulse",sameCandle:"stop checked before target",management:"TP1 and TP2 reported as separate all-out scenarios; no arbitrary partial allocation"},
+    costs:{feePerSide:FEE,slippagePerSide:SLIPPAGE},dataSource:"LBank linear futures 5m mark-price candles",markets:markets.map(m=>({symbol:m.symbol,exchange:m.exchange,candles:m.candles.length,first:new Date(m.candles[0].time).toISOString(),last:new Date(m.candles.at(-1).time).toISOString()})),summary,tradeCount:all.length};
   await writeFile("artifacts/fib-ema8-report.json",JSON.stringify(report,null,2));
-  await writeFile("artifacts/fib-ema8-report.md","# EMA8 + Fibonacci — Gold vs Crypto\n\n"+
-    "Period: "+report.period.start+" → "+report.period.end+"\n\n"+
-    "Rules and assumptions:\n"+Object.entries(report.rules).map(([k,v])=>"- "+k+": "+v).join("\n")+
-    "\n\nCosts: "+JSON.stringify(report.costs)+"\n\n"+
-    "| Symbol | Side | Target | Trades | Win % | Net R | PF | Max DD R |\n|---|---|---:|---:|---:|---:|---:|---:|\n"+
-    summary.map(x=>`| ${x.symbol} | ${x.side} | ${x.target} | ${x.trades} | ${x.winRatePct.toFixed(1)} | ${x.netR.toFixed(2)} | ${x.profitFactor===null?"—":x.profitFactor.toFixed(2)} | ${x.maxDrawdownR.toFixed(2)} |`).join("\n"));
+  await writeFile("artifacts/fib-ema8-report.md","# EMA8 + Fibonacci — Gold vs Crypto\\n\\nPeriod: "+report.period.start+" → "+report.period.end+"\\n\\n"+
+    "Entry rule: pullback candle inside 38.2%-61.8%; bullish pullback candle for shorts, bearish for longs; entry at next bar open.\\n"+
+    "Stop: beyond impulse swing extreme. TP1: 50% extension. TP2: 100% extension. Stop-first same-candle assumption.\\n"+
+    "Fees/side: "+FEE+"; slippage/side: "+SLIPPAGE+".\\n\\n"+
+    "| Symbol | Side | Target | Trades | Wins | Win % | Net R | PF | Max DD R |\\n|---|---|---:|---:|---:|---:|---:|---:|---:|\\n"+
+    summary.map(x=>`| ${x.symbol} | ${x.side} | ${x.target} | ${x.trades} | ${x.wins} | ${x.winRatePct.toFixed(1)} | ${x.netR.toFixed(2)} | ${x.profitFactor===null?"—":x.profitFactor.toFixed(2)} | ${x.maxDrawdownR.toFixed(2)} |`).join("\\n"));
   console.log("BACKTEST COMPLETE. Trades:",all.length);
-  console.log(report.summary);
+  console.log(JSON.stringify(summary,null,2));
 }
 main().catch(e=>{console.error(e);process.exit(1);});
