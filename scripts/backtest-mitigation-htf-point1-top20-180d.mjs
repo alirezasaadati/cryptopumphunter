@@ -38,7 +38,9 @@ function run(symbol,raw,start,end){
 function summary(rows){const closed=rows.filter(x=>x.exitReason!=="OPEN"),open=rows.filter(x=>x.exitReason==="OPEN"),wins=closed.filter(x=>x.netR>0),loss=closed.filter(x=>x.netR<=0),gp=wins.reduce((s,x)=>s+x.netR,0),gl=-loss.reduce((s,x)=>s+x.netR,0);return {signals:rows.length,closed:closed.length,open:open.length,wins:wins.length,losses:loss.length,winRatePct:closed.length?+(100*wins.length/closed.length).toFixed(2):null,realizedNetR:+closed.reduce((s,x)=>s+x.netR,0).toFixed(2),openUnrealizedNetR:+open.reduce((s,x)=>s+x.netR,0).toFixed(2),profitFactor:gl?+(gp/gl).toFixed(3):null};}
 await fs.mkdir(OUT,{recursive:true});
 const manifest=JSON.parse(await fs.readFile(path.join(INPUT,"manifest.json"),"utf8"));
-if(!SYMBOLS.length)SYMBOLS=manifest.requestedSymbols||[];
+if(!SYMBOLS.length)SYMBOLS=manifest.requestedSymbols||manifest.symbols||((manifest.results||[]).filter(x=>!x.error).map(x=>x.symbol));
+if(!SYMBOLS.length)throw new Error("No symbols found in market-data manifest; refusing to publish an empty backtest.");
+console.log("BACKTEST_UNIVERSE "+JSON.stringify(SYMBOLS));
 const end=Math.floor(Date.now()/300000)*300000,start=end-DAYS*86400000,all=[],perSymbol=[],failures=[];
 for(const symbol of SYMBOLS){try{const raw=parseCsv(await fs.readFile(path.join(INPUT,symbol.toLowerCase()+"-5m.csv"),"utf8"));const r=run(symbol,raw,start,end);all.push(...r.trades);perSymbol.push({symbol,...summary(r.trades),diagnostics:r.diag});console.log(symbol+" "+JSON.stringify(perSymbol.at(-1)));}catch(e){failures.push({symbol,error:e.message});console.error("FAILED "+symbol+" "+e.message);}}
 const btc=all.filter(x=>x.symbol==="BTCUSDT"),alts=all.filter(x=>x.symbol!=="BTCUSDT");
