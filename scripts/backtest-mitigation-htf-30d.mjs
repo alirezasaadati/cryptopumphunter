@@ -84,7 +84,7 @@ function runSymbol(symbol,hourly,windowStart,windowEnd){
     }
     if(confirm<0)continue; diagnostics.retestFound++;
     const entryIndex=confirm+1, entry=c[entryIndex].open, stop=ev.side==="SHORT"?ev.point1.p:ev.point1.p;
-    const risk=ev.side==="SHORT"?stop-entry:entry-stop;if(!(risk>0))continue;
+    const risk=ev.side==="SHORT"?stop-entry:entry-stop;if(!(risk>0)){diagnostics.riskInvalid=(diagnostics.riskInvalid||0)+1;if((diagnostics.riskSamples||[]).length<10)(diagnostics.riskSamples||(diagnostics.riskSamples=[])).push({side:ev.side,entry,stop,point1Time:new Date(c[ev.point1.i].timestamp).toISOString()});continue;} diagnostics.riskValid=(diagnostics.riskValid||0)+1;
     const target=ev.side==="SHORT"?entry-RR*risk:entry+RR*risk;
     const entryTime=c[entryIndex].timestamp;
     if(entryTime<windowStart||entryTime>=windowEnd)continue; diagnostics.entryInWindow++;
