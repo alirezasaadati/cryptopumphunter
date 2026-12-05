@@ -34,11 +34,13 @@ function trendSeries(c,method,htf){
  const e=ema(c.map(x=>x.close),EMA_PERIOD);
  if(method==="EMA") return c.map((x,i)=>e[i]===null?0:(x.close>e[i]?1:x.close<e[i]?-1:0));
  if(method==="STRUCTURE"){
-  const {hi,lo}=pivots(c),out=Array(c.length).fill(0);let a=0,b=0,ih=0,il=0;
+  const {hi,lo}=pivots(c),out=Array(c.length).fill(0);
+  const h=hi.map(x=>({...x,knownAt:x.i+PIVOT})),l=lo.map(x=>({...x,knownAt:x.i+PIVOT}));
+  let ih=0,il=0,lastH=[],lastL=[];
   for(let i=0;i<c.length;i++){
-   while(ih<hi.length&&hi[ih].i<=i){if(a&&b){if(hi[ih].p>a&&lo[il-1]?.p>b){} }a=hi[ih].p;ih++;}
-   while(il<lo.length&&lo[il].i<=i){b=lo[il].p;il++;}
-   if(ih>=2&&il>=2){const hh=hi[ih-1].p>hi[ih-2].p,hl=lo[il-1].p>lo[il-2].p,ll=lo[il-1].p<lo[il-2].p,lh=hi[ih-1].p<hi[ih-2].p;out[i]=hh&&hl?1:ll&&lh?-1:0;}
+   while(ih<h.length&&h[ih].knownAt<=i){lastH.push(h[ih++].p);if(lastH.length>2)lastH.shift();}
+   while(il<l.length&&l[il].knownAt<=i){lastL.push(l[il++].p);if(lastL.length>2)lastL.shift();}
+   if(lastH.length===2&&lastL.length===2){const hh=lastH[1]>lastH[0],hl=lastL[1]>lastL[0],lh=lastH[1]<lastH[0],ll=lastL[1]<lastL[0];out[i]=hh&&hl?1:lh&&ll?-1:0;}
   }return out;
  }
  if(method==="HTF"){
@@ -47,28 +49,17 @@ function trendSeries(c,method,htf){
  }
 }
 function simulate(c,tf,symbol,method,trend){
- const {hi,lo}=pivots(c), trades=[],used=new Set();
- const highsByI=new Map(hi.map(x=>[x.i,x])), lowsByI=new Map(lo.map(x=>[x.i,x]));
- // Find alternating H-L-H and L-H-L sequences. Confirmation of pivots only occurs after PIVOT bars.
+ const {hi,lo}=pivots(c), trades=[];
+ const merged=[...hi.map(x=>({...x,type:"H"})),...lo.map(x=>({...x,type:"L"}))].sort((a,b)=>a.i-b.i);
  const events=[];
- for(let k=0;k<hi.length;k++){
-  const h1=hi[k];if(trend[h1.i]!==-1)continue;
-  const betweenL=lo.filter(x=>x.i>h1.i);
-  for(const l of betweenL){const h2=hi.find(x=>x.i>l.i);if(!h2)continue;if(h2.p>=h1.p)continue;
-   const id="S:"+h1.i+":"+l.i+":"+h2.i;if(used.has(id))continue;used.add(id);
-   const confirmAt=h2.i+PIVOT;if(confirmAt>=c.length)continue;
-   events.push({side:"SHORT",h1,l,h2,level:l.p,from:confirmAt,id});
-   break;
+ for(let k=0;k+2<merged.length;k++){
+  const a=merged[k],b=merged[k+1],d=merged[k+2];
+  const confirmAt=d.i+PIVOT;if(confirmAt>=c.length)continue;
+  if(a.type==="H"&&b.type==="L"&&d.type==="H"&&d.p<a.p&&trend[a.i]===-1){
+   events.push({side:"SHORT",h1:a,l:b,h2:d,level:b.p,from:confirmAt,id:"S:"+a.i+":"+b.i+":"+d.i});
   }
- }
- for(let k=0;k<lo.length;k++){
-  const l1=lo[k];if(trend[l1.i]!==1)continue;
-  const betweenH=hi.filter(x=>x.i>l1.i);
-  for(const h of betweenH){const l2=lo.find(x=>x.i>h.i);if(!l2)continue;if(l2.p<=l1.p)continue;
-   const id="L:"+l1.i+":"+h.i+":"+l2.i;if(used.has(id))continue;used.add(id);
-   const confirmAt=l2.i+PIVOT;if(confirmAt>=c.length)continue;
-   events.push({side:"LONG",l1,h,l2,level:h.p,from:confirmAt,id});
-   break;
+  if(a.type==="L"&&b.type==="H"&&d.type==="L"&&d.p>a.p&&trend[a.i]===1){
+   events.push({side:"LONG",l1:a,h:b,l2:d,level:b.p,from:confirmAt,id:"L:"+a.i+":"+b.i+":"+d.i});
   }
  }
  events.sort((a,b)=>a.from-b.from);
