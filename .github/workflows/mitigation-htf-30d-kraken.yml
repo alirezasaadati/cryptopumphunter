@@ -1,0 +1,27 @@
+name: Mitigation HTF Point-1 30 Day Kraken Futures Backtest
+on:
+  push:
+    branches:
+      - "experiment/mitigation-htf-30d-kraken"
+    paths:
+      - "scripts/backtest-mitigation-htf-30d.mjs"
+      - ".github/workflows/mitigation-htf-30d-kraken.yml"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run 30-day HTF point-1 backtest on Kraken Futures
+        run: node scripts/backtest-mitigation-htf-30d.mjs
+      - name: Upload report and trades
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mitigation-htf-point1-30d-kraken
+          path: artifacts/mitigation-htf-30d/
+          if-no-files-found: warn
