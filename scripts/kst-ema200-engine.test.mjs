@@ -21,6 +21,8 @@ test("LONG signal uses last confirmed swing low and 1R target", () => {
   assert.equal(signal?.side, "LONG"); assert.equal(signal?.timeframe, "1h");
   assert.equal(signal?.candleTime, candles.at(-1).time); assert.equal(signal?.entry, candles.at(-1).close);
   assert.equal(signal?.stop, candles.at(-3).low); assert.equal(signal?.targetR, 1);
+  assert.ok(Math.abs(signal.target2 - (signal.entry + 2 * (signal.entry - signal.stop))) < 1e-10);
+  assert.ok(Math.abs(signal.target3 - (signal.entry + 3 * (signal.entry - signal.stop))) < 1e-10);
   assert.ok(Math.abs(signal.target1 - (signal.entry + signal.entry - signal.stop)) < 1e-10);
 });
 test("SHORT signal uses last confirmed swing high and 1R target", () => {
@@ -31,6 +33,8 @@ test("SHORT signal uses last confirmed swing high and 1R target", () => {
   assert.equal(signal?.side, "SHORT"); assert.equal(signal?.timeframe, "1h");
   assert.equal(signal?.candleTime, candles.at(-1).time); assert.equal(signal?.entry, candles.at(-1).close);
   assert.equal(signal?.stop, candles.at(-3).high); assert.equal(signal?.targetR, 1);
+  assert.ok(Math.abs(signal.target2 - (signal.entry - 2 * (signal.stop - signal.entry))) < 1e-10);
+  assert.ok(Math.abs(signal.target3 - (signal.entry - 3 * (signal.stop - signal.entry))) < 1e-10);
   assert.ok(Math.abs(signal.target1 - (signal.entry - (signal.stop - signal.entry))) < 1e-10);
 });
 test("no qualifying crossover means no signal", () => {
