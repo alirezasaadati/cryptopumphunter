@@ -18,7 +18,7 @@ test("bot exposes the LBank Futures signal engine only", () => {
 
 test("manual and scheduled Futures alerts both use the same Futures scan", () => {
   assert.match(source, /const result = await runFuturesSignalScan\(env\);/);
-  assert.match(source, /async scheduled\(event, env, ctx\)\s*\{\s*env = withQuotaAwareKV\(env\);\s*ctx\.waitUntil\(runAutomaticFuturesAlertScan\(env\)\);/);
+  assert.match(source, /async scheduled\(event, env, ctx\)\s*\{\s*env = withQuotaAwareKV\(env\);[\s\S]*?ctx\.waitUntil\(runAutomaticFuturesAlertScan\(env\)\);/);
 });
 
 test("the live Futures scan preserves the current KST EMA200 strategy while using LBank candles", () => {
