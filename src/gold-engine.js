@@ -4,6 +4,8 @@ const INTERVAL_MINUTES = { "2h": 120, "4h": 240 };
 const PIVOT_WIDTH = 2;
 const EMA_PERIOD = 50;
 const TARGET_R = 2;
+const HISTORY_DAYS = 195;
+const HISTORY_LIMIT = 1000;
 
 function validCandle(c) {
   return [c.time, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
@@ -150,23 +152,74 @@ export function findLatestGoldShortSignal({ candles, liveCandle, timeframe, now 
   return candidates[0] || null;
 }
 
+async function fetchLbankHistory(timeframe, now, fetchImpl) {
+  const intervalMs = INTERVAL_MINUTES[timeframe] * 60_000;
+  const latestClosedStart = Math.floor(now / intervalMs) * intervalMs - intervalMs;
+  const earliestStart = latestClosedStart - HISTORY_DAYS * 86_400_000;
+  const rowsByTime = new Map();
+  let cursor = latestClosedStart;
+  let previousOldest = Infinity;
+  let pages = 0;
+
+  while (cursor >= earliestStart) {
+    const timestampNs = (BigInt(Math.trunc(now)) * 1_000_000n).toString();
+    const response = await fetchImpl(LBANK_KLINE_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json", "ex-timestamp": timestampNs },
+      body: JSON.stringify({
+        category: "linear", symbol: SYMBOL, interval: timeframe,
+        startTime: cursor, limit: HISTORY_LIMIT, type: "mark"
+      }),
+      signal: AbortSignal.timeout(15_000)
+    });
+    if (!response.ok) throw new Error(`LBank ${timeframe} kline HTTP ${response.status}`);
+    const payload = await response.json();
+    if (Number(payload?.code) !== 200 || !Array.isArray(payload?.data?.list)) {
+      throw new Error("LBank returned an invalid XAUTUSDT mark-kline response.");
+    }
+    const pageRows = payload.data.list;
+    if (!pageRows.length) break;
+
+    const pageTimes = [];
+    for (const row of pageRows) {
+      const timestamp = Number(row.timestamp);
+      if (!Number.isFinite(timestamp) || timestamp < earliestStart || timestamp > latestClosedStart) continue;
+      rowsByTime.set(timestamp, row);
+      pageTimes.push(timestamp);
+    }
+    if (!pageTimes.length) break;
+
+    const oldest = Math.min(...pageTimes);
+    if (oldest >= previousOldest) throw new Error(`LBank ${timeframe} history pagination stalled.`);
+    previousOldest = oldest;
+    cursor = oldest - intervalMs;
+    pages++;
+    if (pages > 10) throw new Error(`LBank ${timeframe} history exceeded the safe page limit.`);
+    if (pageRows.length < HISTORY_LIMIT) break;
+  }
+
+  const rows = [...rowsByTime.values()];
+  const minimumCandles = Math.floor(HISTORY_DAYS * 24 * 60 / INTERVAL_MINUTES[timeframe]) - 10;
+  if (rows.length < minimumCandles) {
+    throw new Error(`Insufficient XAUTUSDT ${timeframe} history: ${rows.length}/${minimumCandles} candles.`);
+  }
+  return rows;
+}
+
+export function getGoldTimeframesDue(now = Date.now()) {
+  const date = new Date(now);
+  if (date.getUTCMinutes() >= 15) return [];
+  const due = [];
+  if (date.getUTCHours() % 2 === 0) due.push("2h");
+  if (date.getUTCHours() % 4 === 0) due.push("4h");
+  return due;
+}
+
 export async function fetchGoldShortSignal(timeframe, options = {}) {
   const now = options.now ?? Date.now();
-  const interval = INTERVAL_MINUTES[timeframe];
-  if (!interval) throw new Error(`Unsupported gold timeframe: ${timeframe}`);
-  const timestampNs = (BigInt(Math.trunc(now)) * 1_000_000n).toString();
-  const response = await (options.fetchImpl || fetch)(LBANK_KLINE_URL, {
-    method: "POST",
-    headers: { "content-type": "application/json", "ex-timestamp": timestampNs },
-    body: JSON.stringify({ category: "linear", symbol: SYMBOL, interval: timeframe, type: "mark", limit: 1000 }),
-    signal: AbortSignal.timeout(15_000)
-  });
-  if (!response.ok) throw new Error(`LBank kline HTTP ${response.status}`);
-  const payload = await response.json();
-  if (Number(payload?.code) !== 200 || !Array.isArray(payload?.data?.list)) {
-    throw new Error("LBank returned an invalid XAUTUSDT mark-kline response.");
-  }
-  const normalized = normalizeLbankKlines(payload.data.list, timeframe, now);
+  if (!INTERVAL_MINUTES[timeframe]) throw new Error(`Unsupported gold timeframe: ${timeframe}`);
+  const rows = await fetchLbankHistory(timeframe, now, options.fetchImpl || fetch);
+  const normalized = normalizeLbankKlines(rows, timeframe, now);
   return findLatestGoldShortSignal({
     candles: normalized.closed, liveCandle: normalized.live, timeframe, now
   });
