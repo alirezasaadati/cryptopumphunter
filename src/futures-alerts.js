@@ -68,7 +68,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       ? [`<b>🎯 تارگت 1 : ${price(signal.target)}</b>`, ""] : []),
     `<b>⛔️ استاپ : ${price(signal?.stop)}</b>`
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 function formatFuturesSymbol(symbol) {
   const normalized = String(symbol || "—").trim().toUpperCase()
