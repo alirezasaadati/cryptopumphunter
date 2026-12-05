@@ -16,7 +16,7 @@ jobs:
       - name: Check Worker syntax
         run: npm run check
       - name: Run LBank-only market-data and both-engine regression tests
-        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs
+        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs scripts/futures-alerts.test.mjs scripts/signal-direction-policy.test.mjs
       - name: Live LBank linear-perpetual smoke test (no deployment)
         run: node scripts/lbank-market-data-smoke.mjs
       - run: npm test
