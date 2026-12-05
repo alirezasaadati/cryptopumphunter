@@ -55,7 +55,8 @@ async function fetchSymbol(symbol,start,end){
  return {symbol,interval:INTERVAL,priceType:"mark",candles:candles.length,start:new Date(candles[0].timestamp).toISOString(),end:new Date(candles.at(-1).timestamp).toISOString(),gapCount:gaps.length,gaps:gaps.slice(0,30)};
 }
 const end=Math.floor(Date.now()/INTERVAL_MS)*INTERVAL_MS-INTERVAL_MS,start=end-DAYS*86400000;
-if(!SYMBOLS.length)SYMBOLS=await discoverTopSymbols();\nconst results=[];for(const symbol of SYMBOLS){try{results.push(await fetchSymbol(symbol,start,end));}catch(e){console.error("FAILED "+symbol+": "+e.message);results.push({symbol,error:e.message});}}
+if(!SYMBOLS.length)SYMBOLS=await discoverTopSymbols();
+const results=[];for(const symbol of SYMBOLS){try{results.push(await fetchSymbol(symbol,start,end));}catch(e){console.error("FAILED "+symbol+": "+e.message);results.push({symbol,error:e.message});}}
 await fs.writeFile(path.join(OUT,"manifest.json"),JSON.stringify({source:"LBank linear futures Kline API",category:"linear",interval:INTERVAL,priceType:"mark",requestedDays:DAYS,requestedSymbols:SYMBOLS,universeSelection:process.env.LBANK_SYMBOLS?"explicit":"top-20-by-current-24h-turnover-excluding-BTC",selectionTimestamp:new Date().toISOString(),results},null,2)+"\n");
 console.log("FETCH_SUMMARY "+JSON.stringify(results));
 if(results.filter(x=>!x.error).length<TOP_N)process.exitCode=1;
