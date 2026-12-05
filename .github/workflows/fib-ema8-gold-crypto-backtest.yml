@@ -19,11 +19,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch one-year gold and crypto 5m futures candles
+      - name: Reuse verified one-year LBank gold and crypto candle archive
         env:
-          BACKTEST_DAYS: "365"
-          LBANK_SYMBOLS: XAUTUSDT,BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,LTCUSDT
-        run: node scripts/fetch-lbank-multi-5m.mjs
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data/archive
+          gh run download 47491459798 -R "$GITHUB_REPOSITORY" -n ema8-fibonacci-gold-crypto-365d -D data/archive
+          mkdir -p artifacts
+          cp -R data/archive/market-data artifacts/market-data
       - name: Run EMA8 Fibonacci comparison backtest
         env:
           FEE_PER_SIDE: "0.0005"
