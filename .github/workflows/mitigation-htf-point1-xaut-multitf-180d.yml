@@ -47,6 +47,12 @@ jobs:
           FEE_PER_SIDE: "0.0005"
           SLIPPAGE_PER_SIDE: "0.0002"
         run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
+      - name: Control backtest 4h execution / 16h HTF (same run and data)
+        env:
+          EXECUTION_MINUTES: "240"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
       - name: Upload all timeframe reports, diagnostics and trades
         if: always()
         uses: actions/upload-artifact@v4
