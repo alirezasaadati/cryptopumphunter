@@ -10,7 +10,7 @@ import { selectPriceActionBatch } from "./price-action-scan-batch.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.5.0",
+  VERSION: "11.5.1",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -1358,45 +1358,30 @@ async function handleCallback(query, env) {
 }
 
 async function showStatus(env, chatId) {
-  let lastScan = "هنوز گزارشی از اسکن فیوچرز ذخیره نشده است.";
-
-  if (env.APP_KV) {
-    try {
-      const saved = await env.APP_KV.get("last_futures_scan", "json");
-      if (saved?.timestamp) {
-        lastScan = new Date(saved.timestamp).toLocaleString("en-GB", {
-          timeZone: "UTC"
-        }) + " UTC";
-      }
-    } catch {
-      lastScan = "خواندن اطلاعات اسکن قبلی ممکن نشد.";
-    }
-  }
-
   await sendMessage(
     env,
     chatId,
-    `🟢 وضعیت ربات\n\n` +
-    `نسخه ربات:\n\u200FV${CONFIG.VERSION}\n` +
-    "حالت فعالیت:\n" +
-    "موتور سیگنال‌دهی فیوچرز LBank\n" +
-    "اتصال KV:\n" +
-    `${env.APP_KV ? "متصل" : "قطع" }\n` +
-    "آخرین اسکن فیوچرز:\n" +
-    lastScan,
+    `🟢 وضعیت ربات\\n\\n` +
+    `نسخه ربات:\\n\\u200FV${CONFIG.VERSION}\\n` +
+    "حالت فعالیت:\\n" +
+    "موتور سیگنال‌دهی کراکن\\n" +
+    "اتصال KV:\\n" +
+    `${env.APP_KV ? "✅ متصل" : "❌ قطع"}\\n` +
+    "آخرین اسکن فیوچرز:\\n",
     menuForChat(env, chatId)
   );
 }
 
 async function showConnectionTest(env, chatId) {
   await sendMessage(env, chatId, "🔌 در حال بررسی اتصال به منابع داده...");
-  const result=await testDataSources();
-  const lines=[
-    (result.lbank?.ok?"✅":"❌")+" منبع داده LBank Futures: "+(result.lbank?.ok?"متصل":"قطع"),
-    result.lbank?.error?"خطای فیوچرز: "+result.lbank.error.slice(0,350):"",
-    "نسخه: V"+CONFIG.VERSION
+  const result = await testDataSources();
+  const lines = [
+    "منبع داده‌های فیوچرز:",
+    (result.lbank?.ok ? "✅ متصل" : "❌ قطع"),
+    result.lbank?.error ? "خطا: " + result.lbank.error.slice(0, 350) : "",
+    "نسخه: V" + CONFIG.VERSION
   ].filter(Boolean);
-  await sendMessage(env,chatId,lines.join("\n"),menuForChat(env,chatId));
+  await sendMessage(env, chatId, lines.join("\\n"), menuForChat(env, chatId));
 }
 async function registerWebhook(request, env) {
   if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) {
