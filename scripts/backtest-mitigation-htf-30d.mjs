@@ -61,7 +61,7 @@ function htfTrend(c,htf){
 }
 function runSymbol(symbol,hourly,windowStart,windowEnd){
   const c=resample(hourly,240), htf=resample(hourly,960), trend=htfTrend(c,htf);
-  const {hi,lo}=pivots(c), diagnostics={pivotHighs:hi.length,pivotLows:lo.length,patternCandidates:0,trendPass:0,breakFound:0,retestFound:0,entryInWindow:0}, merged=[...hi.map(x=>({...x,type:"H"})),...lo.map(x=>({...x,type:"L"}))].sort((a,b)=>a.i-b.i);
+  const {hi,lo}=pivots(c), diagnostics={pivotHighs:hi.length,pivotLows:lo.length,events:0,trendBullBars:trend.filter(x=>x===1).length,trendBearBars:trend.filter(x=>x===-1).length,breakFound:0,retestFound:0,entriesFound:0,entryBeforeWindow:0,entryInWindow:0,entryAfterWindow:0,entrySamples:[]}, merged=[...hi.map(x=>({...x,type:"H"})),...lo.map(x=>({...x,type:"L"}))].sort((a,b)=>a.i-b.i);
   const events=[];
   for(let k=0;k+2<merged.length;k++){
     const a=merged[k],b=merged[k+1],d=merged[k+2],known=d.i+PIVOT;
