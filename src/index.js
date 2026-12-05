@@ -5,6 +5,7 @@ import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertS
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
+import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 
 const CONFIG = {
   VERSION: "11.3.0",
@@ -3020,13 +3021,99 @@ async function notifyOwnerScanDiagnostics(env, message, throttleKey, ttlSeconds)
   }
 }
 
+async function runGoldEngineScan(env) {
+  if (SIGNAL_ISSUANCE_PAUSED) {
+    console.log("GOLD_ENGINE_SKIPPED: signal issuance is paused.");
+    return { scanned: false, paused: true };
+  }
+  const timeframes = getGoldTimeframesDue();
+  if (!timeframes.length) return { scanned: false, reason: "no newly closed gold timeframe window" };
+  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
+    console.error("GOLD_ENGINE_SKIPPED: Durable Object binding or secret is missing.");
+    return { scanned: false, reason: "delivery coordination unavailable" };
+  }
+
+  const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:gold-engine-scan-lock"));
+  const headers = {
+    "content-type": "application/json",
+    "x-signal-delivery-secret": getSignalDeliverySecret(env)
+  };
+  const token = crypto.randomUUID();
+  const acquireResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/acquire", {
+    method: "POST", headers, body: JSON.stringify({ token })
+  });
+  const acquire = await acquireResponse.json();
+  if (!acquireResponse.ok || !acquire.ok) {
+    throw new Error(acquire.error || "Could not acquire gold-engine scan lock.");
+  }
+  if (!acquire.acquired) return { scanned: false, skipped: true, reason: "gold scan already running" };
+
+  try {
+    const results = await Promise.allSettled(timeframes.map(timeframe =>
+      fetchGoldShortSignal(timeframe)
+    ));
+    let published = 0, duplicates = 0, failed = 0;
+    for (let i = 0; i < results.length; i++) {
+      const timeframe = timeframes[i];
+      const result = results[i];
+      if (result.status === "rejected") {
+        failed++;
+        console.error("GOLD_ENGINE_DATA_ERROR", JSON.stringify({
+          symbol: "XAUTUSDT", timeframe,
+          error: String(result.reason?.message || result.reason).slice(0, 500)
+        }));
+        continue;
+      }
+      const signal = result.value;
+      if (!signal) continue;
+      try {
+        const delivery = await publishSignalToArchive(
+          env, signal, formatGoldSignalMessage(signal), "HTML"
+        );
+        if (delivery?.published) published++;
+        else if (delivery?.duplicate) duplicates++;
+        else failed++;
+        console.log("GOLD_ENGINE_SIGNAL_RESULT", JSON.stringify({
+          signalId: signal.id, timeframe, entry: signal.entry, stop: signal.stop,
+          target: signal.target, published: delivery?.published === true,
+          duplicate: delivery?.duplicate === true
+        }));
+      } catch (error) {
+        failed++;
+        console.error("GOLD_ENGINE_DELIVERY_ERROR", JSON.stringify({
+          signalId: signal.id, timeframe,
+          error: String(error?.message || error).slice(0, 500)
+        }));
+      }
+    }
+    return { scanned: true, published, duplicates, failed };
+  } finally {
+    try {
+      const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
+        method: "POST", headers, body: JSON.stringify({ token })
+      });
+      if (!releaseResponse.ok) console.error("Could not release gold-engine scan lock:", releaseResponse.status);
+    } catch (error) {
+      console.error("Could not release gold-engine scan lock:", String(error?.message || error));
+    }
+  }
+}
+
 async function runAutomaticFuturesAlertScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     console.log("SIGNAL_ISSUANCE_PAUSED: automatic signal scan skipped.");
     return { scanned: false, paused: true };
   }
   try {
-    return await runAutomaticFuturesAlertScanInternal(env);
+    const [futuresResult, goldResult] = await Promise.allSettled([
+      runAutomaticFuturesAlertScanInternal(env),
+      runGoldEngineScan(env)
+    ]);
+    if (goldResult.status === "rejected") {
+      console.error("GOLD_ENGINE_SCAN_FATAL", String(goldResult.reason?.stack || goldResult.reason?.message || goldResult.reason).slice(0, 1000));
+    }
+    if (futuresResult.status === "rejected") throw futuresResult.reason;
+    return futuresResult.value;
   } catch (error) {
     const diagnostic = String(error?.stack || error?.message || error).slice(0, 1400);
     console.error("AUTOMATIC_FUTURES_SCAN_FATAL", JSON.stringify({

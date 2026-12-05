@@ -1,0 +1,55 @@
+name: Gold Engine — Isolated Validation and XAUT Backtest
+on:
+  push:
+    branches:
+      - "experiment/gold-engine-short-2h-4h"
+    paths:
+      - "src/gold-engine.js"
+      - "src/index.js"
+      - "scripts/gold-engine.test.mjs"
+      - "scripts/lbank-gold-smoke.mjs"
+      - "scripts/fetch-lbank-xaut-195d.mjs"
+      - "scripts/backtest-gold-engine-xaut.mjs"
+      - ".github/workflows/gold-engine-validation.yml"
+  workflow_dispatch:
+jobs:
+  gold-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated gold-engine unit tests
+        run: node --test scripts/gold-engine.test.mjs
+      - name: Install production deployment dependencies
+        run: npm install
+      - name: Run production syntax gate
+        run: npm run check
+      - name: Run existing Futures alert formatting tests
+        run: node --test scripts/futures-alerts.test.mjs
+      - name: Run existing KST and direction-policy tests
+        run: node --test scripts/kst-ema200-engine.test.mjs scripts/signal-direction-policy.test.mjs scripts/kraken-kst-market-data.test.mjs
+      - name: Build Worker without deploying
+        run: npx wrangler deploy --dry-run --outdir /tmp/gold-worker-dry-run
+      - name: Verify live LBank XAUT 2H and 4H market data
+        run: node scripts/lbank-gold-smoke.mjs
+      - name: Fetch 195 days of native XAUTUSDT 2H and 4H Mark Price candles
+        env:
+          BACKTEST_DAYS: "195"
+        run: node scripts/fetch-lbank-xaut-195d.mjs
+      - name: Backtest gold SHORT engine on 2H and 4H
+        env:
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-gold-engine-xaut.mjs
+      - name: Upload gold validation and backtest reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: gold-engine-xaut-2h-4h-validation
+          path: |
+            artifacts/market-data/
+            artifacts/gold-engine-backtest/
+          if-no-files-found: warn
