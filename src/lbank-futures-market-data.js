@@ -5,6 +5,7 @@ export const LBANK_FUTURES_CONFIG = Object.freeze({
   BASE_URL: LBANK_BASE_URL,
   CATEGORY: LBANK_CATEGORY,
   TICKERS_PATH: "/api/v3/market/tickers-full",
+  SYMBOLS_PATH: "/api/v3/market/symbols",
   KLINE_PATH: "/api/v3/market/kline",
   MIN_QUOTE_TURNOVER: 2_500_000,
   REQUEST_TIMEOUT_MS: 12_000,
@@ -93,15 +94,22 @@ export function normalizeLbankFuturesTicker(item) {
 }
 
 export async function getLbankFuturesUniverse(options = {}) {
-  const payload = await lbankPost(
-    LBANK_FUTURES_CONFIG.TICKERS_PATH,
-    {},
-    "LBank linear futures tickers",
-    options.fetchImpl || fetch
-  );
-  const rows = payload?.data?.list;
-  if (!Array.isArray(rows)) throw new Error("LBank returned an invalid linear futures ticker list.");
-  const normalized = rows
+  const fetchImpl = options.fetchImpl || fetch;
+  const [tickerPayload, symbolPayload] = await Promise.all([
+    lbankPost(LBANK_FUTURES_CONFIG.TICKERS_PATH, {}, "LBank linear futures tickers", fetchImpl),
+    lbankPost(LBANK_FUTURES_CONFIG.SYMBOLS_PATH, {}, "LBank linear futures contract list", fetchImpl)
+  ]);
+  const tickers = tickerPayload?.data?.list;
+  const contracts = symbolPayload?.data?.list;
+  if (!Array.isArray(tickers)) throw new Error("LBank returned an invalid linear futures ticker list.");
+  if (!Array.isArray(contracts)) throw new Error("LBank returned an invalid linear futures contract list.");
+  const activeSymbols = new Set(contracts.filter(item =>
+    String(item?.category || "linear").toLowerCase() === "linear" &&
+    Number(item?.state) === 1 &&
+    String(item?.status || "online").toLowerCase() === "online"
+  ).map(item => String(item?.symbol || "").trim().toUpperCase()));
+  const normalized = tickers
+    .filter(item => activeSymbols.has(rawTickerFields(item).symbol))
     .filter(isLbankLinearPerpetualTicker)
     .map(normalizeLbankFuturesTicker)
     .filter(Boolean)
