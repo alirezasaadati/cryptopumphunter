@@ -40,7 +40,7 @@ async function lbankPost(path, body, label, fetchImpl = fetch) {
       });
       const text = await response.text();
       if (!response.ok) {
-        const detail = text.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180);
+        const detail = text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 180);
         lastError = new Error(`${label}: LBank HTTP ${response.status}${detail ? " — " + detail : ""}`);
         if (!retryable.has(response.status) || attempt === LBANK_FUTURES_CONFIG.MAX_ATTEMPTS) throw lastError;
       } else {
