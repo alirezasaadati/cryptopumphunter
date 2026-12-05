@@ -96,22 +96,34 @@ function bestSwing(swings, side, beforeIndex=Infinity) {
   return [...list].reverse().find(x=>x.index<beforeIndex) || null;
 }
 function lastClosed(candles) { return candles[candles.length-1]; }
+function findRecentBreakout(oneHour, swings, maxBars = 3) {
+  const high = swings.highs.at(-1), low = swings.lows.at(-1);
+  const first = Math.max(1, oneHour.length - maxBars);
+  for (let index = oneHour.length - 1; index >= first; index--) {
+    const previous = oneHour[index - 1], current = oneHour[index];
+    if (high && previous.close <= high.price && current.close > high.price) {
+      return { side: "LONG", level: high.price, index, time: current.time };
+    }
+    if (low && previous.close >= low.price && current.close < low.price) {
+      return { side: "SHORT", level: low.price, index, time: current.time };
+    }
+  }
+  return null;
+}
 function scoreBase(...checks) { return Math.min(98, 60+checks.filter(Boolean).length*10); }
 
 function structureStrategy({symbol, oneHour, fourHour, fifteenMin}) {
   const s1=describeStructure(oneHour), s4=describeStructure(fourHour);
-  const swings=findSwings(oneHour), prev=oneHour.at(-2), last=lastClosed(oneHour), trigger=lastClosed(fifteenMin);
-  const high=swings.highs.at(-1), low=swings.lows.at(-1);
-  let side=null, evidence="";
-  if (high && last.close>high.price && prev.close<=high.price && candleDirection(trigger)==="LONG") {
-    side="LONG"; evidence="شکست صعودی سقف نوسانی در 1H و تأیید کندل 15M";
-  } else if (low && last.close<low.price && prev.close>=low.price && candleDirection(trigger)==="SHORT") {
-    side="SHORT"; evidence="شکست نزولی کف نوسانی در 1H و تأیید کندل 15M";
-  }
-  if (!side) return null;
-  const swing=bestSwing(swings,side,oneHour.length-1);
+  const swings=findSwings(oneHour), trigger=lastClosed(fifteenMin);
+  const breakout=findRecentBreakout(oneHour,swings,3);
+  if (!breakout || candleDirection(trigger)!==breakout.side) return null;
+  const side=breakout.side;
+  const swing=bestSwing(swings,side,breakout.index);
   if (!swing) return null;
-  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score:scoreBase(true,candleDirection(trigger)===side),reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,triggerTime:trigger.time}});
+  const evidence=side==="LONG"
+    ? "شکست صعودی تازه سقف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
+    : "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M";
+  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score:scoreBase(true,candleDirection(trigger)===side),reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,breakoutTime:breakout.time,triggerTime:trigger.time}});
 }
 
 function rejectionStrategy({symbol, oneHour, fourHour, fifteenMin}) {
@@ -134,19 +146,18 @@ function rejectionStrategy({symbol, oneHour, fourHour, fifteenMin}) {
 }
 
 function breakoutRetestStrategy({symbol, oneHour, fourHour, fifteenMin}) {
-  const swings=findSwings(oneHour), c=lastClosed(fifteenMin), h=swings.highs.at(-1), l=swings.lows.at(-1);
-  if (!h||!l||oneHour.length<3) return null;
-  const last=lastClosed(oneHour), prev=oneHour.at(-2);
-  let side=null, level=null;
-  if (prev.close<=h.price && last.close>h.price &&
-      c.low<=h.price*(1+PA_CONFIG.LEVEL_TOLERANCE_PCT) &&
-      c.close>h.price && candleDirection(c)==="LONG") {side="LONG";level=h.price;}
-  else if (prev.close>=l.price && last.close<l.price &&
-      c.high>=l.price*(1-PA_CONFIG.LEVEL_TOLERANCE_PCT) &&
-      c.close<l.price && candleDirection(c)==="SHORT") {side="SHORT";level=l.price;}
-  if (!side) return null;
+  const swings=findSwings(oneHour), c=lastClosed(fifteenMin);
+  const breakout=findRecentBreakout(oneHour,swings,4);
+  if (!breakout) return null;
+  const side=breakout.side, level=breakout.level;
+  const breakoutClosedAt=breakout.time+3_600_000;
+  if (c.time<breakoutClosedAt) return null;
+  const retested=side==="LONG"
+    ? c.low<=level*(1+PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close>level && candleDirection(c)==="LONG"
+    : c.high>=level*(1-PA_CONFIG.LEVEL_TOLERANCE_PCT) && c.close<level && candleDirection(c)==="SHORT";
+  if (!retested) return null;
   const pad=levelBuffer(fifteenMin,c.close);
-  return makePlan({symbol,side,strategyId:"breakout_retest",strategyName:"شکست و پولبک",score:scoreBase(true,last.close!==prev.close,Math.abs(c.close-level)/level<0.01),reason:"شکست تثبیت‌شده سطح 1H، بازآزمایی سطح و بسته‌شدن 15M در جهت شکست",entry:c.close,invalidation:side==="LONG"?Math.min(c.low,level)-pad:Math.max(c.high,level)+pad,context:{level,triggerTime:c.time}});
+  return makePlan({symbol,side,strategyId:"breakout_retest",strategyName:"شکست و پولبک",score:scoreBase(true,true,Math.abs(c.close-level)/level<0.01),reason:"شکست تثبیت‌شده سطح 1H طی چهار کندل اخیر، بازآزمایی بعدی سطح و بسته‌شدن 15M در جهت شکست",entry:c.close,invalidation:side==="LONG"?Math.min(c.low,level)-pad:Math.max(c.high,level)+pad,context:{level,breakoutTime:breakout.time,triggerTime:c.time}});
 }
 
 function candlestickStrategy({symbol, oneHour, fourHour, fifteenMin}) {
@@ -172,11 +183,11 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
 
   if (strategyId === "market_structure") {
     if (!high || !low) return "سقف و کف نوسانی تأییدشده برای تشخیص شکست در 1H کافی نیست.";
-    const bullishBreak = last1h.close > high.price && prev1h.close <= high.price;
-    const bearishBreak = last1h.close < low.price && prev1h.close >= low.price;
-    if (!bullishBreak && !bearishBreak) return "در آخرین کندل بسته‌شده 1H شکست تازه‌ای بالای آخرین سقف یا پایین آخرین کف رخ نداده است.";
-    if (bullishBreak && candleDirection(trigger) !== "LONG") return "شکست صعودی 1H رخ داده، اما آخرین کندل بسته‌شده 15M صعودی نیست.";
-    if (bearishBreak && candleDirection(trigger) !== "SHORT") return "شکست نزولی 1H رخ داده، اما آخرین کندل بسته‌شده 15M نزولی نیست.";
+    const breakout = findRecentBreakout(oneHour,swings,3);
+    if (!breakout) return "در سه کندل بسته‌شده اخیر 1H شکست تازه‌ای بالای آخرین سقف یا پایین آخرین کف رخ نداده است.";
+    if (candleDirection(trigger) !== breakout.side) return breakout.side === "LONG"
+      ? "شکست صعودی تازه 1H رخ داده، اما آخرین کندل بسته‌شده 15M صعودی نیست."
+      : "شکست نزولی تازه 1H رخ داده، اما آخرین کندل بسته‌شده 15M نزولی نیست.";
     return "شکست شناسایی شده، اما نقطه ابطال معتبر برای تعیین حد ضرر پیدا نشد یا ریسک خارج از محدوده 0.15٪ تا 6٪ است.";
   }
 
@@ -201,15 +212,14 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
 
   if (strategyId === "breakout_retest") {
     if (!high || !low) return "برای شکست و پولبک، سقف و کف نوسانی تأییدشده در 1H کافی نیست.";
-    const bullishBreak = prev1h.close <= high.price && last1h.close > high.price;
-    const bearishBreak = prev1h.close >= low.price && last1h.close < low.price;
-    if (!bullishBreak && !bearishBreak) return "شکست تازه سقف/کف 1H در آخرین کندل بسته‌شده تأیید نشده است.";
-    if (bullishBreak && !(trigger.low <= high.price * (1 + PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close > high.price))
-      return "شکست صعودی 1H رخ داده، اما کندل 15M هنوز سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
-    if (bearishBreak && !(trigger.high >= low.price * (1 - PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close < low.price))
-      return "شکست نزولی 1H رخ داده، اما کندل 15M هنوز سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
-    if (bullishBreak && candleDirection(trigger) !== "LONG") return "پولبک صعودی دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
-    if (bearishBreak && candleDirection(trigger) !== "SHORT") return "پولبک نزولی دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
+    const breakout = findRecentBreakout(oneHour,swings,4);
+    if (!breakout) return "در چهار کندل بسته‌شده اخیر 1H شکست تازه سقف/کف تأیید نشده است.";
+    if (trigger.time < breakout.time + 3_600_000) return "شکست 1H رخ داده، اما هنوز کندل 15M پس از بسته‌شدن کندل شکست تشکیل نشده است.";
+    const retested = breakout.side === "LONG"
+      ? trigger.low <= breakout.level * (1 + PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close > breakout.level
+      : trigger.high >= breakout.level * (1 - PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close < breakout.level;
+    if (!retested) return "شکست 1H رخ داده، اما آخرین کندل 15M سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
+    if (candleDirection(trigger) !== breakout.side) return "بازآزمایی سطح دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
     return "شکست و پولبک دیده شده، اما حد ضرر معتبر با ریسک مجاز ساخته نشده است.";
   }
 
