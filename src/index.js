@@ -204,7 +204,6 @@ function mainMenuForChat(env, chatId) {
     ]] : [[
       { text: "ℹ️ درباره ربات", callback_data: "about" }
     ]]),
-    ...(owner ? [[{ text: "🎧 پشتیبانی", url: "https://t.me/alirza_saadati" }]] : [])
   ];
   return { inline_keyboard: keyboard };
 }
@@ -1022,7 +1021,7 @@ async function configureTelegramMenu(env, chatId) {
   // توضیحات پروفایل ربات برای زبان پیش‌فرض و فارسی ثبت می‌شود.
   
   const botDescription =
-    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند LBank\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
+    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند کراکن\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
   const botShortDescription =
     "⚡🤖 شناسایی هوشمند معاملات بازار فیوچرز";
 
@@ -1063,7 +1062,7 @@ async function showWelcome(env, chatId, welcome = true) {
     env,
     chatId,
     welcome
-      ? "🤖 به تریدیار خوش آمدید!\nبرای باز کردن منوی اصلی، دکمه صفحه‌کلید کنار کادر پیام را لمس کنید."
+      ? "🤖 به تریدیار خوش آمدید!"
       : "منوی اصلی تریدیار:",
     replyMenuForChat(env, chatId)
   );
@@ -1361,13 +1360,13 @@ async function showStatus(env, chatId) {
   await sendMessage(
     env,
     chatId,
-    `🟢 وضعیت ربات\\n\\n` +
-    `نسخه ربات:\\n\\u200FV${CONFIG.VERSION}\\n` +
-    "حالت فعالیت:\\n" +
-    "موتور سیگنال‌دهی کراکن\\n" +
-    "اتصال KV:\\n" +
-    `${env.APP_KV ? "✅ متصل" : "❌ قطع"}\\n` +
-    "آخرین اسکن فیوچرز:\\n",
+    `🟢 وضعیت ربات\n\n` +
+    `نسخه ربات:\n\u200FV${CONFIG.VERSION}\n` +
+    "حالت فعالیت:\n" +
+    "موتور سیگنال‌دهی کراکن\n" +
+    "اتصال KV:\n" +
+    `${env.APP_KV ? "✅ متصل" : "❌ قطع"}\n` +
+    "آخرین اسکن فیوچرز:\n",
     menuForChat(env, chatId)
   );
 }
@@ -1381,7 +1380,7 @@ async function showConnectionTest(env, chatId) {
     result.lbank?.error ? "خطا: " + result.lbank.error.slice(0, 350) : "",
     "نسخه: V" + CONFIG.VERSION
   ].filter(Boolean);
-  await sendMessage(env, chatId, lines.join("\\n"), menuForChat(env, chatId));
+  await sendMessage(env, chatId, lines.join("\n"), menuForChat(env, chatId));
 }
 async function registerWebhook(request, env) {
   if (!(env.TELEGRAM_BOT_TOKEN || env.BOT_TOKEN)) {
