@@ -5,7 +5,7 @@ import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertS
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
-import { fetchGoldShortSignal, formatGoldSignalMessage } from "./gold-engine.js";
+import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 
 const CONFIG = {
   VERSION: "11.3.0",
@@ -3046,13 +3046,16 @@ async function runGoldEngineScan(env) {
   }
   if (!acquire.acquired) return { scanned: false, skipped: true, reason: "gold scan already running" };
 
+  const timeframes = getGoldTimeframesDue();
+  if (!timeframes.length) return { scanned: false, reason: "no newly closed gold timeframe window" };
+
   try {
-    const results = await Promise.allSettled(["2h", "4h"].map(timeframe =>
+    const results = await Promise.allSettled(timeframes.map(timeframe =>
       fetchGoldShortSignal(timeframe)
     ));
     let published = 0, duplicates = 0, failed = 0;
     for (let i = 0; i < results.length; i++) {
-      const timeframe = i === 0 ? "2h" : "4h";
+      const timeframe = timeframes[i];
       const result = results[i];
       if (result.status === "rejected") {
         failed++;
