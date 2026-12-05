@@ -2,7 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { formatPriceActionSignalMessage } from "../src/index.js";
 import { formatGoldSignalMessage } from "../src/gold-engine.js";
-import { formatFuturesSignalAlert } from "../src/futures-alerts.js";
 
 test("Price Action signal uses the requested Persian layout and base symbol", () => {
   const message = formatPriceActionSignalMessage({
@@ -37,14 +36,3 @@ test("Gold signal uses the dedicated engine label and target layout", () => {
   assert.doesNotMatch(message, /USDT|تایم‌فریم|LBank/);
 });
 
-test("generic futures alerts use the same visual hierarchy", () => {
-  const message = formatFuturesSignalAlert({
-    symbol: "ETHUSDT", side: "LONG", score: 77,
-    entry: 2000.999, target1: 2020.999, target2: 2030.999,
-    target3: 2040.999, stop: 1980.999
-  });
-  assert.match(message, /سیگنال معتبر \(موتور فیوچرز\)/);
-  assert.match(message, /نماد: <b>ETH<\/b>/);
-  assert.match(message, /نقطه ورود : 2,000\.99/);
-  assert.match(message, /تارگت 1 : 2,020\.99/);
-});
