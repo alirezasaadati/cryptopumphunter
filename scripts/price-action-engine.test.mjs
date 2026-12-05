@@ -83,7 +83,7 @@ test("support rejection strategy recognizes a bullish rejection candle",()=>{
 
 test("breakout-and-retest strategy recognizes a successful bullish retest",()=>{
   const oneHour=structuralCandles({breakout:true});
-  const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4});
+  const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4}).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
 });
@@ -152,7 +152,7 @@ test("resistance rejection strategy recognizes a bearish rejection candle",()=>{
 
 test("breakout-and-retest strategy recognizes a successful bearish retest",()=>{
   const oneHour=mirrorCandles(structuralCandles({breakout:true}));
-  const fifteenMin=mirrorCandles(triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4}));
+  const fifteenMin=mirrorCandles(triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:98.6});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="SHORT"),JSON.stringify(result));
 });
