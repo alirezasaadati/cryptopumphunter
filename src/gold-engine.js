@@ -158,7 +158,8 @@ export async function fetchGoldShortSignal(timeframe, options = {}) {
   const response = await (options.fetchImpl || fetch)(LBANK_KLINE_URL, {
     method: "POST",
     headers: { "content-type": "application/json", "ex-timestamp": timestampNs },
-    body: JSON.stringify({ category: "linear", symbol: SYMBOL, interval: timeframe, type: "mark", limit: 1000 })
+    body: JSON.stringify({ category: "linear", symbol: SYMBOL, interval: timeframe, type: "mark", limit: 1000 }),
+    signal: AbortSignal.timeout(15_000)
   });
   if (!response.ok) throw new Error(`LBank kline HTTP ${response.status}`);
   const payload = await response.json();
