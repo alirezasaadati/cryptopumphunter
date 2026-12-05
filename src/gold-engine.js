@@ -154,10 +154,10 @@ export function findLatestGoldShortSignal({ candles, liveCandle, timeframe, now 
 
 async function fetchLbankHistory(timeframe, now, fetchImpl) {
   const intervalMs = INTERVAL_MINUTES[timeframe] * 60_000;
-  const latestClosedStart = Math.floor(now / intervalMs) * intervalMs - intervalMs;
-  const earliestStart = latestClosedStart - HISTORY_DAYS * 86_400_000;
+  const latestStart = Math.floor(now / intervalMs) * intervalMs;
+  const earliestStart = latestStart - HISTORY_DAYS * 86_400_000;
   const rowsByTime = new Map();
-  let cursor = latestClosedStart;
+  let cursor = latestStart;
   let previousOldest = Infinity;
   let pages = 0;
 
@@ -183,7 +183,7 @@ async function fetchLbankHistory(timeframe, now, fetchImpl) {
     const pageTimes = [];
     for (const row of pageRows) {
       const timestamp = Number(row.timestamp);
-      if (!Number.isFinite(timestamp) || timestamp < earliestStart || timestamp > latestClosedStart) continue;
+      if (!Number.isFinite(timestamp) || timestamp < earliestStart || timestamp > latestStart) continue;
       rowsByTime.set(timestamp, row);
       pageTimes.push(timestamp);
     }
