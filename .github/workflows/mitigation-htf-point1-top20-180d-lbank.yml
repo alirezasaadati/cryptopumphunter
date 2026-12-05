@@ -19,6 +19,7 @@ jobs:
         env:
           BACKTEST_DAYS: "195"
           TOP_N: "20"
+          FORCE_RUN: "retry-1"
         run: node scripts/fetch-lbank-top20-180d.mjs
       - name: Run 180-day HTF point-1 backtest
         env:
