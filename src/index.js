@@ -6,6 +6,7 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction } from "./price-action-engine.js";
+import { selectPriceActionBatch } from "./price-action-scan-batch.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2920,9 +2921,6 @@ function formatPriceActionSignalMessage(signal) {
 async function runPriceActionEngineScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) return { scanned: false, paused: true };
   const now = Date.now();
-  if (![5, 20, 35, 50].includes(new Date(now).getUTCMinutes())) {
-    return { scanned: false, reason: "waiting for the 15m candle-close safety window" };
-  }
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
     throw new Error("Price Action requires SIGNAL_DELIVERY coordination.");
   }
@@ -2942,7 +2940,11 @@ async function runPriceActionEngineScan(env) {
 
   try {
     const universe = await getLbankFuturesUniverse();
-    const selected = universe.slice(0, 30);
+    // Scan the 30 highest-turnover LBank contracts in three rotating batches.
+    // Cron runs every five minutes, so all 30 are covered once per 15-minute cycle.
+    const candidates = universe.slice(0, 30);
+    const batch = selectPriceActionBatch(candidates, now, { batchSize: 10, cadenceMs: 5 * 60 * 1000 });
+    const selected = batch.selected;
     let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
     const results = await mapLimit(selected, 3, async ticker => {
       const [fifteenMin, oneHour, fourHour] = await Promise.all([
@@ -3000,7 +3002,9 @@ async function runPriceActionEngineScan(env) {
         }));
       }
     }
-    const summary = { exchange: "LBank", universeCount: universe.length, selectedCount: selected.length,
+    const summary = { exchange: "LBank", universeCount: universe.length,
+      candidateCount: candidates.length, batchIndex: batch.batchIndex + 1,
+      batchCount: batch.batchCount, selectedCount: selected.length,
       analyzed, generated, published, duplicates, failed };
     console.log("PRICE_ACTION_SCAN_SUMMARY", JSON.stringify(summary));
     return { scanned: true, ...summary };
