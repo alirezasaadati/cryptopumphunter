@@ -1020,7 +1020,7 @@ async function configureTelegramMenu(env, chatId) {
   // توضیحات پروفایل ربات برای زبان پیش‌فرض و فارسی ثبت می‌شود.
   
   const botDescription =
-    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند کراکن\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
+    "🤖 تریدیار | پایش هوشمند بازار\n\nشناسایی فرصت‌های \n\nمعاملاتی در دو جهت بازار:\n\n🟢 LONG | 🔴 SHORT\n\n🔎 شناسایی فرصت‌های معاملاتی با استفاده از \n\n\"موتور قدرتمند LBank\"\n\n📍 ارائه نقاط ورود، حد ضرر و اهداف قیمتی\n\n📊 ارزیابی شرایط بازار پیش از صدور سیگنال\n\n🛡️ توجه به مدیریت ریسک در معاملات\n\n⚡ تحلیل بازار بر اساس استراتژی اختصاصی";
   const botShortDescription =
     "⚡🤖 شناسایی هوشمند معاملات بازار فیوچرز";
 
@@ -1399,7 +1399,7 @@ async function showStatus(env, chatId) {
     `🟢 وضعیت ربات\n\n` +
     `نسخه ربات:\n\u200FV${CONFIG.VERSION}\n` +
     "حالت فعالیت:\n" +
-    "موتور سیگنال‌دهی فیوچرز کراکن\n" +
+    "موتور سیگنال‌دهی فیوچرز LBank\n" +
     "اتصال KV:\n" +
     `${env.APP_KV ? "متصل" : "قطع" }\n` +
     "آخرین اسکن فیوچرز:\n" +
@@ -1521,7 +1521,7 @@ function average(values) {
   return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-// ---------------- MULTI-EXCHANGE USDT-M PERPETUAL FUTURES DATA ----------------
+// ---------------- LBANK LINEAR PERPETUAL FUTURES DATA ----------------
 // Public market data only. No private credentials and no order endpoints are used.
 const FUTURES_CONFIG = {
   BASE_URL: LBANK_FUTURES_CONFIG.BASE_URL,
@@ -2073,7 +2073,7 @@ function tradeOutcomePercent(t,exitPrice){const realized=Number(t?.marginReturnP
 function getNewClosedFuturesCandles(candles,lastCheckedCandleTime=0){return(Array.isArray(candles)?candles:[]).filter(c=>Number(c.time)>Number(lastCheckedCandleTime||0)).sort((a,b)=>a.time-b.time)}
 function ensureTradeTrackingCheckpoint(trade,now=Date.now()){if(!Number.isFinite(Number(trade?.lastCheckedCandleTime))||Number(trade.lastCheckedCandleTime)<=0){trade.lastCheckedCandleTime=Math.floor(now/60000)*60000;trade.trackingMode=trade.trackingMode||"LEGACY_CONTINUED";return true}return false}
 function isValidFuturesSignalLevels(signal){const entry=Number(signal?.entry),stop=Number(signal?.stop),targets=[Number(signal?.target1),Number(signal?.target2),Number(signal?.target3)];if(!signal?.id||!signal?.symbol||!["LONG","SHORT"].includes(signal?.side)||![entry,stop,...targets].every(Number.isFinite)||![entry,stop,...targets].every(v=>v>0))return false;return signal.side==="LONG"?stop<entry&&entry<targets[0]&&targets[0]<targets[1]&&targets[1]<targets[2]:stop>entry&&entry>targets[0]&&targets[0]>targets[1]&&targets[1]>targets[2]}
-function createTrackedFuturesTrade(signal,chatId){if(!isValidFuturesSignalLevels(signal))return null;const entry=Number(signal.entry),stop=Number(signal.stop),createdAt=Date.now();return{id:crypto.randomUUID(),signalId:signal.id,chatId:String(chatId),symbol:signal.symbol,exchange:signal.exchange||"Kraken",side:signal.side,tier:"STANDARD",strategyId:signal.strategyId||"kraken-futures-engine",strategyName:signal.strategyName||"LBank Futures 3.8.2",reason:signal.reason||"",plannedEntry:entry,actualEntry:entry,initialStop:stop,currentStop:stop,target1:Number(signal.target1),target2:Number(signal.target2),target3:Number(signal.target3),initialRisk:tradeDir(signal.side)*(entry-stop),tpHits:[],status:"OPEN",trackingMode:"SIGNAL_EVALUATION",createdAt:new Date(createdAt).toISOString(),lastPrice:entry,lastCheckedAt:new Date(createdAt).toISOString(),lastCheckedCandleTime:Math.floor(createdAt/60000)*60000}}
+function createTrackedFuturesTrade(signal,chatId){if(!isValidFuturesSignalLevels(signal))return null;const entry=Number(signal.entry),stop=Number(signal.stop),createdAt=Date.now();return{id:crypto.randomUUID(),signalId:signal.id,chatId:String(chatId),symbol:signal.symbol,exchange:signal.exchange||"LBank",side:signal.side,tier:"STANDARD",strategyId:signal.strategyId||"lbank-futures-engine",strategyName:signal.strategyName||"LBank Futures 3.8.2",reason:signal.reason||"",plannedEntry:entry,actualEntry:entry,initialStop:stop,currentStop:stop,target1:Number(signal.target1),target2:Number(signal.target2),target3:Number(signal.target3),initialRisk:tradeDir(signal.side)*(entry-stop),tpHits:[],status:"OPEN",trackingMode:"SIGNAL_EVALUATION",createdAt:new Date(createdAt).toISOString(),lastPrice:entry,lastCheckedAt:new Date(createdAt).toISOString(),lastCheckedCandleTime:Math.floor(createdAt/60000)*60000}}
 async function persistSignalOutboxMirror(env,chatId,signalId,record,label){
   if(!env.APP_KV)return false;
   try{
@@ -2994,7 +2994,7 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "The 1H trend and optimal RSI zone were not confirmed together": "تأیید نشدن هم‌زمان روند ۱ ساعته و محدوده بهینه RSI",
         "Bitcoin's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته بیت‌کوین با جهت سیگنال",
         "No symbol met the minimum 24-hour volume requirement.": "هیچ نمادی حداقل حجم معاملات ۲۴ ساعته را نداشت.",
-        "LBank linear perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز کراکن در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
+        "LBank linear perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز LBank در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
       "━━━━━━━━━━━━━━━━━━",
