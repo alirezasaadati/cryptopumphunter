@@ -20,3 +20,29 @@ jobs:
           ZEC_SIGNAL_ENTRY: "902.69"
           ZEC_SIGNAL_TIME: "2026-11-19T20:00:00Z"
         run: node scripts/replay-zec-signal-2026-11-19.mjs
+
+  # Experimental LBank data retrieval and artifact validation; isolated from production.
+  lbank-xaut-history:
+    if: github.event_name == 'pull_request' && github.head_ref == 'experiment/lbank-xaut-5m-backtest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch LBank XAUTUSDT 5m historical candles
+        env:
+          BACKTEST_DAYS: "365"
+          LBANK_SYMBOL: XAUTUSDT
+        run: node scripts/fetch-lbank-xaut-5m.mjs
+      - name: Upload LBank candles
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-xautusdt-5m-365d
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 30

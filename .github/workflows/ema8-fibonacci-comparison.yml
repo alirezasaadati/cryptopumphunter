@@ -1,0 +1,41 @@
+name: EMA8 Fibonacci Gold vs Crypto Backtest
+on:
+  push:
+    branches:
+      - experiment/lbank-xaut-5m-backtest
+    paths:
+      - ".github/workflows/ema8-fibonacci-comparison.yml"
+      - "scripts/fetch-lbank-multi-5m.mjs"
+      - "scripts/backtest-ema8-fibonacci.mjs"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical days (30-365)"
+        required: true
+        default: "365"
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch gold and crypto futures candles
+        env:
+          BACKTEST_DAYS: ${{ inputs.days || '365' }}
+          LBANK_SYMBOLS: XAUTUSDT,BTCUSDT,ETHUSDT,SOLUSDT,XRPUSDT,DOGEUSDT,BNBUSDT,ADAUSDT,LINKUSDT,LTCUSDT
+        run: node scripts/fetch-lbank-multi-5m.mjs
+      - name: Run EMA8 Fibonacci backtest
+        run: node scripts/backtest-ema8-fibonacci.mjs
+      - name: Upload comparison data and reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ema8-fibonacci-gold-crypto-${{ inputs.days || '365' }}d
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
