@@ -92,7 +92,7 @@ export function createKstEma200Signal(ticker, candles, now = Date.now()) {
   const candleTime = result.candleTime;
   return {
     id: ["kst-ema200", symbol, result.side, candleTime].join("-"),
-    symbol, exchange: ticker?.exchange || "Kraken", side: result.side, strategyId: "kst-ema200-1h",
+    symbol, exchange: ticker?.exchange || "LBank", side: result.side, strategyId: "kst-ema200-1h",
     strategyName: "KST + EMA200 (1H)", timeframe: "1h",
     entry: result.close, stop, risk, target1, targetR: KST_CONFIG.targetR,
     stopSwingTime: swing.candleTime, ema200: result.ema200, kst: result.kst, kstSignal: result.kstSignal,
