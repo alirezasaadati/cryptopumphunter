@@ -89,7 +89,7 @@ export function normalizeLbankFuturesTicker(item) {
     symbol: t.symbol,
     last: t.last,
     quoteVolume: Number.isFinite(t.turnover) ? t.turnover : 0,
-    priceChangePercent: Number.isFinite(t.change) ? t.change * 100 : 0,
+    priceChangePercent: Number.isFinite(t.change) ? Number((t.change * 100).toFixed(8)) : 0,
     premium: { lastFundingRate: Number.isFinite(t.funding) ? t.funding : null },
     exchange: "LBank"
   };
