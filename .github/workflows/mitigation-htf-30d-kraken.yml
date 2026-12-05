@@ -29,3 +29,5 @@ jobs:
 # Re-run after adding quote-volume ranking and signal diagnostics.
 
 # Include entry-window diagnostics.
+
+# Risk diagnostics rerun.
