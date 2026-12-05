@@ -3026,6 +3026,8 @@ async function runGoldEngineScan(env) {
     console.log("GOLD_ENGINE_SKIPPED: signal issuance is paused.");
     return { scanned: false, paused: true };
   }
+  const timeframes = getGoldTimeframesDue();
+  if (!timeframes.length) return { scanned: false, reason: "no newly closed gold timeframe window" };
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
     console.error("GOLD_ENGINE_SKIPPED: Durable Object binding or secret is missing.");
     return { scanned: false, reason: "delivery coordination unavailable" };
@@ -3045,9 +3047,6 @@ async function runGoldEngineScan(env) {
     throw new Error(acquire.error || "Could not acquire gold-engine scan lock.");
   }
   if (!acquire.acquired) return { scanned: false, skipped: true, reason: "gold scan already running" };
-
-  const timeframes = getGoldTimeframesDue();
-  if (!timeframes.length) return { scanned: false, reason: "no newly closed gold timeframe window" };
 
   try {
     const results = await Promise.allSettled(timeframes.map(timeframe =>
