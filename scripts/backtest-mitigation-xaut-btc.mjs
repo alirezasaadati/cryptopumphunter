@@ -30,7 +30,7 @@ function pivots(c){
  }
  return {hi,lo};
 }
-function trendSeries(c,method,htf){
+function trendSeries(c,method,htf,htfMinutes){
  const e=ema(c.map(x=>x.close),EMA_PERIOD);
  if(method==="EMA") return c.map((x,i)=>e[i]===null?0:(x.close>e[i]?1:x.close<e[i]?-1:0));
  if(method==="STRUCTURE"){
@@ -45,7 +45,7 @@ function trendSeries(c,method,htf){
  }
  if(method==="HTF"){
   const he=ema(htf.map(x=>x.close),EMA_PERIOD), dirs=htf.map((x,i)=>he[i]===null?0:(x.close>he[i]?1:x.close<he[i]?-1:0));
-  let j=0;return c.map(x=>{while(j+1<htf.length&&htf[j+1].timestamp<=x.timestamp)j++;return dirs[j]||0;});
+  let j=-1;return c.map(x=>{while(j+1<htf.length&&htf[j+1].timestamp+htfMinutes*60000<=x.timestamp)j++;return j>=0?(dirs[j]||0):0;});
  }
 }
 function simulate(c,tf,symbol,method,trend){
@@ -111,7 +111,7 @@ for(const symbol of SYMBOLS){
   const candles=tf===5?raw:resample(raw,tf);if(candles.length<EMA_PERIOD+100)continue;
   const higher=tf===240?candles:resample(raw,Math.min(tf*4,1440));
   for(const method of ["EMA","STRUCTURE","HTF"]){
-   const tr=trendSeries(candles,method,higher);
+   const tr=trendSeries(candles,method,higher,Math.min(tf*4,1440));
    all.push(...simulate(candles,tf,symbol,method,tr));
   }
  }
