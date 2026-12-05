@@ -2898,7 +2898,7 @@ export function formatPriceActionSignalMessage(signal) {
     return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
   };
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
-    .replace(/^PF_/, "").replace(/\\.P$/, "")
+    .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
   const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
@@ -2925,7 +2925,7 @@ export function formatPriceActionSignalMessage(signal) {
     `<b>🎯 تارگت 3 : ${price(signal.target3)}</b>`,
     "",
     `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
-  ].join("\\n");
+  ].join("\n");
 }
 
 async function runPriceActionEngineScan(env) {
