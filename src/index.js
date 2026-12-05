@@ -2994,7 +2994,7 @@ async function runAutomaticFuturesAlertScanInternal(env) {
         "The 1H trend and optimal RSI zone were not confirmed together": "تأیید نشدن هم‌زمان روند ۱ ساعته و محدوده بهینه RSI",
         "Bitcoin's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته بیت‌کوین با جهت سیگنال",
         "No symbol met the minimum 24-hour volume requirement.": "هیچ نمادی حداقل حجم معاملات ۲۴ ساعته را نداشت.",
-        "LBank linear perpetual market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز LBank در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
+        "LBank Futures market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز LBank در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
       }[x.reason] || x.reason) + ": " + x.count),
       diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
       "━━━━━━━━━━━━━━━━━━",
