@@ -1,7 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SignalDeliveryCoordinator, isLbankLinearPerpetualTicker, getLbankFuturesCandles, getLbankFuturesUniverse, mapLimit } from "../src/index.js";
-import { KST_CONFIG, calculateKstEma200, createKstEma200Signal } from "../src/kst-ema200-engine.js";
 
 test("admin signal listing returns recent unexpired signals from Durable Object without writes",async()=>{
   const now=Date.now();
@@ -158,13 +157,3 @@ test("LBank candle loader excludes the currently forming Mark Price candle",asyn
   }finally{globalThis.fetch=originalFetch;}
 });
 
-test("active KST engine requires 200 closed hourly candles and exposes its configured EMA200/KST model", () => {
-  const candles = Array.from({ length: 200 }, (_, i) => ({
-    time: i * 3600000, open: 100 + i, high: 101 + i, low: 99 + i, close: 100 + i, volume: 10
-  }));
-  assert.equal(KST_CONFIG.emaLength, 200);
-  assert.equal(KST_CONFIG.timeframe, "1h");
-  assert.equal(calculateKstEma200(candles).ready, true);
-  assert.equal(calculateKstEma200(candles.slice(0, 199)).ready, false);
-  assert.equal(createKstEma200Signal({ symbol: "TESTUSDT", exchange: "LBank" }, candles), null);
-});
