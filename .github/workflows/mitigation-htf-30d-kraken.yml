@@ -27,3 +27,5 @@ jobs:
           if-no-files-found: warn
 
 # Re-run after adding quote-volume ranking and signal diagnostics.
+
+# Include entry-window diagnostics.
