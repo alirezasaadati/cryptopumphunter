@@ -422,7 +422,7 @@ test("Worker can seed a queued durable record before an explicitly authorized re
     assert.equal(seeded.status, 200);
     const result = await sendAndArchiveFuturesSignal(env, "917", pending, "retry signal");
     assert.equal(result.delivered, true);
-    assert.equal(sends, 1);
+    assert.equal(sends, 2, "one private delivery and one archive publication");
     const storage = storages.get(key);
     assert.equal((await storage.get("signal-outbox:" + key)).status, "ARCHIVED");
   });
