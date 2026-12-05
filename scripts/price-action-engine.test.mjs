@@ -221,3 +221,26 @@ test("reports the specific missing market-structure condition instead of a gener
   assert.equal(structure.status,"no_setup");
   assert.match(structure.reason,/سقف و کف نوسانی تأییدشده/);
 });
+
+
+function delayedBreakoutCandles() {
+  const data=structuralCandles();
+  data[38]={time:38*3600000,open:101.1,high:101.4,low:100.9,close:101.3,volume:100};
+  data[39]={time:39*3600000,open:101.3,high:101.8,low:101.1,close:101.6,volume:100};
+  return data;
+}
+
+test("market-structure accepts a fresh 1H breakout from the previous two closed candles",()=>{
+  const oneHour=delayedBreakoutCandles();
+  const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
+});
+
+test("breakout-retest accepts a retest after the 1H breakout candle has closed",()=>{
+  const oneHour=delayedBreakoutCandles();
+  const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})
+    .map(c=>({...c,time:c.time+39*3600000}));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+});
