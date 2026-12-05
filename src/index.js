@@ -411,9 +411,9 @@ async function sendCapitalManagementGuide(env, chatId) {
 
 async function sendScanRequestAcknowledgement(env, chatId) {
   const message =
-    "🔍 <b>درخواست اسکن دریافت شد</b>\\n\\n" +
-    "━━━━━━━━━━━━━━━━━━\\n\\n" +
-    "📊 موتور ربات در حال بررسی بازار است.\\n\\n" +
+    "🔍 <b>درخواست اسکن دریافت شد</b>\n\n" +
+    "━━━━━━━━━━━━━━━━━━\n\n" +
+    "📊 موتور ربات در حال بررسی بازار است.\n\n" +
     "در صورت شناسایی فرصت معتبر، سیگنال مستقیماً در کانال عمومی و VIP منتشر می‌شود.";
   return sendMessage(env, chatId, message, menuForChat(env, chatId), "HTML");
 }
