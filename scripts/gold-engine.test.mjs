@@ -58,8 +58,8 @@ function syntheticShortSetup(timeframe) {
   Object.assign(candles[340], { open: 108, high: 110, low: 107, close: 109 });
   Object.assign(candles[350], { open: 104, high: 106, low: 100, close: 105 });
   Object.assign(candles[360], { open: 105, high: 108, low: 103, close: 104 });
-  Object.assign(candles[365], { open: 100.5, high: 101, low: 98.8, close: 99 });
-  Object.assign(candles[366], { open: 100.2, high: 100.5, low: 98.5, close: 99 });
+  Object.assign(candles[398], { open: 100.5, high: 101, low: 98.8, close: 99 });
+  Object.assign(candles[399], { open: 100.2, high: 100.5, low: 98.5, close: 99 });
   const liveCandle = { time: 400 * step, open: 99.5, high: 100, low: 99, close: 99.5, volume: 1 };
   return { candles, liveCandle, now: liveCandle.time + 60_000 };
 }
