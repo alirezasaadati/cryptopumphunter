@@ -1,0 +1,44 @@
+name: Mitigation XAUT BTC Independent Historical Holdout
+on:
+  push:
+    branches:
+      - "experiment/mitigation-xaut-btc-out-of-sample"
+    paths:
+      - "scripts/fetch-lbank-xaut-btc-730d.mjs"
+      - "scripts/backtest-mitigation-xaut-btc-holdout.mjs"
+      - ".github/workflows/mitigation-xaut-btc-holdout.yml"
+  workflow_dispatch:
+jobs:
+  holdout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch 730 days of XAUT and BTC 5m Mark Price data
+        env:
+          BACKTEST_DAYS: "730"
+          LBANK_SYMBOLS: "XAUTUSDT,BTCUSDT"
+        run: node scripts/fetch-lbank-xaut-btc-730d.mjs
+      - name: Prepare holdout data
+        run: |
+          mkdir -p data
+          cp -R artifacts/market-data data/market-data
+          test -s data/market-data/xautusdt-5m.csv
+          test -s data/market-data/btcusdt-5m.csv
+      - name: Run older 365-day holdout
+        env:
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-xaut-btc-holdout.mjs
+      - name: Upload holdout reports and raw data
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mitigation-xaut-btc-independent-holdout
+          path: |
+            artifacts/mitigation-backtest/
+            artifacts/market-data/
+          if-no-files-found: warn
