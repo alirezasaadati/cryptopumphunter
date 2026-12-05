@@ -2902,7 +2902,7 @@ async function runAutomaticFuturesAlertScan(env) {
     console.error("GOLD_ENGINE_SCAN_FATAL", JSON.stringify({
       timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
     }));
-    await notifyOwnerScanDiagnostics(env, "🚨 GOLD ENGINE SCAN ERROR\\n\\n" + diagnostic,
+    await notifyOwnerScanDiagnostics(env, "🚨 GOLD ENGINE SCAN ERROR\n\n" + diagnostic,
       "gold:scan-diagnostic:fatal", 15 * 60);
     return { scanned: false, error: diagnostic };
   }
