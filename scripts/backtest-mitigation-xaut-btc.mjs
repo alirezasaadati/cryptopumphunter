@@ -92,7 +92,7 @@ function simulate(c,tf,symbol,method,trend){
    }
    if(exit===null){exit=c.at(-1).close;reason="END_OF_DATA";}
    const gross=ev.side==="SHORT"?(entry-exit)/risk:(exit-entry)/risk;
-   const cost=(entry+exit)*(FEE+SLIPPAGE)*2/risk;
+   const cost=(entry+exit)*(FEE+SLIPPAGE)/risk;
    const net=gross-cost;
    trades.push({symbol,timeframe:tf,trendMethod:method,side:ev.side,stopModel:st.name,patternTime:new Date(c[ev.from].timestamp).toISOString(),breakTime:new Date(c[broken].timestamp).toISOString(),entrySignalTime:new Date(c[entrySignal].timestamp).toISOString(),entryTime:new Date(c[entryIndex].timestamp).toISOString(),entry,stop:st.price,target2R:target,exit,exitReason:reason,grossR:gross,costR:cost,netR:net,win:net>0});
   }
