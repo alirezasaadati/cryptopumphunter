@@ -4,12 +4,13 @@ import path from "node:path";
 const BASE_URL="https://openapi.lbank.com/api/v3/market/kline";
 const TOP_N=Number(process.env.TOP_N||20);
 const EXCLUDED=new Set(["BTCUSDT"]);
+const CRYPTO_BASES=new Set("ETH SOL XRP DOGE BNB ADA LINK LTC BCH AVAX HYPE ZEC WLD TRX TON SHIB UNI NEAR APT SUI ETC ATOM ARB OP FIL INJ ICP RENDER TAO PEPE DOT XLM XMR AAVE MKR CRV LDO FET SEI TIA JUP ONDO ENA PENDLE DYDX KAS KAVA GRT IMX SAND MANA EOS ALGO VET THETA FLOW EGLD RUNE COMP SNX ZRO STRK BLUR BONK WIF FLOKI JTO PYTH CORE STX".split(" "));
 let SYMBOLS=(process.env.LBANK_SYMBOLS||"").split(",").map(s=>s.trim().toUpperCase()).filter(Boolean);
 async function discoverTopSymbols(){
  const res=await fetch("https://openapi.lbank.com/api/v3/market/tickers-full",{method:"POST",headers:{"content-type":"application/json","accept":"application/json","ex-timestamp":String(Date.now()*1_000_000)},body:JSON.stringify({category:"linear"}),signal:AbortSignal.timeout(25000)});
  if(!res.ok)throw new Error("LBank ticker HTTP "+res.status);
  const p=await res.json();if(p.code!==200||!Array.isArray(p.data?.list))throw new Error("Unexpected LBank ticker response "+JSON.stringify(p).slice(0,400));
- const ranked=p.data.list.filter(x=>typeof x.s==="string"&&x.s.endsWith("USDT")&&!EXCLUDED.has(x.s)&&Number(x.u)>0).sort((a,b)=>Number(b.u)-Number(a.u)).slice(0,TOP_N);
+ const ranked=p.data.list.filter(x=>typeof x.s==="string"&&x.s.endsWith("USDT")&&!EXCLUDED.has(x.s)&&CRYPTO_BASES.has(x.s.slice(0,-4))&&Number(x.u)>0).sort((a,b)=>Number(b.u)-Number(a.u)).slice(0,TOP_N);
  if(ranked.length<TOP_N)throw new Error("Only "+ranked.length+" eligible non-BTC linear USDT contracts found; need "+TOP_N);
  console.log("TOP_VOLUME_UNIVERSE "+JSON.stringify(ranked.map((x,i)=>({rank:i+1,symbol:x.s,turnover24:Number(x.u)}))));
  return ranked.map(x=>x.s);
