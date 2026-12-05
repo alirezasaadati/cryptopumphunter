@@ -55,7 +55,7 @@ async function lbankPost(path, body, label, fetchImpl = fetch) {
     } catch (error) {
       lastError = error;
       if (attempt === LBANK_FUTURES_CONFIG.MAX_ATTEMPTS) break;
-      const httpStatus = Number(error?.message?.match(/LBank HTTP (\\d+)/)?.[1]);
+      const httpStatus = Number(error?.message?.match(/LBank HTTP (\d+)/)?.[1]);
       if (error?.message?.includes("LBank API error") || error?.message?.includes("invalid JSON") ||
           (Number.isFinite(httpStatus) && httpStatus > 0 && !retryable.has(httpStatus))) break;
     }
