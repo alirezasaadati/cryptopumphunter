@@ -244,3 +244,26 @@ test("breakout-retest accepts a retest after the 1H breakout candle has closed",
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
 });
+
+
+function breakoutFollowedByNewPivotCandles() {
+  const data=structuralCandles();
+  for (let i=40;i<46;i++) data.push({time:i*3600000,open:101.5,high:101.7,low:101.2,close:101.5,volume:100});
+  // The breakout is at candle 42 through the previously confirmed 101.2 swing high.
+  data[41]={time:41*3600000,open:101,high:101.1,low:100.8,close:101,volume:100};
+  data[42]={time:42*3600000,open:101.1,high:101.6,low:101,close:101.5,volume:100};
+  // A higher pivot forms AFTER the breakout; it must not replace the level
+  // against which candle 42 is evaluated.
+  data[43]={time:43*3600000,open:102,high:103,low:101.8,close:102.5,volume:100};
+  data[44]={time:44*3600000,open:102.5,high:102.7,low:101.9,close:102.1,volume:100};
+  data[45]={time:45*3600000,open:102.1,high:102.4,low:101.8,close:102,volume:100};
+  return data;
+}
+
+test("recent breakout is checked against the swing level known before it, not a later pivot",()=>{
+  const oneHour=breakoutFollowedByNewPivotCandles();
+  const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})
+    .map(c=>({...c,time:c.time+42*3600000}));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
+});
