@@ -79,7 +79,9 @@ for (const timeframe of ["2h", "4h"]) {
 }
 
 test("gold engine scans only after a newly closed UTC 2H or 4H candle", () => {
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:00:00Z")), []);
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:05:00Z")), ["2h", "4h"]);
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:10:00Z")), []);
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T14:05:00Z")), ["2h"]);
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T15:05:00Z")), []);
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:15:00Z")), []);
