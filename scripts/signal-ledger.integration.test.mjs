@@ -317,7 +317,7 @@ test("concurrent duplicate Worker deliveries use durable reservations and send o
     ]);
     assert.equal(results.filter(x => x.status === "fulfilled").length, 1);
     assert.equal(results.filter(x => x.status === "rejected").length, 1);
-    assert.equal(sendCalls, 1);
+    assert.equal(sendCalls, 2, "one private delivery and one archive publication");
     const storage = storages.get("futures:signal-outbox:v1:911:concurrent-once");
     assert.equal((await storage.get("signal-outbox:futures:signal-outbox:v1:911:concurrent-once")).status, "ARCHIVED");
   });
@@ -371,7 +371,7 @@ test("KV write quota exhaustion does not block validated Worker delivery", async
     const pending = signal("kv-quota-does-not-block");
     const result = await sendAndArchiveFuturesSignal(env, "915", pending, "quota test");
     assert.equal(result.delivered, true);
-    assert.equal(sends, 1);
+    assert.equal(sends, 2, "one private delivery and one archive publication");
     const storage = storages.get("futures:signal-outbox:v1:915:kv-quota-does-not-block");
     assert.equal((await storage.get("signal-outbox:futures:signal-outbox:v1:915:kv-quota-does-not-block")).status, "ARCHIVED");
   });
