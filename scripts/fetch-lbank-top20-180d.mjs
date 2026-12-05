@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 const BASE_URL="https://openapi.lbank.com/api/v3/market/kline";
-const TOP_N=Number(process.env.TOP_N||20);
+const TOP_N=Number(process.env.TOP_N||10);
 const EXCLUDED=new Set(["BTCUSDT"]);
 const CRYPTO_BASES=new Set("ETH SOL XRP DOGE BNB ADA LINK LTC BCH AVAX HYPE ZEC WLD TRX TON SHIB UNI NEAR APT SUI ETC ATOM ARB OP FIL INJ ICP RENDER TAO PEPE DOT XLM XMR AAVE MKR CRV LDO FET SEI TIA JUP ONDO ENA PENDLE DYDX KAS KAVA GRT IMX SAND MANA EOS ALGO VET THETA FLOW EGLD RUNE COMP SNX ZRO STRK BLUR BONK WIF FLOKI JTO PYTH CORE STX".split(" "));
 let SYMBOLS=(process.env.LBANK_SYMBOLS||"").split(",").map(s=>s.trim().toUpperCase()).filter(Boolean);
