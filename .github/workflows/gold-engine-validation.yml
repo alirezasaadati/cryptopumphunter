@@ -27,7 +27,7 @@ jobs:
         run: npx wrangler deploy --dry-run --outdir /tmp/gold-worker-dry-run
       - name: Verify live LBank XAUT 2H and 4H market data
         run: node scripts/lbank-gold-smoke.mjs
-      - name: Fetch 195 days of XAUTUSDT 5m Mark Price candles
+      - name: Fetch 195 days of native XAUTUSDT 2H and 4H Mark Price candles
         env:
           BACKTEST_DAYS: "195"
         run: node scripts/fetch-lbank-xaut-195d.mjs
