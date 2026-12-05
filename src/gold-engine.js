@@ -80,22 +80,13 @@ function confirmedPivots(candles) {
   return [...highs, ...lows].sort((a, b) => a.i - b.i);
 }
 
-function bearishHtfAt(executionCandle, higherCandles) {
+function bearishHtfAt(executionCandle, higherCandles, htfDurationMs) {
   if (higherCandles.length < EMA_PERIOD) return false;
   const ema = calculateEma(higherCandles.map(c => c.close), EMA_PERIOD);
   let index = -1;
   for (let i = 0; i < higherCandles.length; i++) {
-    if (higherCandles[i].time + (higherCandles[i + 1]?.time - higherCandles[i].time || 0) <= executionCandle.time) {
-      index = i;
-    } else break;
-  }
-  if (index < 0) {
-    const inferredDuration = higherCandles.length > 1
-      ? higherCandles[1].time - higherCandles[0].time : 0;
-    for (let i = 0; i < higherCandles.length; i++) {
-      if (higherCandles[i].time + inferredDuration <= executionCandle.time) index = i;
-      else break;
-    }
+    if (higherCandles[i].time + htfDurationMs <= executionCandle.time) index = i;
+    else break;
   }
   return index >= 0 && Number.isFinite(ema[index]) && higherCandles[index].close < ema[index];
 }
@@ -115,7 +106,7 @@ export function findLatestGoldShortSignal({ candles, liveCandle, timeframe, now 
     if (!(first.type === "H" && middle.type === "L" && third.type === "H" &&
       third.price < first.price)) continue;
     const knownAt = third.i + PIVOT_WIDTH;
-    if (knownAt > lastClosedIndex || !bearishHtfAt(candles[first.i], htf)) continue;
+    if (knownAt > lastClosedIndex || !bearishHtfAt(candles[first.i], htf, executionMinutes * 4 * 60_000)) continue;
 
     let breakIndex = -1;
     for (let i = knownAt; i <= lastClosedIndex; i++) {
