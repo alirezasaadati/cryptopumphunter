@@ -1,41 +1,45 @@
-# Crypto Pump Hunter V4
+# Crypto Pump Hunter
 
-Telegram/Cloudflare Worker migration of the legacy Crypto Pump Hunter engine.
+Telegram bot running on Cloudflare Workers. The active signal architecture contains exactly two independent engines:
 
-## Included features
-- Manual multi-coin spot market scan, market analysis, watchlist and connection status.
-- LBank linear USDT perpetual futures scanner (LONG/SHORT), plus an independent XAUTUSDT gold engine. Both engines consume LBank market data only.
-- Original Telegram menus, membership approval, member administration, invite and about screens.
-- No exchange trading keys and no order placement.
+1. **Price Action** — issues LONG and SHORT signals for LBank linear USDT perpetual contracts.
+2. **Gold HTF Point-1** — issues SHORT-only signals for XAUTUSDT.
 
-## Signal and trade lifecycle safeguards
-- Futures signals are valid for 60 minutes for a new entry.
-- A signal is rejected when the live ticker differs from the closed-candle reference by more than 0.35%.
-- Entry is not recorded until the user confirms the signal and sends the actual fill price using `/fill SIGNAL_ID ACTUAL_PRICE`.
-- Open trades are stored separately from new scan results. A rejected signal on a later scan cannot alter an existing trade.
-- Open trades are checked when a manual futures scan runs; this is not continuous real-time monitoring.
-- Model exits scale 40% / 35% / 25% at 1.5R / 2.2R / 3.0R. At +0.75R (halfway to TP1), the bot prompts the user to consider moving the remaining stop to entry; after TP1 it prompts again if needed. The user must move the stop manually in the exchange and confirm it in Telegram.
-- Reported R results are theoretical and exclude fees, funding, slippage and missed intrabar price touches.
+Both engines use LBank market data only. Kraken and OKX are not configured as fallback providers. The bot is analytical only and does not submit, modify, or cancel exchange orders.
 
-## Futures market-data policy
-- LBank is the sole market-data provider for both the general futures signal engine and the gold engine.
-- The general engine discovers active linear USDT perpetuals dynamically from LBank contract metadata and ranks them by 24H quote turnover.
-- Tickers and Mark Price candles are fetched from LBank V3 public linear-futures endpoints.
-- Kraken, OKX and other exchanges are not used as fallback data providers.
+## Price Action scan
 
-## Signal strategy
-- Market Structure (HH/HL, LH/LL, BOS and CHOCH), support/resistance rejection, breakout and retest, and candlestick confirmation.
-- Futures entries are based on Price Action; RSI, EMA, MACD, ATR, volume and funding are not used as entry filters or scores.
-- LBank is the only Futures data provider; there is no fallback provider.
+- Discovers the current LBank linear USDT perpetual universe and ranks contracts by 24-hour turnover.
+- Considers the 30 highest-turnover contracts for the current Price Action rotation.
+- The Worker runs on a five-minute cron. Price Action processes 10 contracts per invocation in three deterministic rotating batches, covering all 30 candidates once every 15 minutes.
+- Each selected contract is analyzed using closed 15m, 1h and 4h Mark Price candles.
+- Each engine has its own Durable Object scan lock. A failure in one engine is isolated from the other through independent error handling.
+- Signal publication is deduplicated through the shared signal-delivery coordinator.
 
-## Runtime configuration
-Cloudflare Worker name: `cryptopumphunter`
+## Gold engine
 
-Required Worker secrets:
-- `TELEGRAM_BOT_TOKEN`
-- `TELEGRAM_WEBHOOK_SECRET`
-- `OWNER_TELEGRAM_ID`
+- The Gold HTF Point-1 strategy remains SHORT-only.
+- Gold strategy conditions, entry/stop/target calculations and timeframe selection are maintained in `src/gold-engine.js`.
+- Gold scans use LBank XAUTUSDT market data and run independently of Price Action.
 
-KV binding: `APP_KV`
+## Runtime
 
-The bot is analytical only. It never submits, modifies or cancels exchange orders.
+- Cloudflare Worker name: `cryptopumphunter`.
+- Scheduled trigger: every five minutes.
+- Telegram webhook route: `/telegram`.
+- The Worker accepts `BOT_TOKEN` or `TELEGRAM_BOT_TOKEN`, `OWNER_ID` or `OWNER_TELEGRAM_ID`, and `WEBHOOK_SECRET` or `TELEGRAM_WEBHOOK_SECRET` as configured secrets.
+- Membership features use the configured `APP_KV` binding; scan coordination uses the `SIGNAL_DELIVERY` Durable Object binding.
+
+## Validation
+
+Run all unit and regression tests:
+
+```sh
+npm test
+```
+
+Build the Worker without deploying:
+
+```sh
+npx wrangler deploy --dry-run
+```
