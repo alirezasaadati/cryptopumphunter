@@ -43,9 +43,12 @@ test("LBank market-data adapter enforces USDT linear symbols and supported inter
   assert.ok(adapter.includes('"5m": 300000, "15m": 900000, "1h": 3600000, "4h": 14400000'));
 });
 
-test("scheduled signal scan runs only the isolated Gold HTF Point-1 engine", () => {
+test("scheduled signal scan runs Price Action and Gold independently", () => {
+  assert.ok(source.includes("async function runPriceActionEngineScan(env)"));
   assert.ok(source.includes("async function runGoldEngineScan(env)"));
-  assert.ok(source.includes("return await runGoldEngineScan(env)"));
+  assert.ok(source.includes("Promise.allSettled(["));
+  assert.ok(source.includes("runPriceActionEngineScan(env),"));
+  assert.ok(source.includes("runGoldEngineScan(env)"));
   assert.equal(source.includes("runFuturesSignalScan"), false);
   assert.equal(source.includes("createKstEma200Signal"), false);
 });
