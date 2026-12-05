@@ -202,7 +202,7 @@ test("LBank universe is dynamically discovered and not truncated by a fixed symb
   const tickers=Array.from({length:30},(_,i)=>({s:`TEST${String(i).padStart(2,"0")}USDT`,c:String(100+i),u:String(10_000_000+i),p:"0.01",f:"0.0001"}));
   const contracts=tickers.map(t=>({symbol:t.s,category:"linear",state:1,status:"online"}));
   globalThis.fetch=async(url,options)=>{
-    assert.match(String(url),/openapi\\.lbank\\.com\\/api\\/v3\\/market\\//);
+    assert.match(String(url),/openapi\.lbank\.com\/api\/v3\/market\//);
     assert.equal(JSON.parse(options.body).category,"linear");
     return new Response(JSON.stringify({code:200,data:{list:String(url).endsWith("tickers-full")?tickers:contracts}}),{status:200});
   };
@@ -543,7 +543,7 @@ test("LBank candle loader excludes the currently forming Mark Price candle",asyn
   const originalFetch=globalThis.fetch;
   const now=Date.now(),hour=60*60*1000;
   globalThis.fetch=async(url,options)=>{
-    assert.match(String(url),/openapi\\.lbank\\.com\\/api\\/v3\\/market\\/kline/);
+    assert.match(String(url),/openapi\.lbank\.com\/api\/v3\/market\/kline/);
     const body=JSON.parse(options.body);
     assert.equal(body.category,"linear");
     assert.equal(body.symbol,"TESTUSDT");
