@@ -164,6 +164,78 @@ function candlestickStrategy({symbol, oneHour, fourHour, fifteenMin}) {
   return makePlan({symbol,side,strategyId:"candlestick",strategyName:"الگوهای کندلی",score:scoreBase(true,range(c)>0,Math.abs(c.close-anchor)/anchor<0.01),reason:pattern+" در مجاورت سطح ساختاری 1H",entry:c.close,invalidation:side==="LONG"?Math.min(c.low,anchor)-pad:Math.max(c.high,anchor)+pad,context:{pattern,level:anchor,triggerTime:c.time}});
 }
 
+function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
+  const swings = findSwings(oneHour);
+  const last1h = lastClosed(oneHour), prev1h = oneHour.at(-2);
+  const trigger = lastClosed(fifteenMin);
+  const high = swings.highs.at(-1), low = swings.lows.at(-1);
+
+  if (strategyId === "market_structure") {
+    if (!high || !low) return "سقف و کف نوسانی تأییدشده برای تشخیص شکست در 1H کافی نیست.";
+    const bullishBreak = last1h.close > high.price && prev1h.close <= high.price;
+    const bearishBreak = last1h.close < low.price && prev1h.close >= low.price;
+    if (!bullishBreak && !bearishBreak) return "در آخرین کندل بسته‌شده 1H شکست تازه‌ای بالای آخرین سقف یا پایین آخرین کف رخ نداده است.";
+    if (bullishBreak && candleDirection(trigger) !== "LONG") return "شکست صعودی 1H رخ داده، اما آخرین کندل بسته‌شده 15M صعودی نیست.";
+    if (bearishBreak && candleDirection(trigger) !== "SHORT") return "شکست نزولی 1H رخ داده، اما آخرین کندل بسته‌شده 15M نزولی نیست.";
+    return "شکست شناسایی شده، اما نقطه ابطال معتبر برای تعیین حد ضرر پیدا نشد یا ریسک خارج از محدوده 0.15٪ تا 6٪ است.";
+  }
+
+  if (strategyId === "sr_rejection") {
+    const candidates = [
+      ...swings.lows.map(x => ({side:"LONG",level:x.price,index:x.index})),
+      ...swings.highs.map(x => ({side:"SHORT",level:x.price,index:x.index}))
+    ].filter(x => x.index < oneHour.length - 2 && oneHour.length - 1 - x.index <= 48);
+    if (!candidates.length) return "سطح حمایت یا مقاومت نوسانیِ تأییدشده در 48 کندل اخیر 1H پیدا نشد.";
+    const touched = candidates.filter(x => x.side === "LONG"
+      ? trigger.low <= x.level * (1 + PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close > x.level
+      : trigger.high >= x.level * (1 - PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close < x.level);
+    if (!touched.length) return "آخرین کندل 15M سطح حمایت/مقاومت را لمس نکرده و با بسته‌شدن از آن برگشت نکرده است.";
+    const hit = touched.sort((a,b) => Math.abs((a.side === "LONG" ? trigger.low : trigger.high)-a.level) -
+      Math.abs((b.side === "LONG" ? trigger.low : trigger.high)-b.level))[0];
+    const validRejection = hit.side === "LONG"
+      ? lowerWick(trigger) > body(trigger) * 1.5 && trigger.close > trigger.open
+      : upperWick(trigger) > body(trigger) * 1.5 && trigger.close < trigger.open;
+    if (!validRejection) return "قیمت به سطح رسیده، اما سایه رد قیمت حداقل 1.5 برابر بدنه و بسته‌شدن هم‌جهت تأیید نشده است.";
+    return "الگوی برگشت دیده شده، اما فاصله حد ضرر خارج از محدوده ریسک 0.15٪ تا 6٪ است.";
+  }
+
+  if (strategyId === "breakout_retest") {
+    if (!high || !low) return "برای شکست و پولبک، سقف و کف نوسانی تأییدشده در 1H کافی نیست.";
+    const bullishBreak = prev1h.close <= high.price && last1h.close > high.price;
+    const bearishBreak = prev1h.close >= low.price && last1h.close < low.price;
+    if (!bullishBreak && !bearishBreak) return "شکست تازه سقف/کف 1H در آخرین کندل بسته‌شده تأیید نشده است.";
+    if (bullishBreak && !(trigger.low <= high.price * (1 + PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close > high.price))
+      return "شکست صعودی 1H رخ داده، اما کندل 15M هنوز سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
+    if (bearishBreak && !(trigger.high >= low.price * (1 - PA_CONFIG.LEVEL_TOLERANCE_PCT) && trigger.close < low.price))
+      return "شکست نزولی 1H رخ داده، اما کندل 15M هنوز سطح شکسته‌شده را با بسته‌شدن معتبر بازآزمایی نکرده است.";
+    if (bullishBreak && candleDirection(trigger) !== "LONG") return "پولبک صعودی دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
+    if (bearishBreak && candleDirection(trigger) !== "SHORT") return "پولبک نزولی دیده شده، اما کندل 15M در جهت شکست بسته نشده است.";
+    return "شکست و پولبک دیده شده، اما حد ضرر معتبر با ریسک مجاز ساخته نشده است.";
+  }
+
+  if (strategyId === "candlestick") {
+    if (!high || !low) return "سطح ساختاری حمایت/مقاومت برای تأیید الگوی کندلی پیدا نشد.";
+    const previous = fifteenMin.at(-2);
+    const bullEngulf = trigger.close > trigger.open && previous.close < previous.open &&
+      trigger.open <= previous.close && trigger.close >= previous.open;
+    const bearEngulf = trigger.close < trigger.open && previous.close > previous.open &&
+      trigger.open >= previous.close && trigger.close <= previous.open;
+    const bullPin = lowerWick(trigger) > body(trigger) * 2 &&
+      upperWick(trigger) <= body(trigger) && trigger.close > trigger.open;
+    const bearPin = upperWick(trigger) > body(trigger) * 2 &&
+      lowerWick(trigger) <= body(trigger) && trigger.close < trigger.open;
+    if (!(bullEngulf || bearEngulf || bullPin || bearPin))
+      return "آخرین کندل 15M الگوی پوشای صعودی/نزولی یا پین‌بار معتبر ندارد.";
+    if ((bullEngulf || bullPin) && !near(trigger.low, low.price))
+      return "الگوی صعودی تشکیل شده، اما کف کندل به حمایت ساختاری نزدیک نیست.";
+    if ((bearEngulf || bearPin) && !near(trigger.high, high.price))
+      return "الگوی نزولی تشکیل شده، اما سقف کندل به مقاومت ساختاری نزدیک نیست.";
+    return "الگوی کندلی در سطح مناسب تشکیل شده، اما حد ضرر خارج از محدوده ریسک مجاز است.";
+  }
+
+  return "شرط ورود این استراتژی برقرار نشده است.";
+}
+
 const STRATEGIES=[
   {id:"market_structure",name:"ساختار بازار",fn:structureStrategy},
   {id:"sr_rejection",name:"برگشت از حمایت/مقاومت",fn:rejectionStrategy},
@@ -266,6 +338,8 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
     let status="no_setup",reason="شرایط لازم این استراتژی در کندل‌های بررسی‌شده هم‌زمان برقرار نبود.";
     if(error) {
       status="strategy_error";reason=error;
+    } else if(!candidate) {
+      reason=explainNoSetup(strategy.id,{oneHour,fourHour,fifteenMin});
     } else if(candidate) {
       reason=candidate.reason||"ستاپ اولیه شناسایی شد.";
       if(candidate.score<PA_CONFIG.MIN_SCORE) {
