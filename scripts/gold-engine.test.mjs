@@ -56,7 +56,7 @@ function syntheticShortSetup(timeframe) {
       low: base - 0.8, close: base, volume: 1 };
   });
   Object.assign(candles[340], { open: 108, high: 110, low: 107, close: 109 });
-  Object.assign(candles[350], { open: 104, high: 106, low: 100, close: 105 });
+  Object.assign(candles[350], { open: 104, high: 105.5, low: 100, close: 105 });
   Object.assign(candles[360], { open: 105, high: 108, low: 103, close: 104 });
   Object.assign(candles[398], { open: 100.5, high: 101, low: 98.8, close: 99 });
   Object.assign(candles[399], { open: 100.2, high: 100.5, low: 98.5, close: 99 });
