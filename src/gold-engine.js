@@ -208,7 +208,7 @@ async function fetchLbankHistory(timeframe, now, fetchImpl) {
 
 export function getGoldTimeframesDue(now = Date.now()) {
   const date = new Date(now);
-  if (date.getUTCMinutes() >= 15) return [];
+  if (date.getUTCMinutes() < 5 || date.getUTCMinutes() >= 10) return [];
   const due = [];
   if (date.getUTCHours() % 2 === 0) due.push("2h");
   if (date.getUTCHours() % 4 === 0) due.push("4h");
