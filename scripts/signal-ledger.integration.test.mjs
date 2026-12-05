@@ -303,7 +303,7 @@ test("Durable Object reserve/complete state machine blocks duplicate delivery wi
 });
 
 test("concurrent duplicate Worker deliveries use durable reservations and send one Telegram message", async () => {
-  const { env, storages } = deliveryEnvironment();
+  const { env, storages } = deliveryEnvironment({ archive: true });
   let sendCalls = 0;
   await withTelegramFetch(async () => {
     sendCalls++;
@@ -362,7 +362,7 @@ test("KV write quota exhaustion does not block validated Worker delivery", async
     async delete() { throw new Error("KV daily write quota is paused"); },
     async list() { throw new Error("KV daily write quota is paused"); }
   };
-  const { env, storages } = deliveryEnvironment({ kv });
+  const { env, storages } = deliveryEnvironment({ kv, archive: true });
   let sends = 0;
   await withTelegramFetch(async () => {
     sends++;
@@ -400,7 +400,7 @@ test("archive Telegram network I/O runs in the Worker and remains idempotent", a
 });
 
 test("Worker can seed a queued durable record before an explicitly authorized retry", async () => {
-  const { env, storages } = deliveryEnvironment();
+  const { env, storages } = deliveryEnvironment({ archive: true });
   let sends = 0;
   await withTelegramFetch(async () => {
     sends++;
@@ -443,32 +443,20 @@ test("legacy DO delivery and reconciliation routes are no longer exposed", async
 });
 
 
-test("automated fan-out publishes each signal to the archive exactly once", async () => {
+test("automated futures publication sends each signal to the archive exactly once without private fan-out", async () => {
   const { env, storages } = deliveryEnvironment({ archive: true });
-  for (const chatId of ["921", "922", "923"]) {
-    await env.APP_KV.put("member:" + chatId, JSON.stringify({ approved: true }));
-  }
   const telegramChats = [];
   await withTelegramFetch(async (_url, options) => {
     const body = options.body instanceof FormData ? { chat_id: options.body.get("chat_id") } : JSON.parse(options.body);
     telegramChats.push(String(body.chat_id));
-    await new Promise(resolve => setTimeout(resolve, 2));
     return Response.json({ ok: true, result: { message_id: 1200 + telegramChats.length } });
   }, async () => {
     const pending = signal("fanout-archive-once", "ETH-PERP");
     const result = await deliverFuturesSignalAlerts(env, [pending]);
-    assert.equal(result.recipients, 3);
-    assert.equal(result.delivered, 3);
+    assert.equal(result.recipients, 1);
+    assert.equal(result.delivered, 1);
     assert.equal(result.failed, 0);
-    assert.equal(telegramChats.filter(id => id === "-1001234567890").length, 1);
-    assert.equal(telegramChats.filter(id => ["921", "922", "923"].includes(id)).length, 3);
-    for (const chatId of ["921", "922", "923"]) {
-      const key = "futures:signal-outbox:v1:" + chatId + ":fanout-archive-once";
-      const storage = storages.get(key);
-      const record = await storage.get("signal-outbox:" + key);
-      assert.equal(record.status, "ARCHIVED");
-      assert.equal(record.archivePublished, true);
-    }
+    assert.deepEqual(telegramChats, ["-1001234567890"]);
     const archiveStorage = storages.get("global:signal-archive-publisher");
     assert.equal((await archiveStorage.get("published-signal:fanout-archive-once")).status, "PUBLISHED");
   });
