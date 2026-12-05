@@ -1,0 +1,147 @@
+const LBANK_BASE_URL = "https://openapi.lbank.com";
+const LBANK_CATEGORY = "linear";
+
+export const LBANK_FUTURES_CONFIG = Object.freeze({
+  BASE_URL: LBANK_BASE_URL,
+  CATEGORY: LBANK_CATEGORY,
+  TICKERS_PATH: "/api/v3/market/tickers-full",
+  KLINE_PATH: "/api/v3/market/kline",
+  MIN_QUOTE_TURNOVER: 2_500_000,
+  REQUEST_TIMEOUT_MS: 12_000,
+  MAX_ATTEMPTS: 4
+});
+
+const INTERVAL_MS = Object.freeze({
+  "1m": 60_000, "5m": 300_000, "15m": 900_000, "30m": 1_800_000,
+  "1h": 3_600_000, "2h": 7_200_000, "4h": 14_400_000,
+  "6h": 21_600_000, "8h": 28_800_000, "12h": 43_200_000,
+  "1d": 86_400_000, "1w": 604_800_000
+});
+
+function timestampNs() {
+  return (BigInt(Date.now()) * 1_000_000n).toString();
+}
+
+async function lbankPost(path, body, label, fetchImpl = fetch) {
+  const retryable = new Set([408, 429, 500, 502, 503, 504, 520, 522, 524, 526]);
+  let lastError;
+  for (let attempt = 1; attempt <= LBANK_FUTURES_CONFIG.MAX_ATTEMPTS; attempt++) {
+    try {
+      const response = await fetchImpl(LBANK_BASE_URL + path, {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          accept: "application/json",
+          "ex-timestamp": timestampNs()
+        },
+        body: JSON.stringify({ category: LBANK_CATEGORY, ...body }),
+        signal: AbortSignal.timeout(LBANK_FUTURES_CONFIG.REQUEST_TIMEOUT_MS)
+      });
+      const text = await response.text();
+      if (!response.ok) {
+        const detail = text.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 180);
+        lastError = new Error(`${label}: LBank HTTP ${response.status}${detail ? " — " + detail : ""}`);
+        if (!retryable.has(response.status) || attempt === LBANK_FUTURES_CONFIG.MAX_ATTEMPTS) throw lastError;
+      } else {
+        let payload;
+        try { payload = JSON.parse(text); }
+        catch { throw new Error(`${label}: LBank returned invalid JSON.`); }
+        if (Number(payload?.code) !== 200) {
+          throw new Error(`${label}: LBank API error ${payload?.code ?? "unknown"} — ${String(payload?.message || "request failed").slice(0, 180)}`);
+        }
+        return payload;
+      }
+    } catch (error) {
+      lastError = error;
+      if (attempt === LBANK_FUTURES_CONFIG.MAX_ATTEMPTS) break;
+      if (error?.message?.includes("LBank API error") || error?.message?.includes("invalid JSON")) break;
+    }
+    await new Promise(resolve => setTimeout(resolve, Math.min(6_000, 400 * (2 ** (attempt - 1)))));
+  }
+  throw lastError || new Error(label + ": LBank request failed.");
+}
+
+function rawTickerFields(item) {
+  return {
+    symbol: String(item?.s ?? item?.symbol ?? "").trim().toUpperCase(),
+    last: Number(item?.c ?? item?.lastPrice ?? item?.last),
+    open24: Number(item?.o ?? item?.openPrice24),
+    turnover: Number(item?.u ?? item?.turnover24 ?? item?.turnover),
+    change: Number(item?.p ?? item?.price24hPcnt),
+    funding: Number(item?.f ?? item?.fundingRate)
+  };
+}
+
+export function isLbankLinearPerpetualTicker(item) {
+  const t = rawTickerFields(item);
+  return /^[A-Z0-9]+USDT$/.test(t.symbol) &&
+    Number.isFinite(t.last) && t.last > 0 &&
+    Number.isFinite(t.turnover) && t.turnover >= LBANK_FUTURES_CONFIG.MIN_QUOTE_TURNOVER;
+}
+
+export function normalizeLbankFuturesTicker(item) {
+  const t = rawTickerFields(item);
+  if (!/^[A-Z0-9]+USDT$/.test(t.symbol) || !Number.isFinite(t.last) || t.last <= 0) return null;
+  return {
+    symbol: t.symbol,
+    last: t.last,
+    quoteVolume: Number.isFinite(t.turnover) ? t.turnover : 0,
+    priceChangePercent: Number.isFinite(t.change) ? t.change * 100 : 0,
+    premium: { lastFundingRate: Number.isFinite(t.funding) ? t.funding : null },
+    exchange: "LBank"
+  };
+}
+
+export async function getLbankFuturesUniverse(options = {}) {
+  const payload = await lbankPost(
+    LBANK_FUTURES_CONFIG.TICKERS_PATH,
+    {},
+    "LBank linear futures tickers",
+    options.fetchImpl || fetch
+  );
+  const rows = payload?.data?.list;
+  if (!Array.isArray(rows)) throw new Error("LBank returned an invalid linear futures ticker list.");
+  const normalized = rows
+    .filter(isLbankLinearPerpetualTicker)
+    .map(normalizeLbankFuturesTicker)
+    .filter(Boolean)
+    .sort((a, b) => b.quoteVolume - a.quoteVolume);
+  if (!normalized.length) throw new Error("LBank returned no active USDT linear perpetuals meeting the minimum 24H quote-turnover threshold.");
+  return normalized;
+}
+
+export async function getLbankFuturesCandles(symbol, interval, options = {}) {
+  const normalizedSymbol = String(symbol || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]+USDT$/.test(normalizedSymbol)) {
+    throw new Error("Invalid LBank linear perpetual symbol for candle request.");
+  }
+  const intervalMs = INTERVAL_MS[interval];
+  if (!intervalMs) throw new Error("Unsupported LBank candle interval: " + interval);
+  const payload = await lbankPost(
+    LBANK_FUTURES_CONFIG.KLINE_PATH,
+    { symbol: normalizedSymbol, interval, limit: options.limit || 300, type: "mark" },
+    `LBank ${normalizedSymbol} ${interval} Mark Price candles`,
+    options.fetchImpl || fetch
+  );
+  const rows = payload?.data?.list;
+  if (!Array.isArray(rows)) throw new Error(`LBank returned an invalid ${normalizedSymbol} ${interval} candle list.`);
+  const now = options.now ?? Date.now();
+  const candles = rows.map(row => ({
+    time: Number(row.timestamp),
+    open: Number(row.open),
+    high: Number(row.high),
+    low: Number(row.low),
+    close: Number(row.close),
+    volume: Number(row.qty ?? row.amount ?? 0)
+  })).filter(c =>
+    [c.time, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite) &&
+    c.time > 0 && c.open > 0 && c.low > 0 && c.high >= c.low &&
+    c.open >= c.low && c.open <= c.high && c.close >= c.low && c.close <= c.high &&
+    c.volume >= 0 && c.time + intervalMs <= now
+  ).sort((a, b) => a.time - b.time);
+  return [...new Map(candles.map(c => [c.time, c])).values()].slice(-300);
+}
+
+export function normalizeLbankFuturesUnderlying(symbol) {
+  return String(symbol || "").trim().toUpperCase().replace(/USDT$/, "");
+}
