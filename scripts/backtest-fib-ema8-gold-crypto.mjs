@@ -76,13 +76,14 @@ function pivots(c,left=3,right=3){
   return out.sort((a,b)=>a.confirmed-b.confirmed);
 }
 function lastImpulse(ps,dir,at){
-  const valid=ps.filter(p=>p.confirmed<=at);
-  if(dir==="SHORT"){
-    for(let j=valid.length-1;j>=1;j--){const b=valid[j],a=valid[j-1];
-      if(a.type==="H"&&b.type==="L"&&b.i>a.i&&b.price<a.price)return {high:a.price,low:b.price,from:a.i,to:b.i,confirmed:b.confirmed};}
-  } else {
-    for(let j=valid.length-1;j>=1;j--){const b=valid[j],a=valid[j-1];
-      if(a.type==="L"&&b.type==="H"&&b.i>a.i&&b.price>a.price)return {low:a.price,high:b.price,from:a.i,to:b.i,confirmed:b.confirmed};}
+  let lo=0,hi=ps.length;
+  while(lo<hi){const mid=(lo+hi)>>1;if(ps[mid].confirmed<=at)lo=mid+1;else hi=mid;}
+  for(let j=lo-1;j>=1;j--){
+    const a=ps[j-1],b=ps[j];
+    if(dir==="SHORT"&&a.type==="H"&&b.type==="L"&&b.i>a.i&&b.price<a.price)
+      return {high:a.price,low:b.price,from:a.i,to:b.i,confirmed:b.confirmed};
+    if(dir==="LONG"&&a.type==="L"&&b.type==="H"&&b.i>a.i&&b.price>a.price)
+      return {low:a.price,high:b.price,from:a.i,to:b.i,confirmed:b.confirmed};
   }
   return null;
 }
