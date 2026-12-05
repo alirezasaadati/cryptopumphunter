@@ -1,0 +1,35 @@
+name: LBank 180-Day XAUT HTF Point-1 Backtest
+on:
+  push:
+    branches:
+      - "experiment/mitigation-htf-point1-xaut-180d-lbank"
+    paths:
+      - ".github/workflows/mitigation-htf-point1-xaut-180d-lbank.yml"
+      - "scripts/fetch-lbank-xaut-180d.mjs"
+      - "scripts/backtest-mitigation-htf-point1-xaut-180d.mjs"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch 195 days of XAUTUSDT 5m Mark Price data from LBank
+        env:
+          BACKTEST_DAYS: "195"
+        run: node scripts/fetch-lbank-xaut-180d.mjs
+      - name: Run 180-day XAUT HTF point-1 backtest
+        env:
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-180d.mjs
+      - name: Upload XAUT report, diagnostics and trades
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-xaut-mitigation-htf-point1-180d
+          path: artifacts/mitigation-htf-point1-180d/
+          if-no-files-found: warn
