@@ -3026,42 +3026,75 @@ async function runGoldEngineScan(env) {
     console.log("GOLD_ENGINE_SKIPPED: signal issuance is paused.");
     return { scanned: false, paused: true };
   }
-  const results = await Promise.allSettled(["2h", "4h"].map(timeframe =>
-    fetchGoldShortSignal(timeframe)
-  ));
-  let published = 0, duplicates = 0, failed = 0;
-  for (let i = 0; i < results.length; i++) {
-    const timeframe = i === 0 ? "2h" : "4h";
-    const result = results[i];
-    if (result.status === "rejected") {
-      failed++;
-      console.error("GOLD_ENGINE_DATA_ERROR", JSON.stringify({
-        symbol: "XAUTUSDT", timeframe, error: String(result.reason?.message || result.reason).slice(0, 500)
-      }));
-      continue;
+  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
+    console.error("GOLD_ENGINE_SKIPPED: Durable Object binding or secret is missing.");
+    return { scanned: false, reason: "delivery coordination unavailable" };
+  }
+
+  const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:gold-engine-scan-lock"));
+  const headers = {
+    "content-type": "application/json",
+    "x-signal-delivery-secret": getSignalDeliverySecret(env)
+  };
+  const token = crypto.randomUUID();
+  const acquireResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/acquire", {
+    method: "POST", headers, body: JSON.stringify({ token })
+  });
+  const acquire = await acquireResponse.json();
+  if (!acquireResponse.ok || !acquire.ok) {
+    throw new Error(acquire.error || "Could not acquire gold-engine scan lock.");
+  }
+  if (!acquire.acquired) return { scanned: false, skipped: true, reason: "gold scan already running" };
+
+  try {
+    const results = await Promise.allSettled(["2h", "4h"].map(timeframe =>
+      fetchGoldShortSignal(timeframe)
+    ));
+    let published = 0, duplicates = 0, failed = 0;
+    for (let i = 0; i < results.length; i++) {
+      const timeframe = i === 0 ? "2h" : "4h";
+      const result = results[i];
+      if (result.status === "rejected") {
+        failed++;
+        console.error("GOLD_ENGINE_DATA_ERROR", JSON.stringify({
+          symbol: "XAUTUSDT", timeframe,
+          error: String(result.reason?.message || result.reason).slice(0, 500)
+        }));
+        continue;
+      }
+      const signal = result.value;
+      if (!signal) continue;
+      try {
+        const delivery = await publishSignalToArchive(
+          env, signal, formatGoldSignalMessage(signal), "HTML"
+        );
+        if (delivery?.published) published++;
+        else if (delivery?.duplicate) duplicates++;
+        else failed++;
+        console.log("GOLD_ENGINE_SIGNAL_RESULT", JSON.stringify({
+          signalId: signal.id, timeframe, entry: signal.entry, stop: signal.stop,
+          target: signal.target, published: delivery?.published === true,
+          duplicate: delivery?.duplicate === true
+        }));
+      } catch (error) {
+        failed++;
+        console.error("GOLD_ENGINE_DELIVERY_ERROR", JSON.stringify({
+          signalId: signal.id, timeframe,
+          error: String(error?.message || error).slice(0, 500)
+        }));
+      }
     }
-    const signal = result.value;
-    if (!signal) continue;
+    return { scanned: true, published, duplicates, failed };
+  } finally {
     try {
-      const delivery = await publishSignalToArchive(
-        env, signal, formatGoldSignalMessage(signal), "HTML"
-      );
-      if (delivery?.published) published++;
-      else if (delivery?.duplicate) duplicates++;
-      else failed++;
-      console.log("GOLD_ENGINE_SIGNAL_RESULT", JSON.stringify({
-        signalId: signal.id, timeframe, entry: signal.entry, stop: signal.stop,
-        target: signal.target, published: delivery?.published === true,
-        duplicate: delivery?.duplicate === true
-      }));
+      const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
+        method: "POST", headers, body: JSON.stringify({ token })
+      });
+      if (!releaseResponse.ok) console.error("Could not release gold-engine scan lock:", releaseResponse.status);
     } catch (error) {
-      failed++;
-      console.error("GOLD_ENGINE_DELIVERY_ERROR", JSON.stringify({
-        signalId: signal.id, timeframe, error: String(error?.message || error).slice(0, 500)
-      }));
+      console.error("Could not release gold-engine scan lock:", String(error?.message || error));
     }
   }
-  return { scanned: true, published, duplicates, failed };
 }
 
 async function runAutomaticFuturesAlertScan(env) {
