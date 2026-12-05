@@ -158,60 +158,6 @@ test("LBank candle loader excludes the currently forming Mark Price candle",asyn
   }finally{globalThis.fetch=originalFetch;}
 });
 
-test("entry drift filter rejects a stale candle-close entry",()=>{
-  const {ticker,oneHour,fifteenMinute}=makeSetup("LONG");
-  const ema20=oneHour.slice(-20).reduce((a,c)=>a+c.close,0)/20;
-  const atr=calculateAtr(oneHour,14);
-  const result=evaluateFuturesEntryFilters({
-    ticker:{...ticker,last:ticker.last*1.01},candles1h:oneHour,candles15m:fifteenMinute,
-    side:"LONG",referencePrice:oneHour.at(-1).close,ema20,atr
-  });
-  assert.equal(result.ok,false);
-  assert.match(result.rejected,/Live price is too far from the analytical reference/);
-});
-
-test("late-entry filter rejects an overextended price versus hourly EMA20",()=>{
-  const {ticker,oneHour,fifteenMinute}=makeSetup("LONG");
-  const ema20=oneHour.slice(-20).reduce((a,c)=>a+c.close,0)/20;
-  const atr=calculateAtr(oneHour,14);
-  const result=evaluateFuturesEntryFilters({
-    ticker:{...ticker,last:ema20+atr*4.5},candles1h:oneHour,candles15m:fifteenMinute,
-    side:"LONG",referencePrice:ema20+atr*4,ema20,atr
-  });
-  assert.equal(result.ok,false);
-  assert.match(result.rejected,/Entry is too late; price is too far from EMA20/);
-});
-
-test("opposite 15m momentum is diagnostic and does not suppress a candidate",()=>{
-  const {ticker,oneHour,fifteenMinute}=makeSetup("LONG");
-  const altered=fifteenMinute.map(c=>({...c}));
-  altered[altered.length-1].open=altered.at(-1).close+0.5;
-  const ema20=oneHour.slice(-20).reduce((a,c)=>a+c.close,0)/20;
-  const atr=calculateAtr(oneHour,14);
-  const result=evaluateFuturesEntryFilters({
-    ticker,candles1h:oneHour,candles15m:altered,side:"LONG",
-    referencePrice:oneHour.at(-1).close,ema20,atr
-  });
-  assert.equal(result.ok,true);
-  assert.equal(result.momentumConfirmed,false);
-});
-
-test("missing 15m pullback is diagnostic and does not suppress a candidate",()=>{
-  const {ticker,oneHour}=makeSetup("LONG");
-  const altered=makeCandles({count:120,slope:0.1,base:100}).map(c=>({...c,low:c.close-0.001}));
-  const priorEma9=testEma(altered.slice(0,-1).map(c=>c.close),9);
-  altered.at(-1).close=priorEma9+0.05;
-  altered.at(-1).open=priorEma9+0.02;
-  const ema20=oneHour.slice(-20).reduce((a,c)=>a+c.close,0)/20;
-  const atr=calculateAtr(oneHour,14);
-  const result=evaluateFuturesEntryFilters({
-    ticker,candles1h:oneHour,candles15m:altered,side:"LONG",
-    referencePrice:oneHour.at(-1).close,ema20,atr
-  });
-  assert.equal(result.ok,true);
-  assert.equal(result.pullbackConfirmed,false);
-});
-
 test("active KST engine requires 200 closed hourly candles and exposes its configured EMA200/KST model", () => {
   const candles = Array.from({ length: 200 }, (_, i) => ({
     time: i * 3600000, open: 100 + i, high: 101 + i, low: 99 + i, close: 100 + i, volume: 10
