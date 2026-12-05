@@ -40,54 +40,35 @@ export function formatFuturesSignalAlert(signal, index = 1) {
   const symbol = escapeTelegramHtml(formatFuturesSymbol(signal?.symbol));
   const isLong = signal?.side === "LONG";
   const direction = isLong ? "🟢 لانگ / Long" : "🔴 شورت / Short";
-  if (signal?.strategyId === "kst-ema200-1h") {
-    const candleTime = Number(signal.candleTime);
-    const timeLabel = Number.isFinite(candleTime) ? new Date(candleTime).toISOString() : "—";
-    return [
-      "📡 <b>سیگنال KST + EMA200</b>",
-      "",
-      `نماد: <b>${symbol}</b>`,
-      "",
-      `جهت: ${direction}`,
-      "",
-      `تایم‌فریم: <b>1H</b>`,
-      "",
-      `قیمت بسته‌شدن کندل: <b>${formatSignalPrice(signal?.entry)}</b>`,
-      "",
-      `EMA200: <b>${formatSignalPrice(signal?.ema200)}</b>`,
-      "",
-      `حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`,
-      "",
-      `تارگت: <b>${formatSignalPrice(signal?.target1)}</b>`,
-      "",
-      `زمان کندل سیگنال: <b>${timeLabel}</b>`,
-      "",
-      "شرط: کراس KST با تأیید جهت EMA200",
-      "",
-      "ℹ️ فقط هشدار سیگنال؛ هیچ سفارشی در صرافی ثبت نمی‌شود."
-    ].join("\n");
-  }
-  const isHighRisk = signal?.riskLevel === "HIGH_RISK" || signal?.highRiskEligible === true;
-  const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
-  const lines = isHighRisk ? [
-    "⚠️ <b>سیگنال پر ریسک</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
-    `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `نقطه ورود یک: <b>${formatSignalPrice(signal?.entry)}</b>`, "",
-    `نقطه ورود دو: <b>${formatSignalPrice(displayEntryPrice(signal?.entry, signal?.side))}</b>`, "",
-    `🎯 تارگت اول: <b>${formatSignalPrice(signal?.target1)}</b>`, "",
-    `🎯 تارگت دوم: <b>${formatSignalPrice(signal?.target2)}</b>`, "",
-    `🎯 تارگت سوم: <b>${formatSignalPrice(signal?.target3)}</b>`, "",
-    `⛔ حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`
-  ] : [
-    "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
-    `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `قیمت ورود: <b>${formatSignalPrice(signal?.entry)}</b>`, "",
-    `🎯 تارگت اول (1.5R): <b>${formatSignalPrice(signal?.target1)}</b>`, "",
-    `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(signal?.target2)}</b>`, "",
-    `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(signal?.target3)}</b>`, "",
-    `⛔ حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`
+  const engine = signal?.strategyId === "gold-htf-point1-short"
+    ? "موتور طلا"
+    : signal?.strategyId?.startsWith("price-action")
+      ? "موتور پرایس اکشن"
+      : "موتور فیوچرز";
+  const score = Number.isFinite(Number(signal?.score))
+    ? `⭐ <b>امتیاز : ${Math.round(Number(signal.score))}/100</b>`
+    : null;
+  const price = value => formatSignalPrice(value);
+  const lines = [
+    `⚪ <b>سیگنال معتبر (${engine})</b>`,
+    "",
+    ...(score ? [score, ""] : []),
+    `نماد: <b>${symbol}</b>`,
+    "",
+    `<b>جهت: ${direction}</b>`,
+    "",
+    ...(signal?.strategyName && engine === "موتور پرایس اکشن"
+      ? ["<b>استراتژی:</b>", escapeTelegramHtml(signal.strategyName), ""] : []),
+    `🔸<b>نقطه ورود : ${price(signal?.entry)}</b>`,
+    "",
+    ...(signal?.target1 != null ? [`<b>🎯 تارگت 1 : ${price(signal.target1)}</b>`, ""] : []),
+    ...(signal?.target2 != null ? [`<b>🎯 تارگت 2 : ${price(signal.target2)}</b>`, ""] : []),
+    ...(signal?.target3 != null ? [`<b>🎯 تارگت 3 : ${price(signal.target3)}</b>`, ""] : []),
+    ...(signal?.target != null && signal?.target1 == null
+      ? [`<b>🎯 تارگت 1 : ${price(signal.target)}</b>`, ""] : []),
+    `<b>⛔️ استاپ : ${price(signal?.stop)}</b>`
   ];
-  return lines.join("\n");
+  return lines.join("\\n");
 }
 function formatFuturesSymbol(symbol) {
   const normalized = String(symbol || "—").trim().toUpperCase()
