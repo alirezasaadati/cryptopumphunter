@@ -71,6 +71,7 @@ function runSymbol(symbol,hourly,windowStart,windowEnd){
     if(a.type==="L"&&b.type==="H"&&d.type==="L"&&d.p>a.p&&trend[a.i]===1)
       events.push({side:"LONG",point1:a,point2:d,neck:b.p,known});
   }
+  diagnostics.events=events.length;
   const trades=[];
   for(const ev of events){
     let broken=-1;
@@ -87,7 +88,11 @@ function runSymbol(symbol,hourly,windowStart,windowEnd){
     const risk=ev.side==="SHORT"?stop-entry:entry-stop;if(!(risk>0)){diagnostics.riskInvalid=(diagnostics.riskInvalid||0)+1;if((diagnostics.riskSamples||[]).length<10)(diagnostics.riskSamples||(diagnostics.riskSamples=[])).push({side:ev.side,entry,stop,point1Time:new Date(c[ev.point1.i].timestamp).toISOString()});continue;} diagnostics.riskValid=(diagnostics.riskValid||0)+1;
     const target=ev.side==="SHORT"?entry-RR*risk:entry+RR*risk;
     const entryTime=c[entryIndex].timestamp;
-    if(entryTime<windowStart||entryTime>=windowEnd)continue; diagnostics.entryInWindow++;
+    diagnostics.entriesFound=(diagnostics.entriesFound||0)+1;
+    if((diagnostics.entrySamples||[]).length<12)(diagnostics.entrySamples||(diagnostics.entrySamples=[])).push({side:ev.side,point1:new Date(c[ev.point1.i].timestamp).toISOString(),entry:new Date(entryTime).toISOString()});
+    if(entryTime<windowStart){diagnostics.entryBeforeWindow=(diagnostics.entryBeforeWindow||0)+1;continue;}
+    if(entryTime>=windowEnd){diagnostics.entryAfterWindow=(diagnostics.entryAfterWindow||0)+1;continue;}
+    diagnostics.entryInWindow++;
     let exit=null,reason="OPEN";
     for(let j=entryIndex;j<c.length;j++){
       const z=c[j],sl=ev.side==="SHORT"?z.high>=stop:z.low<=stop,tp=ev.side==="SHORT"?z.low<=target:z.high>=target;
