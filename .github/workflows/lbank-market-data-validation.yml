@@ -33,7 +33,7 @@ jobs:
       - name: Check Worker syntax
         run: npm run check
       - name: Run LBank futures, gold, coordinator and strategy regression tests
-        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs
+        run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs scripts/futures-alerts.test.mjs scripts/signal-direction-policy.test.mjs
       - name: Build Worker without deployment
         run: npx wrangler deploy --dry-run --outdir /tmp/lbank-worker-dry-run
       - name: Smoke-test LBank linear perpetual universe and candles
