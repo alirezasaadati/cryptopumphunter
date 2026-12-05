@@ -2890,30 +2890,42 @@ async function runGoldEngineScan(env) {
   }
 }
 
-function formatPriceActionSignalMessage(signal) {
-  const price = value => Number(value).toLocaleString("en-US", {
-    minimumFractionDigits: 2, maximumFractionDigits: 8
-  });
+export function formatPriceActionSignalMessage(signal) {
+  const price = value => {
+    const number = Number(value);
+    if (!Number.isFinite(number)) return "—";
+    const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
+    return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
+  };
+  const symbol = String(signal.symbol || "—").trim().toUpperCase()
+    .replace(/^PF_/, "").replace(/\\.P$/, "")
+    .replace(/[-_/]?(?:USDT|USD)$/, "");
   const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
+  const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]
+  );
   return [
-    "⚪ <b>موتور پرایس اکشن | سیگنال معتبر</b>",
-    `⭐ امتیاز: <b>${signal.score}/100</b>`,
+    "⚪ <b>سیگنال معتبر (موتور پرایس اکشن)</b>",
     "",
-    `نماد: <b>${signal.symbol}</b>`,
-    `جهت: <b>${side}</b>`,
-    `استراتژی: <b>${signal.strategyName}</b>`,
-    "تایم‌فریم: <b>4H / 1H / 15M</b>",
+    `⭐ <b>امتیاز : ${Math.round(Number(signal.score) || 0)}/100</b>`,
     "",
-    `ورود: <b>${price(signal.entry)}</b>`,
-    `هدف ۱: <b>${price(signal.target1)}</b>`,
-    `هدف ۲: <b>${price(signal.target2)}</b>`,
-    `هدف ۳: <b>${price(signal.target3)}</b>`,
-    `حد ضرر: <b>${price(signal.stop)}</b>`,
+    `نماد: <b>${escapeHtml(symbol)}</b>`,
     "",
-    `دلیل: ${String(signal.reason || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c])}`,
+    `<b>جهت: ${side}</b>`,
     "",
-    "<i>Price Action مستقل | داده بازار LBank</i>"
-  ].join("\n");
+    "<b>استراتژی:</b>",
+    escapeHtml(signal.strategyName || "پرایس اکشن"),
+    "",
+    `🔸<b>نقطه ورود : ${price(signal.entry)}</b>`,
+    "",
+    `<b>🎯 تارگت 1 : ${price(signal.target1)}</b>`,
+    "",
+    `<b>🎯 تارگت 2 : ${price(signal.target2)}</b>`,
+    "",
+    `<b>🎯 تارگت 3 : ${price(signal.target3)}</b>`,
+    "",
+    `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
+  ].join("\\n");
 }
 
 async function runPriceActionEngineScan(env) {
