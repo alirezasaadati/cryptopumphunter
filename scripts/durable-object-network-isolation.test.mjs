@@ -25,9 +25,9 @@ test("signal delivery uses short reserve/complete Durable Object calls and sends
   assert.match(workerDelivery, /\/deliver\/reserve/);
   assert.match(workerDelivery, /\/deliver\/complete/);
   assert.match(workerDelivery, /await sendSignalCardOrText\(env, chatId/);
-  assert.match(source, /async function telegramPhoto/);
-  assert.match(source, /sendPhoto/);
+  assert.match(source, /async function sendSignalCardOrText/);
   assert.match(source, /return sendMessage\(env, chatId, messageText/);
+  assert.doesNotMatch(source, /sendPhoto/);
   assert.match(workerDelivery, /await publishSignalToArchive\(/);
 });
 
