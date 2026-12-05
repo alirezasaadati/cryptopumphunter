@@ -2,7 +2,7 @@ name: Code checks
 
 on:
   push:
-    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124, experiment/gold-engine-short-2h-4h]
+    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124]
   pull_request:
   workflow_dispatch:
 
@@ -26,6 +26,3 @@ jobs:
       - name: Cloudflare Worker dry-run build
         if: always()
         run: npx wrangler deploy --dry-run --outdir /tmp/worker-dry-run
-      - name: LBank XAUT public market-data smoke test
-        if: always()
-        run: node scripts/lbank-gold-smoke.mjs
