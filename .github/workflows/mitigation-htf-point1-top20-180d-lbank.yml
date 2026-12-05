@@ -5,6 +5,7 @@ on:
       - "experiment/mitigation-htf-point1-20alts-180d-lbank"
     paths:
       - ".github/workflows/mitigation-htf-point1-top20-180d-lbank.yml"
+      - "scripts/backtest-mitigation-htf-point1-top20-180d.mjs"
   workflow_dispatch:
 jobs:
   backtest:
@@ -19,7 +20,7 @@ jobs:
         env:
           BACKTEST_DAYS: "195"
           TOP_N: "20"
-          FORCE_RUN: "retry-2"
+          FORCE_RUN: "retry-3"
         run: node scripts/fetch-lbank-top20-180d.mjs
       - name: Run 180-day HTF point-1 backtest
         env:
