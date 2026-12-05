@@ -4,12 +4,10 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 
-test("owner bot messages are copyable while regular-user messages remain protected", () => {
-  assert.match(
-    source,
-    /method === "sendMessage" && !isOwner\(body\.chat_id, env\)[\s\S]*?protect_content: true/
-  );
-  assert.match(source, /function isOwner\(chatId, env\)/);
+test("private bot messages remain copyable while channel and group messages are protected", () => {
+  assert.ok(source.includes('const protectedBody = method === "sendMessage" && chatId'));
+  assert.ok(source.includes('protect_content: chatId.startsWith("-")'));
+  assert.ok(source.includes('return telegram("sendMessage", env, body)'));
 });
 
 test("archive invite creation continues when KV cache read or write fails", () => {
