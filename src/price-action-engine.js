@@ -97,10 +97,14 @@ function bestSwing(swings, side, beforeIndex=Infinity) {
 }
 function lastClosed(candles) { return candles[candles.length-1]; }
 function findRecentBreakout(oneHour, swings, maxBars = 3) {
-  const high = swings.highs.at(-1), low = swings.lows.at(-1);
+  // Evaluate each possible breakout against levels that were already confirmed
+  // BEFORE that candle. Using the latest swings from the full series can leak
+  // post-breakout pivots backward and hide an otherwise valid recent breakout.
   const first = Math.max(1, oneHour.length - maxBars);
   for (let index = oneHour.length - 1; index >= first; index--) {
     const previous = oneHour[index - 1], current = oneHour[index];
+    const priorSwings = findSwings(oneHour.slice(0, index));
+    const high = priorSwings.highs.at(-1), low = priorSwings.lows.at(-1);
     if (high && previous.close <= high.price && current.close > high.price) {
       return { side: "LONG", level: high.price, index, time: current.time };
     }
