@@ -1226,7 +1226,7 @@ async function handleTelegramCommand(command, chatId, env, message) {
       return;
     }
     if (command === "/futures") {
-      await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و سیگنال‌ها به‌صورت خودکار منتشر می‌شوند.", menuForChat(env, chatId));
+      await sendMessage(env, chatId, "⚪ موتور Price Action (لانگ/شورت) و 🥇 موتور Gold HTF Point-1 (فقط شورت) فعال هستند؛ هر دو با داده‌های LBank.", menuForChat(env, chatId));
       return;
     }
     await sendMessage(
@@ -2889,11 +2889,6 @@ async function runGoldEngineScan(env) {
       console.error("Could not release gold-engine scan lock:", String(error?.message || error));
     }
   }
-}
-
-async function getPriceActionScanDue(now = Date.now()) {
-  const minute = new Date(now).getUTCMinutes();
-  return [5, 20, 35, 50].includes(minute);
 }
 
 function formatPriceActionSignalMessage(signal) {
