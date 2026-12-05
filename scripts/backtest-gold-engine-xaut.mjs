@@ -158,7 +158,7 @@ function backtest(execution, executionMinutes, windowStart, windowEnd) {
   const byConfirmation = new Map();
   for (const c of candidates) {
     if (byConfirmation.has(c.confirmationIndex)) diagnostics.duplicateConfirmations++;
-    byConfirmation.set(c.confirmationIndex, c);
+    else byConfirmation.set(c.confirmationIndex, c);
   }
   const signals = [...byConfirmation.values()].sort((a, b) => a.entryTime - b.entryTime);
   const trades = [];
@@ -245,13 +245,13 @@ const md = [
   "",
   `Window: ${report.window.start} — ${report.window.end} (${DAYS} days)`,
   "",
-  "| Timeframe | Signals | Closed | Open | Wins | Losses | Win rate | Net R | PF | Max DD (R) |",
+  "| Timeframe | Signals | Closed | Open | Wins | Losses | Win rate | Net R | PF | Sequential DD (R) |",
   "|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
   ...report.results.map(x => `| ${x.timeframe} | ${x.signals} | ${x.closed} | ${x.open} | ${x.wins} | ${x.losses} | ${x.winRatePct ?? "n/a"}% | ${x.realizedNetR} | ${x.profitFactor ?? "n/a"} | ${x.maxDrawdownR} |`),
   "",
   "## Methodology",
   "",
-  "LBank linear futures Mark Price 5m candles resampled to 2H and 4H execution candles. The trend filter uses EMA50 on 8H for 2H execution and 16H for 4H execution. Pivots require two candles on each side. The setup is H-L-lower-H, a close below Point 3, then a retest touch and bearish close. Entry is the next candle open, stop is Point 1 high, and target is 2R. If stop and target touch in the same candle, stop is assumed first. Fees are 0.05% and slippage 0.02% per side. Only trades entered in the last 180 days are included. Open trades are marked at the last close and separated from realized results.",
+  "Native LBank linear futures XAUTUSDT Mark Price 2H and 4H execution candles are used. The trend filter uses EMA50 on 8H for 2H execution and 16H for 4H execution, resampled from the same execution candles as the live engine. Pivots require two candles on each side. The setup is H-L-lower-H, a close below Point 3, then a retest touch and bearish close. Entry is the next candle open, stop is Point 1 high, and target is 2R. If stop and target touch in the same candle, stop is assumed first. Fees are 0.05% and slippage 0.02% per side. Only trades entered in the last 180 days are included. Open trades are marked at the last close and separated from realized results. Sequential drawdown is calculated from closed trade R values in entry order; it is not portfolio mark-to-market drawdown, and overlapping positions are allowed.",
   "",
   "## Diagnostics",
   "",
