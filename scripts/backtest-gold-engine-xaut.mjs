@@ -104,7 +104,7 @@ function summary(trades) {
 function backtest(raw, executionMinutes, windowStart, windowEnd) {
   const execution = resample(raw, executionMinutes);
   const htfMinutes = executionMinutes * 4;
-  const higher = resample(execution, htfMinutes);
+  const higher = resample(raw, htfMinutes);
   const points = pivots(execution);
   const candidates = [];
   const diagnostics = {
