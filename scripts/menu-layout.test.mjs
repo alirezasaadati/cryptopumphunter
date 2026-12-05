@@ -9,7 +9,10 @@ assert.ok(start >= 0 && end > start, "mainMenuForChat must exist");
 const menu = source.slice(start, end);
 
 test("main inline menu keeps the approved button order and row layout", () => {
-  assert.ok(menu.includes('"🥇 سیگنال‌های طلا"'));
+  assert.ok(menu.includes('"📊 سیگنال فیوچرز"'));
+  assert.ok(menu.includes('"سیگنال طلا"'));
+  assert.ok(menu.indexOf('"📊 سیگنال فیوچرز"') < menu.indexOf('"سیگنال طلا"'));
+  assert.doesNotMatch(menu, /سیگنال‌های طلا/);
   assert.doesNotMatch(menu, /Spot Signals|callback_data: "spot"/);
   assert.match(menu, /\[\s*\{ text: "🛡️ راهنمای مدیریت ریسک"/);
   assert.ok(menu.indexOf('"📢 کانال سیگنال VIP"') < menu.indexOf('"📊 گزارش سیگنال‌های اخیر"'));
@@ -40,7 +43,10 @@ test("reply menu keeps the original layout but hides after selection and is not 
   assert.match(menu, /resize_keyboard:\s*true/);
   assert.match(menu, /one_time_keyboard:\s*true/);
   assert.doesNotMatch(menu, /is_persistent:\s*true/);
-  assert.match(menu, /"🥇 سیگنال‌های طلا"/);
+  assert.match(menu, /"📊 سیگنال فیوچرز"/);
+  assert.match(menu, /"سیگنال طلا"/);
+  assert.ok(menu.indexOf('"📊 سیگنال فیوچرز"') < menu.indexOf('"سیگنال طلا"'));
+  assert.doesNotMatch(menu, /سیگنال‌های طلا/);
   assert.doesNotMatch(menu, /Spot Signals/);
   assert.match(menu, /"🛡️ راهنمای مدیریت ریسک"/);
   assert.match(menu, /"👥 مدیریت اعضا"/);
