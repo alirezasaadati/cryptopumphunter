@@ -29,8 +29,8 @@ function structuralCandles({breakout=false}={}) {
 
 function triggerCandles(last, previous={open:100,high:100.1,low:99.9,close:100}) {
   const data=flatCandles(40,100,900000);
-  data[38]={time:38*900000,...previous,volume:100};
-  data[39]={time:39*900000,...last,volume:100};
+  data[38]={time:40*3600000+38*900000,...previous,volume:100};
+  data[39]={time:40*3600000+39*900000,...last,volume:100};
   return data;
 }
 const fourHour=flatCandles(40,100,14400000);
@@ -69,7 +69,8 @@ test("classifies an explicitly constructed higher-high / higher-low structure as
 
 test("market-structure strategy emits a confirmed LONG after a 1H swing-high break",()=>{
   const oneHour=structuralCandles();
-  const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4});
+  const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4})
+    .map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
 });
@@ -240,7 +241,7 @@ test("market-structure accepts a fresh 1H breakout from the previous two closed 
 test("breakout-retest accepts a retest after the 1H breakout candle has closed",()=>{
   const oneHour=delayedBreakoutCandles();
   const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})
-    .map(c=>({...c,time:c.time+39*3600000}));
+    .map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
 });
@@ -263,7 +264,27 @@ function breakoutFollowedByNewPivotCandles() {
 test("recent breakout is checked against the swing level known before it, not a later pivot",()=>{
   const oneHour=breakoutFollowedByNewPivotCandles();
   const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})
-    .map(c=>({...c,time:c.time+42*3600000}));
+    .map(c=>({...c,time:c.time+43*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
+});
+
+test("market structure uses a recent 15m confirmation even when the latest 15m candle is opposite",()=>{
+  const oneHour=structuralCandles();
+  const fifteenMin=triggerCandles(
+    {open:101.1,high:101.6,low:101,close:101.4},
+    {open:101.4,high:101.5,low:101.2,close:101.3}
+  ).map(c=>({...c,time:c.time+40*3600000}));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
+});
+
+test("breakout retest uses a valid recent retest even when the latest 15m candle has moved away",()=>{
+  const oneHour=structuralCandles({breakout:true});
+  const fifteenMin=triggerCandles(
+    {open:101.25,high:101.55,low:101.1,close:101.4},
+    {open:101.4,high:101.7,low:101.35,close:101.6}
+  ).map(c=>({...c,time:c.time+40*3600000}));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
 });
