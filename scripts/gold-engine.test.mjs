@@ -45,7 +45,7 @@ test("gold signal formatter visibly labels the gold engine", () => {
   assert.match(message, /نماد: <b>XAUT<\/b>/);
   assert.match(message, /شورت/);
   assert.match(message, /نقطه ورود : 3500\.00/);
-  assert.match(message, /تارگت 1 : 3460\.00/);
+  assert.match(message, /تارگت : 3460\.00/);
   assert.match(message, /استاپ : 3520\.00/);
 });
 
