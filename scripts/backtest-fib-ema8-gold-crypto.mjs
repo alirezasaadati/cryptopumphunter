@@ -47,7 +47,7 @@ async function loadMarkets() {
   const manifest=JSON.parse(await readFile("artifacts/market-data/manifest.json","utf8"));
   const markets=[];
   for(const item of manifest.results.filter(x=>!x.error)){
-    const raw=(await readFile("artifacts/market-data/"+item.symbol.toLowerCase()+"-5m.csv","utf8")).trim().split(/\\r?\\n/);
+    const raw=(await readFile("artifacts/market-data/"+item.symbol.toLowerCase()+"-5m.csv","utf8")).trim().split(/\r?\n/);
     raw.shift();
     const candles=[];
     for(const line of raw){
@@ -159,19 +159,19 @@ async function main(){
       summary.push({symbol:r.symbol,exchange:r.exchange,side,target:"TP2",...summarize(rows,"tp2")});}
   }
   const keys=Object.keys(all[0]??{symbol:"",side:""});
-  const csv=(arr,cols)=>[cols.join(","),...arr.map(x=>cols.map(k=>JSON.stringify(x[k]??"")).join(","))].join("\\n");
+  const csv=(arr,cols)=>[cols.join(","),...arr.map(x=>cols.map(k=>JSON.stringify(x[k]??"")).join(","))].join("\n");
   await writeFile("artifacts/fib-ema8-trades.csv",csv(all,keys));
   await writeFile("artifacts/fib-ema8-comparison.csv",csv(summary,Object.keys(summary[0]??{})));
   const report={strategy:"EMA8 + Fibonacci retracement 38.2-61.8 and -50/-100 extensions",period:{start:new Date(START).toISOString(),end:new Date(END).toISOString()},
     rules:{trend:"close relative to EMA8 plus EMA8 slope over 3 closed bars",swing:"confirmed alternating 3-left/3-right pivots, latest impulse in trend direction",entry:"price returns to 38.2-61.8 zone; short requires bullish pullback candle, long requires bearish pullback candle; enter next bar open",stop:"beyond prior impulse swing extreme",targets:"TP1 50% extension and TP2 100% extension beyond end of impulse",sameCandle:"stop checked before target",management:"TP1 and TP2 reported as separate all-out scenarios; no arbitrary partial allocation"},
     costs:{feePerSide:FEE,slippagePerSide:SLIPPAGE},dataSource:"LBank linear futures 5m mark-price candles",markets:markets.map(m=>({symbol:m.symbol,exchange:m.exchange,candles:m.candles.length,first:new Date(m.candles[0].time).toISOString(),last:new Date(m.candles.at(-1).time).toISOString()})),summary,tradeCount:all.length};
   await writeFile("artifacts/fib-ema8-report.json",JSON.stringify(report,null,2));
-  await writeFile("artifacts/fib-ema8-report.md","# EMA8 + Fibonacci — Gold vs Crypto\\n\\nPeriod: "+report.period.start+" → "+report.period.end+"\\n\\n"+
-    "Entry rule: pullback candle inside 38.2%-61.8%; bullish pullback candle for shorts, bearish for longs; entry at next bar open.\\n"+
-    "Stop: beyond impulse swing extreme. TP1: 50% extension. TP2: 100% extension. Stop-first same-candle assumption.\\n"+
-    "Fees/side: "+FEE+"; slippage/side: "+SLIPPAGE+".\\n\\n"+
-    "| Symbol | Side | Target | Trades | Wins | Win % | Net R | PF | Max DD R |\\n|---|---|---:|---:|---:|---:|---:|---:|---:|\\n"+
-    summary.map(x=>`| ${x.symbol} | ${x.side} | ${x.target} | ${x.trades} | ${x.wins} | ${x.winRatePct.toFixed(1)} | ${x.netR.toFixed(2)} | ${x.profitFactor===null?"—":x.profitFactor.toFixed(2)} | ${x.maxDrawdownR.toFixed(2)} |`).join("\\n"));
+  await writeFile("artifacts/fib-ema8-report.md","# EMA8 + Fibonacci — Gold vs Crypto\n\nPeriod: "+report.period.start+" → "+report.period.end+"\n\n"+
+    "Entry rule: pullback candle inside 38.2%-61.8%; bullish pullback candle for shorts, bearish for longs; entry at next bar open.\n"+
+    "Stop: beyond impulse swing extreme. TP1: 50% extension. TP2: 100% extension. Stop-first same-candle assumption.\n"+
+    "Fees/side: "+FEE+"; slippage/side: "+SLIPPAGE+".\n\n"+
+    "| Symbol | Side | Target | Trades | Wins | Win % | Net R | PF | Max DD R |\n|---|---|---:|---:|---:|---:|---:|---:|---:|\n"+
+    summary.map(x=>`| ${x.symbol} | ${x.side} | ${x.target} | ${x.trades} | ${x.wins} | ${x.winRatePct.toFixed(1)} | ${x.netR.toFixed(2)} | ${x.profitFactor===null?"—":x.profitFactor.toFixed(2)} | ${x.maxDrawdownR.toFixed(2)} |`).join("\n"));
   console.log("BACKTEST COMPLETE. Trades:",all.length);
   console.log(JSON.stringify(summary,null,2));
 }
