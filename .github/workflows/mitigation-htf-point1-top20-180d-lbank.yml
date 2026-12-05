@@ -1,4 +1,4 @@
-name: LBank 180-Day Top-20 Altcoin HTF Point-1 Backtest
+name: LBank 180-Day Top-10 Altcoin HTF Point-1 Backtest
 on:
   push:
     branches:
@@ -16,11 +16,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Select top 20 LBank linear USDT altcoin contracts by 24h turnover and fetch 195 days
+      - name: Select top 10 LBank linear USDT altcoin contracts by 24h turnover and fetch 195 days
         env:
           BACKTEST_DAYS: "195"
-          TOP_N: "20"
-          FORCE_RUN: "retry-3"
+          TOP_N: "10"
+          FORCE_RUN: "top-10-run-1"
         run: node scripts/fetch-lbank-top20-180d.mjs
       - name: Run 180-day HTF point-1 backtest
         env:
@@ -31,6 +31,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: lbank-top20-altcoins-mitigation-htf-point1-180d
+          name: lbank-top10-altcoins-mitigation-htf-point1-180d
           path: artifacts/mitigation-htf-point1-180d/
           if-no-files-found: warn
