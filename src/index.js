@@ -43,6 +43,8 @@ async function verifySignalDeliverySecret(provided, expected) {
 }
 
 const seenUpdates = new Set();
+// Welcome acknowledgement is cosmetic; keep its dedupe isolate-local so KV exhaustion cannot break /start.
+const welcomeSeenInMemory = new Set();
 let telegramKvDedupeUnavailable = false;
 
 export function quotaDayKey(now = Date.now()) { return new Date(now).toISOString().slice(0, 10); }
@@ -1135,22 +1137,10 @@ async function handleTelegramCommand(command, chatId, env, message) {
     if (command === "/start") {
       await configureTelegramMenu(env, chatId);
       if (await isApproved(chatId, env)) {
-        let welcomeAlreadyShown = false;
-        if (env.APP_KV) {
-          try {
-            welcomeAlreadyShown = Boolean(await env.APP_KV.get(welcomeSeenKey(chatId)));
-          } catch (error) {
-            console.error("Welcome state lookup failed:", error?.message || error);
-          }
-        }
+        const welcomeAlreadyShown = welcomeSeenInMemory.has(String(chatId));
         await showWelcome(env, chatId, !welcomeAlreadyShown);
-        if (!welcomeAlreadyShown && env.APP_KV) {
-          try {
-            await env.APP_KV.put(welcomeSeenKey(chatId), "1");
-          } catch (error) {
-            console.error("Welcome state save failed:", error?.message || error);
-          }
-        }
+        welcomeSeenInMemory.add(String(chatId));
+        if (welcomeSeenInMemory.size > 1000) welcomeSeenInMemory.delete(welcomeSeenInMemory.values().next().value);
       } else {
         await requestMembership(env, chatId, message);
       }
@@ -1526,7 +1516,7 @@ function average(values) {
 const FUTURES_CONFIG = {
   BASE_URL: LBANK_FUTURES_CONFIG.BASE_URL,
   CHARTS_URL: LBANK_FUTURES_CONFIG.BASE_URL,
-  CONCURRENCY: 5, MAX_SCAN_DURATION_MS: 180000, SCAN_FINALIZATION_RESERVE_MS: 45000,
+  CONCURRENCY: 5, MAX_SCAN_SYMBOLS: 40, MAX_SCAN_DURATION_MS: 180000, SCAN_FINALIZATION_RESERVE_MS: 45000,
   REQUEST_TIMEOUT_MS: 12000, MAX_SIGNALS_PER_SCAN: 6,
   MIN_QUOTE_VOLUME: 5_000_000, HIGH_RISK_MIN_QUOTE_VOLUME: 2_500_000,
   KLINE_LIMIT: 300, MIN_CANDLES: 60, MIN_SCORE: 70,
@@ -3118,9 +3108,12 @@ async function runFuturesSignalScan(env, options = {}) {
     return { report: "LBank Futures market data unavailable; no signals generated.", signals: [], diagnostics };
   }
 
+  // LBank universe is volume-sorted; analyze only its highest-turnover members to
+  // keep each scheduled invocation comfortably below the Workers subrequest ceiling.
+  const scanUniverse = universe.slice(0, FUTURES_CONFIG.MAX_SCAN_SYMBOLS);
   const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
   let analysisErrorCount = 0;
-  const analyzed = await mapLimit(universe, FUTURES_CONFIG.CONCURRENCY, async ticker => {
+  const analyzed = await mapLimit(scanUniverse, FUTURES_CONFIG.CONCURRENCY, async ticker => {
     try {
       // Reuse the original production candle coordinator/cache path.
       const marketData = await getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
@@ -3191,7 +3184,15 @@ async function runFuturesSignalScan(env, options = {}) {
       side: item.signal?.side ?? null, reason: item.reason ?? null
     }))
   };
-  console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
+  console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify({
+    startedAt, finishedAt: diagnostics.finishedAt, durationMs: diagnostics.durationMs,
+    universeCount: diagnostics.universeCount, selectedCount: scanUniverse.length,
+    analyzedCount: diagnostics.analyzedCount, notAnalyzedCount: diagnostics.notAnalyzedCount,
+    analysisErrorCount, rejectedCount: diagnostics.rejectedCount,
+    eligibleCount: diagnostics.eligibleCount, registeredCount: diagnostics.registeredCount,
+    delivery: diagnostics.delivery, deliveryError: diagnostics.deliveryError,
+    sampleErrors: analyzed.filter(item => item?.stage === "DATA_OR_ANALYSIS_ERROR").slice(0, 8).map(item => ({ symbol: item.symbol, reason: item.reason }))
+  }));
   const report = [
     "📡 KST + EMA200 — LBank Linear Perpetuals",
     "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
