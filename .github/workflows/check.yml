@@ -2,7 +2,7 @@ name: Code checks
 
 on:
   push:
-    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124]
+    branches: [main, feature/permanent-signal-ledger, feat/independent-spot-usd-usdt-20261124, experiment/gold-engine-short-2h-4h]
   pull_request:
   workflow_dispatch:
 
