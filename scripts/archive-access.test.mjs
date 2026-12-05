@@ -4,11 +4,10 @@ import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
 
-test("owner bot messages are copyable while regular-user messages remain protected", () => {
-  assert.match(
-    source,
-    /method === "sendMessage" && !isOwner\(body\.chat_id, env\)[\s\S]*?protect_content: true/
-  );
+test("private Telegram messages are copyable while channel messages remain protected", () => {
+  assert.match(source, /function telegram\(method, env, body\)/);
+  assert.match(source, /const protectedBody = method === "sendMessage" && chatId/);
+  assert.match(source, /protect_content: chatId\.startsWith\("-"\)/);
   assert.match(source, /function isOwner\(chatId, env\)/);
 });
 

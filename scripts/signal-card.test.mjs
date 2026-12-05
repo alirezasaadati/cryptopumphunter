@@ -54,7 +54,7 @@ test("short signals render a distinct card and high risk is represented without 
 test("Telegram signal delivery uses the approved copyable text-only path", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const start = source.indexOf("async function sendSignalCardOrText");
-  const end = source.indexOf("\\nasync function sendCapitalManagementGuide", start);
+  const end = source.indexOf("\nasync function sendCapitalManagementGuide", start);
   assert.ok(start >= 0 && end > start);
   const delivery = source.slice(start, end);
   assert.ok(delivery.includes("return sendMessage(env, chatId, messageText, replyMarkup, parseMode)"));
