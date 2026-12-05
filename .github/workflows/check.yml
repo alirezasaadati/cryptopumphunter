@@ -29,23 +29,3 @@ jobs:
       - name: LBank XAUT public market-data smoke test
         if: always()
         run: node scripts/lbank-gold-smoke.mjs
-      - name: Fetch 195 days of XAUTUSDT Mark Price history
-        if: always() && github.ref == 'refs/heads/experiment/gold-engine-short-2h-4h'
-        env:
-          BACKTEST_DAYS: "195"
-        run: node scripts/fetch-lbank-xaut-195d.mjs
-      - name: Backtest XAUT gold SHORT engine on 2H and 4H
-        if: always() && github.ref == 'refs/heads/experiment/gold-engine-short-2h-4h'
-        env:
-          FEE_PER_SIDE: "0.0005"
-          SLIPPAGE_PER_SIDE: "0.0002"
-        run: node scripts/backtest-gold-engine-xaut.mjs
-      - name: Upload XAUT gold backtest report
-        if: always() && github.ref == 'refs/heads/experiment/gold-engine-short-2h-4h'
-        uses: actions/upload-artifact@v4
-        with:
-          name: gold-engine-xaut-2h-4h-backtest
-          path: |
-            artifacts/market-data/
-            artifacts/gold-engine-backtest/
-          if-no-files-found: warn
