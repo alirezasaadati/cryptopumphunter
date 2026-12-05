@@ -94,7 +94,12 @@ export function createKstEma200Signal(ticker, candles, now = Date.now()) {
     id: ["kst-ema200", symbol, result.side, candleTime].join("-"),
     symbol, exchange: ticker?.exchange || "LBank", side: result.side, strategyId: "kst-ema200-1h",
     strategyName: "KST + EMA200 (1H)", timeframe: "1h",
-    entry: result.close, stop, risk, target1, targetR: KST_CONFIG.targetR,
+    entry: result.close, stop, risk, target1,
+    // Keep the strategy's primary TP at 1R while providing valid staged levels
+    // required by the shared signal-registration and lifecycle schema.
+    target2: result.side === "LONG" ? result.close + risk * 2 : result.close - risk * 2,
+    target3: result.side === "LONG" ? result.close + risk * 3 : result.close - risk * 3,
+    targetR: KST_CONFIG.targetR,
     stopSwingTime: swing.candleTime, ema200: result.ema200, kst: result.kst, kstSignal: result.kstSignal,
     candleTime, setupTime: candleTime, createdAt: now,
     expiresAt: candleTime + 2 * 60 * 60 * 1000, status: "PENDING", score: 100,
