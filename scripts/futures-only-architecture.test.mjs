@@ -38,3 +38,13 @@ test("the live Futures scan preserves the current KST EMA200 strategy while usin
 test("inactive Price Action engine is fully removed from the repository entry point", () => {
   assert.doesNotMatch(source, /price-action-engine|analyzePriceAction|resolvePriceActionSignals/i);
 });
+
+
+test("Gold HTF Point 1 remains a separate SHORT-only LBank engine in the scheduled scan", () => {
+  assert.match(source, /import \{ fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue \} from "\.\/gold-engine\.js"/);
+  assert.match(source, /async function runGoldEngineScan\(env\)/);
+  assert.match(source, /fetchGoldShortSignal\(timeframe\)/);
+  assert.match(source, /runAutomaticFuturesAlertScanInternal\(env\),\s*runGoldEngineScan\(env\)/);
+  assert.match(source, /getLbankFuturesUniverse\(\)/);
+  assert.doesNotMatch(source, /futures\.kraken\.com|api\.kraken\.com|www\.okx\.com/i);
+});
