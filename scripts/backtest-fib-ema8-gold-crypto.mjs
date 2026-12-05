@@ -94,7 +94,7 @@ function evaluate(symbolData){
   let activeImpulse={LONG:null,SHORT:null}, lastSignal=-1;
   for(let i=30;i<c.length-2;i++){
     const b=c[i],prev=c[i-1];
-    const trendUp=b.close>e[i]&&e[i]>e[i-3],trendDown=b.close<e[i]&&e[i]<e[i-3];
+    const trendUp=b.close>e[i],trendDown=b.close<e[i];
     const dir=trendUp?"LONG":trendDown?"SHORT":null;
     if(!dir)continue;
     const imp=lastImpulse(ps,dir,i);
@@ -164,7 +164,7 @@ async function main(){
   await writeFile("artifacts/fib-ema8-trades.csv",csv(all,keys));
   await writeFile("artifacts/fib-ema8-comparison.csv",csv(summary,Object.keys(summary[0]??{})));
   const report={strategy:"EMA8 + Fibonacci retracement 38.2-61.8 and -50/-100 extensions",period:{start:new Date(START).toISOString(),end:new Date(END).toISOString()},
-    rules:{trend:"close relative to EMA8 plus EMA8 slope over 3 closed bars",swing:"confirmed alternating 3-left/3-right pivots, latest impulse in trend direction",entry:"price returns to 38.2-61.8 zone; short requires bullish pullback candle, long requires bearish pullback candle; enter next bar open",stop:"beyond prior impulse swing extreme",targets:"TP1 50% extension and TP2 100% extension beyond end of impulse",sameCandle:"stop checked before target",management:"TP1 and TP2 reported as separate all-out scenarios; no arbitrary partial allocation"},
+    rules:{trend:"close above EMA8 for long; close below EMA8 for short",swing:"confirmed alternating 3-left/3-right pivots, latest impulse in trend direction",entry:"price returns to 38.2-61.8 zone; short requires bullish pullback candle, long requires bearish pullback candle; enter next bar open",stop:"beyond prior impulse swing extreme",targets:"TP1 50% extension and TP2 100% extension beyond end of impulse",sameCandle:"stop checked before target",management:"TP1 and TP2 reported as separate all-out scenarios; no arbitrary partial allocation"},
     costs:{feePerSide:FEE,slippagePerSide:SLIPPAGE},dataSource:"LBank linear futures 5m mark-price candles",markets:markets.map(m=>({symbol:m.symbol,exchange:m.exchange,candles:m.candles.length,first:new Date(m.candles[0].time).toISOString(),last:new Date(m.candles.at(-1).time).toISOString()})),summary,tradeCount:all.length};
   await writeFile("artifacts/fib-ema8-report.json",JSON.stringify(report,null,2));
   await writeFile("artifacts/fib-ema8-report.md","# EMA8 + Fibonacci — Gold vs Crypto\n\nPeriod: "+report.period.start+" → "+report.period.end+"\n\n"+
