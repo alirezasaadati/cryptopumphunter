@@ -1,0 +1,56 @@
+name: LBank 180-Day XAUT HTF Point-1 Multi-Timeframe Backtest
+on:
+  push:
+    branches:
+      - "experiment/mitigation-htf-point1-xaut-multitf-180d"
+    paths:
+      - ".github/workflows/mitigation-htf-point1-xaut-multitf-180d.yml"
+      - "scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs"
+      - "scripts/fetch-lbank-xaut-180d.mjs"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fix common evaluation end and fetch 195 days of XAUTUSDT 5m Mark Price data
+        env:
+          BACKTEST_DAYS: "195"
+        run: |
+          echo "BACKTEST_END=$(($(date -u +%s)/300*300*1000))" >> "$GITHUB_ENV"
+          node scripts/fetch-lbank-xaut-180d.mjs
+      - name: Backtest 15m execution / 1h HTF
+        env:
+          EXECUTION_MINUTES: "15"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
+      - name: Backtest 30m execution / 2h HTF
+        env:
+          EXECUTION_MINUTES: "30"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
+      - name: Backtest 45m execution / 3h HTF
+        env:
+          EXECUTION_MINUTES: "45"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
+      - name: Backtest 2h execution / 8h HTF
+        env:
+          EXECUTION_MINUTES: "120"
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-htf-point1-xaut-multitf-180d.mjs
+      - name: Upload all timeframe reports, diagnostics and trades
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-xaut-mitigation-htf-point1-multitf-180d
+          path: artifacts/mitigation-htf-point1-*/
+          if-no-files-found: warn
