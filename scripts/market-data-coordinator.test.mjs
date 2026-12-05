@@ -43,13 +43,9 @@ test("LBank market-data adapter enforces USDT linear symbols and supported inter
   assert.ok(adapter.includes('"5m": 300000, "15m": 900000, "1h": 3600000, "4h": 14400000'));
 });
 
-test("production KST scan uses only LBank closed 1H candles and preserves the EMA200 strategy", () => {
-  const start = source.indexOf("async function runFuturesSignalScan");
-  const end = source.indexOf("\nasync function runFuturesSignalsForChat", start);
-  assert.ok(start >= 0 && end > start);
-  const scan = source.slice(start, end);
-  assert.ok(scan.includes("getLbankFuturesUniverse()"));
-  assert.ok(scan.includes('getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"])'));
-  assert.ok(scan.includes("createKstEma200Signal(ticker, candles)"));
-  assert.ok(scan.includes("candles.length < 200"));
+test("scheduled signal scan runs only the isolated Gold HTF Point-1 engine", () => {
+  assert.ok(source.includes("async function runGoldEngineScan(env)"));
+  assert.ok(source.includes("return await runGoldEngineScan(env)"));
+  assert.equal(source.includes("runFuturesSignalScan"), false);
+  assert.equal(source.includes("createKstEma200Signal"), false);
 });
