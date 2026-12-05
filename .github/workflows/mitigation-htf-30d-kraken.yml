@@ -25,3 +25,5 @@ jobs:
           name: mitigation-htf-point1-30d-kraken
           path: artifacts/mitigation-htf-30d/
           if-no-files-found: warn
+
+# Re-run after adding quote-volume ranking and signal diagnostics.
