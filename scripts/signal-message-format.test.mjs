@@ -35,4 +35,3 @@ test("Gold signal uses the dedicated engine label and target layout", () => {
   assert.match(message, /استاپ : 4220\.12/);
   assert.doesNotMatch(message, /USDT|تایم‌فریم|LBank/);
 });
-
