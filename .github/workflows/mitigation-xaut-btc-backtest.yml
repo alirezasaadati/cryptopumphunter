@@ -1,0 +1,41 @@
+name: Mitigation Block XAUT BTC Multi-Timeframe Backtest
+on:
+  push:
+    branches:
+      - "experiment/mitigation-block-xaut-btc-backtest"
+    paths:
+      - "scripts/backtest-mitigation-xaut-btc.mjs"
+      - ".github/workflows/mitigation-xaut-btc-backtest.yml"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download verified 5m market archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p data
+          gh run download 47491459798 -R "$GITHUB_REPOSITORY" -n ema8-fibonacci-gold-crypto-365d -D data
+          test -s data/market-data/xautusdt-5m.csv
+          test -s data/market-data/btcusdt-5m.csv
+      - name: Run multi-timeframe Mitigation backtest
+        env:
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node scripts/backtest-mitigation-xaut-btc.mjs
+      - name: Upload reports and trades
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mitigation-xaut-btc-multitimeframe
+          path: artifacts/mitigation-backtest/
+          if-no-files-found: warn
