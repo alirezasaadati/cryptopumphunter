@@ -46,3 +46,34 @@ test("gold signal formatter visibly labels the gold engine", () => {
   assert.match(message, /شورت/);
   assert.match(message, /2H/);
 });
+
+function syntheticShortSetup(timeframe) {
+  const stepMinutes = timeframe === "2h" ? 120 : 240;
+  const step = stepMinutes * 60_000;
+  const candles = Array.from({ length: 400 }, (_, i) => {
+    const base = 140 - i * 0.1;
+    return { time: i * step, open: base + 0.1, high: base + 0.8,
+      low: base - 0.8, close: base, volume: 1 };
+  });
+  Object.assign(candles[340], { open: 108, high: 110, low: 107, close: 109 });
+  Object.assign(candles[350], { open: 104, high: 106, low: 100, close: 105 });
+  Object.assign(candles[360], { open: 105, high: 108, low: 103, close: 104 });
+  Object.assign(candles[365], { open: 100.5, high: 101, low: 98.8, close: 99 });
+  Object.assign(candles[366], { open: 100.2, high: 100.5, low: 98.5, close: 99 });
+  const liveCandle = { time: 400 * step, open: 99.5, high: 100, low: 99, close: 99.5, volume: 1 };
+  return { candles, liveCandle, now: liveCandle.time + 60_000 };
+}
+
+for (const timeframe of ["2h", "4h"]) {
+  test(`emits only the intended XAUT SHORT setup on ${timeframe}`, () => {
+    const setup = syntheticShortSetup(timeframe);
+    const signal = findLatestGoldShortSignal({ ...setup, timeframe });
+    assert.ok(signal, "expected a confirmed Point-1 retest short signal");
+    assert.equal(signal.symbol, "XAUTUSDT");
+    assert.equal(signal.side, "SHORT");
+    assert.equal(signal.timeframe, timeframe);
+    assert.equal(signal.entry, setup.liveCandle.open);
+    assert.equal(signal.stop, 110);
+    assert.equal(signal.target, signal.entry - 2 * (signal.stop - signal.entry));
+  });
+}
