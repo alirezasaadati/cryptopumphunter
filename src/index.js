@@ -1,6 +1,5 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
-import { createKstEma200Signal } from "./kst-ema200-engine.js";
-// Both signal engines use LBank linear futures public market data only.
+// Gold HTF Point-1 is the only active signal engine.
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
@@ -17,8 +16,7 @@ const CONFIG = {
 
 const TELEGRAM_API = "https://api.telegram.org";
 
-// Signal-only KST + EMA200 engine is enabled on this research branch.
-// No exchange order endpoints or order execution are part of this strategy.
+// Signal-only operation; no exchange order endpoints or order execution.
 const SIGNAL_ISSUANCE_PAUSED = false;
 
 function getSignalDeliverySecret(env) {
@@ -178,7 +176,7 @@ function mainMenuForChat(env, chatId) {
   const owner = isOwner(chatId, env);
   const keyboard = [
     [
-      { text: "📈 سیگنال‌های فیوچرز", callback_data: "futures" }
+      { text: "🥇 سیگنال‌های طلا", callback_data: "gold_signals" }
     ],
     [{ text: "🛡️ راهنمای مدیریت ریسک", callback_data: "capital_guide" }],
     owner
@@ -1094,7 +1092,7 @@ async function handleReplyMenuAction(action, env, chatId, message) {
       "💠 تریدیار | پایش هوشمند بازار", menuForChat(env, chatId), "HTML");
     return;
   }
-  if (action === "futures") return runFuturesSignalsForChat(env, chatId);
+  if (action === "gold_signals") { await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و در صورت شناسایی موقعیت معتبر، سیگنال شورت به‌صورت خودکار منتشر می‌شود.", menuForChat(env, chatId)); return; }
   if (action === "issued_signals") return sendArchiveAccessLink(env, chatId);
   if (action === "capital_guide") {
     await sendCapitalManagementGuide(env, chatId);
@@ -1221,23 +1219,13 @@ async function handleTelegramCommand(command, chatId, env, message) {
       return;
     }
 
-    if (command === "/diagfutures") {
-      if (!isOwner(chatId, env)) {
-        await sendMessage(env, chatId, "⛔ This command is available to the bot owner only.");
-        return;
-      }
-      await sendMessage(env, chatId, "🧪 Read-only diagnostics started. No signals will be saved or sent.");
-      const diagnostic = await runFuturesEntryDiagnostics(env);
-      await sendLongMessage(env, chatId, formatFuturesEntryDiagnostics(diagnostic));
-      return;
-    }
 
     if (command === "/status") {
       await showStatus(env, chatId);
       return;
     }
     if (command === "/futures") {
-      await runFuturesSignalsForChat(env, chatId);
+      await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و سیگنال‌ها به‌صورت خودکار منتشر می‌شوند.", menuForChat(env, chatId));
       return;
     }
     await sendMessage(
@@ -1332,8 +1320,8 @@ async function handleCallback(query, env) {
         "💠 تریدیار | پایش هوشمند بازار", null, "HTML");
       return;
     }
-    if (action === "futures") {
-      await runFuturesSignalsForChat(env, chatId);
+    if (action === "gold_signals") {
+      await sendMessage(env, chatId, "🥇 موتور Gold HTF Point-1 فعال است و در صورت شناسایی موقعیت معتبر، سیگنال شورت به‌صورت خودکار منتشر می‌شود.", menuForChat(env, chatId));
       return;
     }
     if (action === "issued_signals" || action === "ledger:archive" || action === "ledger:history") return sendArchiveAccessLink(env,chatId);
@@ -2904,418 +2892,19 @@ async function runGoldEngineScan(env) {
 
 async function runAutomaticFuturesAlertScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) {
-    console.log("SIGNAL_ISSUANCE_PAUSED: automatic signal scan skipped.");
+    console.log("SIGNAL_ISSUANCE_PAUSED: Gold HTF Point-1 scan skipped.");
     return { scanned: false, paused: true };
   }
   try {
-    const [futuresResult, goldResult] = await Promise.allSettled([
-      runAutomaticFuturesAlertScanInternal(env),
-      runGoldEngineScan(env)
-    ]);
-    if (goldResult.status === "rejected") {
-      console.error("GOLD_ENGINE_SCAN_FATAL", String(goldResult.reason?.stack || goldResult.reason?.message || goldResult.reason).slice(0, 1000));
-    }
-    if (futuresResult.status === "rejected") throw futuresResult.reason;
-    return futuresResult.value;
+    return await runGoldEngineScan(env);
   } catch (error) {
     const diagnostic = String(error?.stack || error?.message || error).slice(0, 1400);
-    console.error("AUTOMATIC_FUTURES_SCAN_FATAL", JSON.stringify({
+    console.error("GOLD_ENGINE_SCAN_FATAL", JSON.stringify({
       timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
     }));
-    await notifyOwnerScanDiagnostics(env, "🚨 SCHEDULED FUTURES SCAN ERROR\n\n" + diagnostic,
-      "futures:scan-diagnostic:fatal", 15 * 60);
+    await notifyOwnerScanDiagnostics(env, "🚨 GOLD ENGINE SCAN ERROR\\n\\n" + diagnostic,
+      "gold:scan-diagnostic:fatal", 15 * 60);
     return { scanned: false, error: diagnostic };
-  }
-}
-
-async function runAutomaticFuturesAlertScanInternal(env) {
-  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
-    const result=await runFuturesSignalScan(env,{analysisOnly:true});
-    const d=result.diagnostics||{};
-    const message=[
-      "⚠️ Futures scan ran in analysis-only mode; no signals were registered",
-      "Reason: Durable Object binding or secret is missing.",
-      "Symbols analyzed: "+(d.analyzedCount??0),
-      "Symbols not analyzed: "+(d.notAnalyzedCount??0),
-      "Eligible but unregistered candidates: "+(d.unregisteredCandidateCount??0),
-      "Rejected: "+(d.rejectedCount??0),
-      "",
-      ...(d.topRejections||[]).map(x=>"• "+x.reason+": "+x.count),
-      "",
-      "No signals were sent or marked as registered. Check the Durable Object binding."
-    ].join("\n");
-    await notifyOwnerScanDiagnostics(env,message,null,0);
-    return {scanned:true,analysisOnly:true,signals:0,diagnostics:d};
-  }
-  const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:automatic-futures-scan-lock"));
-  const headers = { "content-type": "application/json", "x-signal-delivery-secret": getSignalDeliverySecret(env) };
-  const scanLockToken = crypto.randomUUID();
-  const acquireResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/acquire", {
-    method: "POST", headers, body: JSON.stringify({ token: scanLockToken })
-  });
-  const acquire = await acquireResponse.json();
-  if (!acquireResponse.ok || !acquire.ok) throw new Error(acquire.error || "Could not acquire automatic scan lock.");
-  if (!acquire.acquired) return { skipped: true, reason: "scan already running" };
-  try {
-    const result = await runFuturesSignalScan(env);
-    const diagnostics = result.diagnostics || {};
-    diagnostics.uncertainOutboxCount = await countUncertainSignalOutbox(env);
-    const noSignalMessage = [
-      "🧪 گزارش تشخیصی اسکن خودکار فیوچرز",
-      "━━━━━━━━━━━━━━━━━━",
-      "نسخه: " + CONFIG.VERSION,
-      "زمان: " + (diagnostics.finishedAt || new Date().toISOString()),
-      "نمادهای دارای شرایط لازم حجم معاملات: " + (diagnostics.universeCount ?? "—"),
-      "نمادهای بررسی‌شده: " + (diagnostics.analyzedCount ?? "—"),
-      "نمادهای بررسی‌نشده به دلیل محدودیت زمانی: " + (diagnostics.notAnalyzedCount ?? "—"),
-      "خطاهای دریافت داده یا تحلیل: " + (diagnostics.analysisErrorCount ?? "—"),
-      "نمادهای ردشده: " + (diagnostics.rejectedCount ?? "—"),
-      "سیگنال‌های واجد شرایط: " + (diagnostics.eligibleCount ?? "—"),
-      "سیگنال‌های ثبت‌شده: " + (diagnostics.registeredCount ?? "—"),
-      "فرصت‌های ثبت‌نشده: " + (diagnostics.unregisteredCandidateCount ?? 0),
-      "سوابق ارسال نامشخص: " + (diagnostics.uncertainOutboxCount ?? "—"),
-      "ارسال‌های موفق: " + (diagnostics.delivery?.delivered ?? "—"),
-      "ارسال‌های ناموفق: " + (diagnostics.delivery?.failed ?? "—"),
-      "Scan duration: " + (diagnostics.durationMs != null ? Math.round(diagnostics.durationMs / 1000) + " ثانیه" : "—"),
-      "",
-      "مهم‌ترین دلایل رد شدن نمادها:",
-      ...(diagnostics.topRejections || []).map(x => "• " + ({
-        "The symbol's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته نماد با جهت سیگنال",
-        "The 1H trend and optimal RSI zone were not confirmed together": "تأیید نشدن هم‌زمان روند ۱ ساعته و محدوده بهینه RSI",
-        "Bitcoin's 4H trend is not aligned with the signal": "هم‌جهت نبودن روند ۴ ساعته بیت‌کوین با جهت سیگنال",
-        "No symbol met the minimum 24-hour volume requirement.": "هیچ نمادی حداقل حجم معاملات ۲۴ ساعته را نداشت.",
-        "LBank Futures market universe unavailable; scan safely skipped.": "فهرست بازار پرپچوال فیوچرز LBank در دسترس نبود؛ اسکن برای حفظ ایمنی اجرا نشد."
-      }[x.reason] || x.reason) + ": " + x.count),
-      diagnostics.deliveryError ? "\nخطای ارسال: " + diagnostics.deliveryError : "",
-      "━━━━━━━━━━━━━━━━━━",
-      diagnostics.signalCount ? "سیگنال تولید شده است؛ این گزارش خطا یا وضعیت نیست." :
-        diagnostics.universeError
-          ? "اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال LBank ناموفق بود. خطای منبع داده: " + diagnostics.universeError
-          : diagnostics.analysisErrorCount > 0
-            ? "اسکن کامل نشد؛ بخشی از نمادها به‌دلیل خطای دریافت داده یا تحلیل بررسی نشدند."
-            : "اسکن کامل شد؛ در نمادهای بررسی‌شده سیگنال واجد شرایطی پیدا نشد."
-    ].filter(Boolean).join("\n");
-    if (diagnostics.analysisErrorCount > 0 || diagnostics.delivery?.failed > 0 || diagnostics.deliveryError || diagnostics.universeError) {
-      await notifyOwnerScanDiagnostics(env, noSignalMessage,
-        "futures:scan-diagnostic:issue", 15 * 60);
-    } else if ((diagnostics.signalCount || 0) === 0) {
-      await notifyOwnerScanDiagnostics(env, noSignalMessage,
-        "futures:scan-diagnostic:no-signal", 6 * 60 * 60);
-    }
-    return { scanned: true, signals: (result.signals || []).length, experimentalSignals: 0, diagnostics };
-  } finally {
-    const releaseResponse = await stub.fetch("https://signal-delivery.internal/scan-lock/release", {
-      method: "POST", headers, body: JSON.stringify({ token: scanLockToken })
-    });
-    if (!releaseResponse.ok) console.error("Could not release automatic scan lock:", releaseResponse.status);
-  }
-}
-
-// Owner-only, read-only diagnostics. This path reads public LBank market data only;
-// it never registers signals, writes KV/DO state, or delivers trading alerts.
-async function runFuturesEntryDiagnostics(env) {
-  const startedAt = new Date().toISOString();
-  const universe = await getLbankFuturesUniverse();
-  const analyzed = await mapLimit(
-    universe.slice(0, 30),
-    FUTURES_CONFIG.CONCURRENCY,
-    async ticker => {
-      try {
-        const marketData = await getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, [
-          FUTURES_CONFIG.INTERVAL, FUTURES_CONFIG.CONFIRM_INTERVAL, FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL
-        ]);
-        const oneHour = marketData.candles[FUTURES_CONFIG.INTERVAL];
-        const fourHour = marketData.candles[FUTURES_CONFIG.CONFIRM_INTERVAL];
-        const fifteenMinute = marketData.candles[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL] || [];
-        if (marketData.errors?.[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL]) {
-          console.error("FUTURES_15M_CANDLE_FETCH_FAILED", ticker.symbol, marketData.errors[FUTURES_CONFIG.ENTRY_CONFIRM_INTERVAL]);
-        }
-        if (!Array.isArray(oneHour) || !Array.isArray(fourHour)) {
-          throw new Error(marketData.errors?.[FUTURES_CONFIG.INTERVAL] ||
-            marketData.errors?.[FUTURES_CONFIG.CONFIRM_INTERVAL] ||
-            "Required LBank candle data is missing.");
-        }
-        const result = analyzeFuturesSymbol(ticker, oneHour, fourHour, fifteenMinute);
-        return {
-          symbol: ticker.symbol,
-          stage: result.eligible ? "ELIGIBLE" : result.rejected ? "REJECTED" : "UNKNOWN",
-          reason: result.rejected || null,
-          score: result.score ?? null,
-          side: result.side ?? null,
-          candleCounts: { "1h": oneHour.length, "4h": fourHour.length, "15m": fifteenMinute.length },
-          entry: result.entry ?? null, stop: result.stop ?? null,
-          targets: result.eligible ? [result.target1, result.target2, result.target3] : null,
-          metrics: result.entryDiagnostics || null
-        };
-      } catch (error) {
-        return { symbol: ticker.symbol, stage: "DATA_OR_ANALYSIS_ERROR",
-          reason: String(error?.message || error).slice(0, 220), score: null, side: null,
-          candleCounts: null, entry: null, stop: null, targets: null, metrics: null };
-      }
-    }
-  );
-  const stageCounts = {};
-  for (const item of analyzed) stageCounts[item.stage] = (stageCounts[item.stage] || 0) + 1;
-  return {
-    startedAt, finishedAt: new Date().toISOString(), universeCount: universe.length,
-    sampledCount: analyzed.length, stageCounts, samples: analyzed
-  };
-}
-
-function formatFuturesEntryDiagnostics(d) {
-  const lines = [
-    "🧪 READ-ONLY FUTURES DIAGNOSTICS",
-    "━━━━━━━━━━━━━━━━━━",
-    "Symbols meeting market-volume requirements: " + d.universeCount,
-    "Symbols sampled and analyzed: " + d.sampledCount,
-    "",
-    "LBank Futures signal engine analysis result:"
-  ];
-  for (const [stage, count] of Object.entries(d.stageCounts || {})) lines.push("• " + stage + ": " + count);
-  lines.push("", "Symbol details:");
-  for (const item of (d.samples || []).slice(0, 15)) {
-    lines.push("• " + item.symbol + " | " + item.stage +
-      " | Score: " + (item.score ?? "—") + " | Direction: " + (item.side || "—"));
-    if (item.candleCounts) lines.push("  Candles: 1h=" + item.candleCounts["1h"] +
-      "; 4h=" + item.candleCounts["4h"] + "; 15m=" + item.candleCounts["15m"]);
-    if (item.entry != null) lines.push("  Entry: " + formatPrice(item.entry) +
-      " | Stop: " + formatPrice(item.stop) +
-      " | Targets: " + (item.targets || []).map(formatPrice).join(" / "));
-    if (item.reason) lines.push("  Reason: " + item.reason);
-  }
-  lines.push("", "⛔ This report is read-only. No signal was registered or sent, and no trade was executed.");
-  return lines.join("\n");
-}
-
-async function runFuturesSignalScan(env, options = {}) {
-  const started = Date.now();
-  const startedAt = new Date(started).toISOString();
-  let universe;
-  try {
-    universe = await getLbankFuturesUniverse();
-  } catch (error) {
-    const universeError = String(error?.message || error).slice(0, 500);
-    const diagnostics = {
-      startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
-      universeCount: 0, analyzedCount: 0, notAnalyzedCount: 0,
-      analysisErrorCount: 0, rejectedCount: 0, eligibleCount: 0,
-      signalCount: 0, registeredCount: 0,
-      delivery: { newSignals: 0, recipients: 0, delivered: 0, failed: 0 },
-      deliveryError: null, universeError,
-      topRejections: [{ reason: "LBank Futures market universe unavailable; scan safely skipped.", count: 1 }]
-    };
-    console.error("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify(diagnostics));
-    return { report: "LBank Futures market data unavailable; no signals generated.", signals: [], diagnostics };
-  }
-
-  // LBank universe is volume-sorted; analyze only its highest-turnover members to
-  // keep each scheduled invocation comfortably below the Workers subrequest ceiling.
-  const scanUniverse = universe.slice(0, FUTURES_CONFIG.MAX_SCAN_SYMBOLS);
-  const analysisDeadline = started + FUTURES_CONFIG.MAX_SCAN_DURATION_MS - FUTURES_CONFIG.SCAN_FINALIZATION_RESERVE_MS;
-  let analysisErrorCount = 0;
-  const analyzed = await mapLimit(scanUniverse, FUTURES_CONFIG.CONCURRENCY, async ticker => {
-    try {
-      // Reuse the original production candle coordinator/cache path.
-      const marketData = await getLbankFuturesCandlesViaCoordinator(env, ticker.symbol, ["1h"]);
-      const candles = marketData.candles?.["1h"];
-      if (!Array.isArray(candles) || candles.length < 200) {
-        throw new Error(marketData.errors?.["1h"] ||
-          "LBank 1H closed Mark Price candle history is insufficient: " + (candles?.length ?? 0) + " candles.");
-      }
-      const signal = createKstEma200Signal(ticker, candles);
-      return {
-        symbol: ticker.symbol, candleCount: candles.length,
-        stage: signal ? "SIGNAL" : "NO_CROSS_OR_EMA_FILTER",
-        signal
-      };
-    } catch (error) {
-      analysisErrorCount++;
-      return {
-        symbol: ticker.symbol, stage: "DATA_OR_ANALYSIS_ERROR",
-        reason: String(error?.message || error).slice(0, 250), signal: null
-      };
-    }
-  }, () => Date.now() < analysisDeadline);
-
-  const generatedSignals = analyzed
-    .map(item => item?.signal)
-    .filter(Boolean)
-    .sort((a, b) => a.symbol.localeCompare(b.symbol));
-
-  let signals = [];
-  let registrationError = null;
-  if (!options.analysisOnly && generatedSignals.length) {
-    try {
-      signals = await registerPendingFuturesSignals(env, generatedSignals);
-    } catch (error) {
-      registrationError = String(error?.message || error).slice(0, 700);
-      console.error("KST + EMA200 signal registration failed:", String(error?.stack || error?.message || error));
-    }
-  }
-
-  let delivery = { newSignals: signals.length, recipients: 1, delivered: 0, failed: 0 };
-  let deliveryError = registrationError;
-  if (signals.length) {
-    try {
-      delivery = await deliverFuturesSignalAlerts(env, signals, options.excludeChatId ?? null);
-    } catch (error) {
-      deliveryError = String(error?.message || error).slice(0, 700);
-      console.error("KST + EMA200 Telegram delivery failed:", String(error?.stack || error?.message || error));
-    }
-  }
-
-  const rejected = analyzed.filter(item => item && !item.signal);
-  const diagnostics = {
-    startedAt, finishedAt: new Date().toISOString(), durationMs: Date.now() - started,
-    universeCount: universe.length,
-    analyzedCount: analyzed.filter(item => item?.stage !== "DATA_OR_ANALYSIS_ERROR").length,
-    notAnalyzedCount: Math.max(0, universe.length - analyzed.length),
-    analysisErrorCount,
-    rejectedCount: rejected.length,
-    eligibleCount: generatedSignals.length,
-    signalCount: signals.length,
-    registeredCount: signals.length,
-    unregisteredCandidateCount: options.analysisOnly || registrationError ? generatedSignals.length : 0,
-    delivery, deliveryError,
-    longCount: signals.filter(signal => signal.side === "LONG").length,
-    shortCount: signals.filter(signal => signal.side === "SHORT").length,
-    symbols: analyzed.map(item => ({
-      symbol: item.symbol, stage: item.stage, candleCount: item.candleCount ?? null,
-      side: item.signal?.side ?? null, reason: item.reason ?? null
-    }))
-  };
-  console.log("KST_EMA200_SCAN_DIAGNOSTICS", JSON.stringify({
-    startedAt, finishedAt: diagnostics.finishedAt, durationMs: diagnostics.durationMs,
-    universeCount: diagnostics.universeCount, selectedCount: scanUniverse.length,
-    analyzedCount: diagnostics.analyzedCount, notAnalyzedCount: diagnostics.notAnalyzedCount,
-    analysisErrorCount, rejectedCount: diagnostics.rejectedCount,
-    eligibleCount: diagnostics.eligibleCount, registeredCount: diagnostics.registeredCount,
-    delivery: diagnostics.delivery, deliveryError: diagnostics.deliveryError,
-    sampleErrors: analyzed.filter(item => item?.stage === "DATA_OR_ANALYSIS_ERROR").slice(0, 8).map(item => ({ symbol: item.symbol, reason: item.reason }))
-  }));
-  const report = [
-    "📡 KST + EMA200 — LBank Linear Perpetuals",
-    "⏱ تایم‌فریم: 1H | فقط کندل بسته‌شده",
-    "📊 نمادهای بررسی‌شده: " + diagnostics.analyzedCount + " از " + universe.length,
-    "🟢 LONG: " + diagnostics.longCount,
-    "🔴 SHORT: " + diagnostics.shortCount,
-    "📨 ارسال موفق تلگرام: " + delivery.delivered,
-    "⚠️ ارسال ناموفق: " + delivery.failed,
-    "",
-    ...signals.map(signal => signal.symbol + " | " + signal.side + " | Entry: " + formatPrice(signal.entry)),
-    "",
-    "این موتور فقط سیگنال صادر می‌کند و هیچ سفارش معاملاتی ثبت نمی‌کند."
-  ].join("\n");
-  return { report, signals, experimentalSent: 0, analyzed, diagnostics };
-}
-
-async function runFuturesSignalsForChat(env, chatId) {
-  if (SIGNAL_ISSUANCE_PAUSED) {
-    await sendMessage(env, chatId,
-      "در صورت وجود موقعیت مناسب، سیگنال به‌صورت خودکار در کانال VIP و عمومی منتشر خواهد شد.",
-      menuForChat(env, chatId));
-    return;
-  }
-  if (!(await isApproved(chatId, env))) {
-    await sendMessage(env, chatId, "⛔ Your access is not active.");
-    return;
-  }
-
-  let lockAcquired = false;
-  let scanLockStub = null;
-  let scanLockToken = null;
-  const lockHeaders = {
-    "content-type": "application/json",
-    "x-signal-delivery-secret": getSignalDeliverySecret(env)
-  };
-
-  try {
-    if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
-      throw new Error("Durable signal storage is required for a globally coordinated manual scan.");
-    }
-
-    // Use the same Durable Object lease as scheduled scans. This serializes
-    // manual and automatic scans across all Worker isolates and regions.
-    scanLockStub = env.SIGNAL_DELIVERY.get(
-      env.SIGNAL_DELIVERY.idFromName("global:automatic-futures-scan-lock")
-    );
-    scanLockToken = crypto.randomUUID();
-    const acquireResponse = await scanLockStub.fetch("https://signal-delivery.internal/scan-lock/acquire", {
-      method: "POST",
-      headers: lockHeaders,
-      body: JSON.stringify({ token: scanLockToken })
-    });
-    const acquire = await acquireResponse.json();
-    if (!acquireResponse.ok || !acquire?.ok) {
-      throw new Error(acquire?.error || "Could not acquire the global Futures scan lock.");
-    }
-    if (!acquire.acquired) {
-      await sendMessage(env, chatId,
-        "⏳ Another futures scan is currently running. Please try again after it finishes.",
-        menuForChat(env, chatId));
-      return;
-    }
-    lockAcquired = true;
-
-    await sendMessage(env, chatId,
-      "🔍 <b>درخواست اسکن دریافت شد</b>\n" +
-      "━━━━━━━━━━━━━━━━━━\n\n" +
-      "📊 موتور فیوچرز LBank در حال بررسی بازار است.\n\n" +
-      "در صورت شناسایی فرصت معتبر، سیگنال مستقیماً در کانال عمومی و VIP منتشر می‌شود.\n\n" +
-      "⚡ <b>تریدیار | پایش هوشمند بازار</b>",
-      menuForChat(env, chatId),
-      "HTML");
-
-    const result = await runFuturesSignalScan(env);
-    const signals = result.signals || [];
-    if (!signals.length) {
-      const d = result.diagnostics || {};
-      await sendMessage(env, chatId,
-        (d.universeError
-          ? "⚠️ اسکن انجام نشد؛ دریافت فهرست بازار پرپچوال LBank ناموفق بود.\n\nخطا: " + String(d.universeError).slice(0, 500) + "\n\n"
-          : "📊 اسکن فیوچرز به پایان رسید؛ سیگنال معتبری پیدا نشد.\n\n") +
-        "نمادهای بررسی‌شده: " + (d.analyzedCount ?? "—") + "\n" +
-        "نمادهای دارای شرایط لازم حجم معاملات: " + (d.universeCount ?? "—") + "\n" +
-        "نمادهای ردشده: " + (d.rejectedCount ?? "—") + "\n" +
-        "مدت‌زمان اسکن: " + (d.durationMs != null ? Math.round(d.durationMs / 1000) + " ثانیه" : "—") +
-        "\n\n" + (d.universeError
-          ? "اسکن زمان‌بندی‌شده در چرخه بعدی (حداکثر تا ۵ دقیقه دیگر) دوباره تلاش می‌کند."
-          : "با تغییر شرایط بازار می‌توانید اسکن دیگری اجرا کنید."),
-        menuForChat(env, chatId));
-      return;
-    }
-
-    const delivery = result.diagnostics?.delivery || { delivered: 0, failed: signals.length };
-    await sendMessage(env, chatId,
-      "✅ اسکن به پایان رسید.\n" +
-      "تعداد سیگنال‌های شناسایی‌شده: " + signals.length + "\n" +
-      "منتشرشده در کانال آرشیو: " + delivery.delivered + "\n" +
-      "ارسال‌های ناموفق: " + delivery.failed,
-      menuForChat(env, chatId));
-  } catch (error) {
-    const diagnostic = String(error?.stack || error?.message || error).slice(0, 1800);
-    console.error("Manual futures scan failed:", diagnostic);
-    if (String(chatId) === String((env.OWNER_TELEGRAM_ID || env.OWNER_ID))) {
-      try {
-        await sendMessage(env, chatId, "🧪 Futures scan technical error (owner only):\n" + diagnostic);
-      } catch (diagnosticError) {
-        console.error("Could not deliver futures scan diagnostic:", String(diagnosticError?.message || diagnosticError));
-      }
-    }
-    await sendMessage(env, chatId, "⚠️ The futures scan failed. Your request was received, but no result was generated. Please try again later.", menuForChat(env, chatId));
-  } finally {
-    if (lockAcquired && scanLockStub && scanLockToken) {
-      try {
-        const releaseResponse = await scanLockStub.fetch("https://signal-delivery.internal/scan-lock/release", {
-          method: "POST",
-          headers: lockHeaders,
-          body: JSON.stringify({ token: scanLockToken })
-        });
-        if (!releaseResponse.ok) console.error("Could not release manual Futures scan lock:", releaseResponse.status);
-      } catch (releaseError) {
-        console.error("Could not release manual Futures scan lock:", String(releaseError?.message || releaseError));
-      }
-    }
   }
 }
 
