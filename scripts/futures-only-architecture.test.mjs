@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-const researchEngine = await readFile(new URL("../src/price-action-engine.js", import.meta.url), "utf8");
 
 test("bot exposes the LBank Futures signal engine only", () => {
   assert.match(source, /async function runFuturesSignalScan/);
@@ -36,6 +35,6 @@ test("the live Futures scan preserves the current KST EMA200 strategy while usin
   assert.doesNotMatch(source, /from ["']\.\/price-action-engine\.js["']/);
 });
 
-test("the separate Price Action module is clearly marked inactive", () => {
-  assert.match(researchEngine, /^\/\/ STATUS: INACTIVE \/ RESEARCH-ONLY\./);
+test("inactive Price Action engine is fully removed from the repository entry point", () => {
+  assert.doesNotMatch(source, /price-action-engine|analyzePriceAction|resolvePriceActionSignals/i);
 });
