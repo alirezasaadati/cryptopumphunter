@@ -6,11 +6,10 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction } from "./price-action-engine.js";
-import { selectPriceActionBatch } from "./price-action-scan-batch.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.5.1",
+  VERSION: "11.5.2",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -2950,11 +2949,9 @@ async function runPriceActionEngineScan(env) {
 
   try {
     const universe = await getLbankFuturesUniverse();
-    // Scan the 30 highest-turnover LBank contracts in three rotating batches.
-    // Cron runs every five minutes, so all 30 are covered once per 15-minute cycle.
-    const candidates = universe.slice(0, 30);
-    const batch = selectPriceActionBatch(candidates, now, { batchSize: 10, cadenceMs: 5 * 60 * 1000 });
-    const selected = batch.selected;
+    // Scan the 10 highest-turnover active LBank USDT perpetual contracts on every run.
+    const selected = universe.slice(0, 10);
+    const candidates = selected;
     let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
     const results = await mapLimit(selected, 3, async ticker => {
       const [fifteenMin, oneHour, fourHour] = await Promise.all([
@@ -3013,8 +3010,8 @@ async function runPriceActionEngineScan(env) {
       }
     }
     const summary = { exchange: "LBank", universeCount: universe.length,
-      candidateCount: candidates.length, batchIndex: batch.batchIndex + 1,
-      batchCount: batch.batchCount, selectedCount: selected.length,
+      candidateCount: candidates.length, selectedCount: selected.length,
+      selectedSymbols: selected.map(item => item.symbol),
       analyzed, generated, published, duplicates, failed };
     console.log("PRICE_ACTION_SCAN_SUMMARY", JSON.stringify(summary));
     return { scanned: true, ...summary };
