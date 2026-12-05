@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeLbankKlines, resampleHigherTimeframe, findLatestGoldShortSignal,
-  formatGoldSignalMessage
+  formatGoldSignalMessage, getGoldTimeframesDue
 } from "../src/gold-engine.js";
 
 test("normalizes LBank klines and excludes the currently forming candle", () => {
@@ -77,3 +77,10 @@ for (const timeframe of ["2h", "4h"]) {
     assert.equal(signal.target, signal.entry - 2 * (signal.stop - signal.entry));
   });
 }
+
+test("gold engine scans only after a newly closed UTC 2H or 4H candle", () => {
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:05:00Z")), ["2h", "4h"]);
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T14:05:00Z")), ["2h"]);
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T15:05:00Z")), []);
+  assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:15:00Z")), []);
+});
