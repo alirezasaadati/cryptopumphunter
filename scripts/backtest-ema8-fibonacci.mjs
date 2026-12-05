@@ -69,7 +69,7 @@ function runVariant(candles,symbol,side,level,pivots,ema8) {
     const range=impulseHigh.p-impulseLow.p;
     const fib=side==="SHORT"?impulseLow.p+range*level:impulseHigh.p-range*level;
     const bar=candles[i];
-    const touches=side==="SHORT"?(bar.high>=fib && bar.low<=impulseLow.p+range*0.618):(bar.low<=fib && bar.high>=impulseHigh.p-range*0.618);
+    const touches=side==="SHORT"?(bar.high>=fib && bar.low<=fib):(bar.low<=fib && bar.high>=fib);
     const confirm=side==="SHORT"?(bar.close<bar.open && bar.close<ema8[i]):(bar.close>bar.open && bar.close>ema8[i]);
     if(!touches||!confirm) continue;
     const trigger=side==="SHORT"?bar.low:bar.high;
@@ -102,8 +102,8 @@ function runVariant(candles,symbol,side,level,pivots,ema8) {
     if(exitReason==="SL") grossR=-1;
     else if(exitReason==="TP1_THEN_SL") grossR=0.5*r1-0.5;
     else if(exitReason==="TP1_TP2") grossR=0.5*r1+0.5*r2;
-    else grossR=((exitPrice-entry)*sign)/risk;
-    const grossPct=((exitPrice-entry)*sign)/entry;
+    else grossR=halfAtTp1?(0.5*r1+0.5*((exitPrice-entry)*sign)/risk):((exitPrice-entry)*sign)/risk;
+    const grossPct=grossR*risk/entry;
     const netPct=grossPct-COST_PER_ROUND_TRIP;
     const netR=grossR-(COST_PER_ROUND_TRIP*entry/risk);
     trades.push({symbol,side,fibLevel:level,signalTime:new Date(bar.timestamp).toISOString(),entryTime:new Date(candles[entryIndex].timestamp).toISOString(),entry,stop,tp1,tp2,exitTime:new Date(candles[exitIndex].timestamp).toISOString(),exitPrice,exitReason,grossR,netR,grossPct,netPct,barsHeld:exitIndex-entryIndex});
