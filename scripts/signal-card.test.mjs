@@ -35,7 +35,7 @@ test("signal card renderer produces a valid compact indexed PNG", () => {
   assert.equal(inflateSync(imageData).length, 397 * (1 + 560 / 2));
 });
 
-test("signal card labels Kraken XBT as BTC and uses the real USD quote", () => {
+test("signal card normalizes the legacy XBT ticker alias to BTC", () => {
   const display = getSignalCardDisplayData({ symbol: "PF_XBTUSD", side: "LONG" });
   assert.equal(display.symbol, "BTC");
   assert.equal(display.assetName, "BITCOIN");
