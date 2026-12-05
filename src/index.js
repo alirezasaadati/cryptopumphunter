@@ -946,7 +946,7 @@ function replyMenuForChat(env, chatId) {
   const owner = isOwner(chatId, env);
   const keyboard = [
     [
-      { text: "📈 سیگنال‌های فیوچرز" }
+      { text: "🥇 سیگنال‌های طلا" }
     ],
     [
       { text: "🛡️ راهنمای مدیریت ریسک" }
