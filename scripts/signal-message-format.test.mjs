@@ -31,7 +31,7 @@ test("Gold signal uses the dedicated engine label and target layout", () => {
   assert.match(message, /⚪ <b>سیگنال معتبر \(موتور طلا\)<\/b>/);
   assert.match(message, /نماد: <b>XAUT<\/b>/);
   assert.match(message, /نقطه ورود : 4212\.78/);
-  assert.match(message, /تارگت 1 : 4198\.45/);
+  assert.match(message, /تارگت نهایی \\(2R\\) : 4198\.45/);
   assert.match(message, /استاپ : 4220\.12/);
   assert.doesNotMatch(message, /تارگت 1|تارگت 2|تارگت 3|USDT|تایم‌فریم|LBank/);
 });
