@@ -2965,6 +2965,35 @@ async function runPriceActionEngineScan(env) {
       return { ticker, analysis };
     });
 
+    // Keep a compact, KV-free explanation for every strategy rejection.
+    // This makes silent scans diagnosable without changing any entry criteria.
+    const diagnosticSymbols = results.map((item, index) => ({
+      symbol: selected[index]?.symbol || null,
+      dataError: item?.rejected ? String(item.rejected).slice(0, 180) : null,
+      rejected: item?.analysis?.rejected ? String(item.analysis.rejected).slice(0, 180) : null,
+      strategies: Array.isArray(item?.analysis?.diagnostics)
+        ? item.analysis.diagnostics.map(d => ({
+            id: d.strategyId,
+            status: d.status,
+            score: Number.isFinite(d.score) ? d.score : null,
+            side: d.side || null,
+            reason: String(d.reason || "").slice(0, 180)
+          }))
+        : []
+    }));
+    const rejectionCounts = {};
+    for (const item of diagnosticSymbols) {
+      if (item.dataError) rejectionCounts.data_error = (rejectionCounts.data_error || 0) + 1;
+      for (const diagnostic of item.strategies) {
+        rejectionCounts[diagnostic.status] = (rejectionCounts[diagnostic.status] || 0) + 1;
+      }
+    }
+    console.log("PRICE_ACTION_DIAGNOSTICS", JSON.stringify({
+      selectedCount: selected.length,
+      rejectionCounts,
+      symbols: diagnosticSymbols
+    }));
+
     for (let i = 0; i < results.length; i++) {
       const item = results[i];
       if (item?.rejected) {
