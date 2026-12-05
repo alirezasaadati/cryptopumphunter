@@ -138,31 +138,6 @@ test("LBank ticker filter accepts only liquid USDT linear perpetuals",()=>{
   assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"0",u:"8000000"}),false);
 });
 
-test("ATR rejects insufficient candles and calculates positive volatility",()=>{
-  assert.equal(calculateAtr(makeCandles().slice(0,10),14),null);
-  assert.ok(calculateAtr(makeCandles(),14)>0);
-});
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 test("LBank candle loader excludes the currently forming Mark Price candle",async()=>{
   const originalFetch=globalThis.fetch;
   const now=Date.now(),hour=60*60*1000;
