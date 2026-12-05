@@ -1062,7 +1062,7 @@ async function showWelcome(env, chatId, welcome = true) {
     env,
     chatId,
     welcome
-      ? "🤖 به تریدیار خوش آمدید!\nبرای باز کردن منوی اصلی، دکمه صفحه‌کلید کنار کادر پیام را لمس کنید."
+      ? "🤖 به تریدیار خوش آمدید!"
       : "منوی اصلی تریدیار:",
     replyMenuForChat(env, chatId)
   );
