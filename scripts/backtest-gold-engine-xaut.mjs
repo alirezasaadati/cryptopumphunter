@@ -18,7 +18,7 @@ function readCsv(source) {
   }).filter(c => [c.time, c.open, c.high, c.low, c.close, c.volume].every(Number.isFinite));
 }
 
-function resample(candles, minutes) {
+function resample(candles, minutes, sourceMinutes = 5) {
   const duration = minutes * 60_000, groups = new Map();
   for (const c of candles) {
     const bucket = Math.floor(c.time / duration) * duration;
@@ -31,7 +31,7 @@ function resample(candles, minutes) {
     g.volume += c.volume;
     g.count++;
   }
-  const expected = minutes / 5;
+  const expected = minutes / sourceMinutes;
   return [...groups.values()].filter(c => c.count === expected)
     .sort((a, b) => a.time - b.time);
 }
@@ -104,7 +104,7 @@ function summary(trades) {
 function backtest(raw, executionMinutes, windowStart, windowEnd) {
   const execution = resample(raw, executionMinutes);
   const htfMinutes = executionMinutes * 4;
-  const higher = resample(raw, htfMinutes);
+  const higher = resample(execution, htfMinutes, executionMinutes);
   const points = pivots(execution);
   const candidates = [];
   const diagnostics = {
