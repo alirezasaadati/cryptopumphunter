@@ -56,7 +56,7 @@ test("capital guide is delivered through one shared HTML-safe path from both men
   assert.match(source, /if \(action === "capital_guide"\) \{\s*await sendCapitalManagementGuide\(env, chatId\);/);
   assert.match(source, /if \(action === "capital_guide"\) \{\s*await sendCapitalManagementGuide\(env, chatId\);/);
   assert.match(source, /3️⃣ ورود پله‌ای/);
-  assert.match(source, /enter \$5 at the first level and \$5 at the second/);
+  assert.match(source, /۵ دلار را در نقطه ورود اول و ۵ دلار دیگر را در نقطه ورود دوم/);
   assert.match(source, /ورود پله‌ای ریسک را از بین نمی‌برد/);
   assert.match(source, /4️⃣ اهرم و اجرای معامله/);
   assert.match(source, /5️⃣ ورود دیرهنگام/);
