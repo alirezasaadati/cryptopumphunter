@@ -61,10 +61,12 @@ function findRecentSweep(oneHour) {
     const pivots=confirmedPivots(oneHour.slice(0,i));
     const high=pivots.highs.at(-1);
     const low=pivots.lows.at(-1);
-    if(high && c.high>high.price && c.close<high.price)
-      return {side:"SHORT",level:high.price,extreme:c.high,time:c.time,index:i};
-    if(low && c.low<low.price && c.close>low.price)
-      return {side:"LONG",level:low.price,extreme:c.low,time:c.time,index:i};
+    const sweptHigh=Boolean(high && c.high>high.price && c.close<high.price);
+    const sweptLow=Boolean(low && c.low<low.price && c.close>low.price);
+    // A candle that sweeps both sides is directionally ambiguous; skip it.
+    if(sweptHigh && sweptLow) continue;
+    if(sweptHigh) return {side:"SHORT",level:high.price,extreme:c.high,time:c.time,index:i};
+    if(sweptLow) return {side:"LONG",level:low.price,extreme:c.low,time:c.time,index:i};
   }
   return null;
 }
