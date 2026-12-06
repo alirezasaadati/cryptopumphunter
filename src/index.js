@@ -6,6 +6,7 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction } from "./price-action-engine.js";
+import { analyzeCisd } from "./cisd-engine.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -3056,6 +3057,105 @@ async function runPriceActionEngineScan(env) {
   }
 }
 
+function formatCisdSignalMessage(signal) {
+  const price = value => {
+    const n=Number(value);
+    if(!Number.isFinite(n)) return "—";
+    const decimals=n>=1?2:n>=0.01?4:6;
+    return (Math.trunc(n*10**decimals)/10**decimals).toFixed(decimals);
+  };
+  const symbol=String(signal.symbol||"—").replace(/USDT$/,"");
+  const side=signal.side==="LONG"?"🟢 لانگ / Long":"🔴 شورت / Short";
+  return [
+    "🟣 <b>سیگنال مستقل CISD</b>","",
+    "<b>موتور: CISD Reversal</b>","",
+    "نماد: <b>"+symbol+"</b>","",
+    "<b>جهت: "+side+"</b>","",
+    "⭐ <b>امتیاز: "+signal.score+"/100</b>","",
+    "🔸 <b>ورود: "+price(signal.entry)+"</b>","",
+    "🎯 <b>تارگت 1: "+price(signal.target1)+"</b>","",
+    "🎯 <b>تارگت 2: "+price(signal.target2)+"</b>","",
+    "🎯 <b>تارگت 3: "+price(signal.target3)+"</b>","",
+    "⛔️ <b>حدضرر: "+price(signal.stop)+"</b>","",
+    "<i>Liquidity Sweep + CISD + تایید قدرت/ساختار</i>"
+  ].join("\\n");
+}
+
+async function runCisdEngineScan(env) {
+  if (SIGNAL_ISSUANCE_PAUSED) return { scanned:false, paused:true };
+  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env))
+    throw new Error("CISD engine requires SIGNAL_DELIVERY coordination.");
+  const stub=env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:cisd-scan-lock"));
+  const headers={"content-type":"application/json","x-signal-delivery-secret":getSignalDeliverySecret(env)};
+  const token=crypto.randomUUID();
+  const acquireResponse=await stub.fetch("https://signal-delivery.internal/scan-lock/acquire",{
+    method:"POST",headers,body:JSON.stringify({token})
+  });
+  const acquire=await acquireResponse.json();
+  if(!acquireResponse.ok||!acquire.ok) throw new Error(acquire.error||"Could not acquire CISD scan lock.");
+  if(!acquire.acquired) return {scanned:false,skipped:true,reason:"CISD scan already running"};
+  try {
+    const universe=await getLbankFuturesUniverse();
+    const selected=universe.slice(0,10);
+    let analyzed=0,generated=0,published=0,duplicates=0,failed=0;
+    const results=await mapLimit(selected,3,async ticker=>{
+      const [fifteenMin,oneHour]=await Promise.all([
+        getLbankFuturesCandles(ticker.symbol,"15m"),
+        getLbankFuturesCandles(ticker.symbol,"1h")
+      ]);
+      return {ticker,analysis:analyzeCisd({symbol:ticker.symbol,fifteenMin,oneHour,livePrice:ticker.last})};
+    });
+    const rejectionCounts={};
+    const symbols=results.map((item,i)=>{
+      if(item?.rejected) rejectionCounts.data_error=(rejectionCounts.data_error||0)+1;
+      const status=item?.analysis?.diagnostics?.status||"data_error";
+      rejectionCounts[status]=(rejectionCounts[status]||0)+1;
+      return {symbol:selected[i]?.symbol||null,status,
+        reason:String(item?.analysis?.rejected||item?.rejected||"").slice(0,180)};
+    });
+    console.log("CISD_DIAGNOSTICS",JSON.stringify({selectedCount:selected.length,rejectionCounts,symbols}));
+    for(let i=0;i<results.length;i++){
+      const item=results[i];
+      if(item?.rejected){failed++;console.error("CISD_SYMBOL_ERROR",JSON.stringify({symbol:selected[i]?.symbol,error:String(item.rejected).slice(0,300)}));continue;}
+      if(!item?.analysis)continue;
+      analyzed++;
+      const signal=item.analysis.signals?.[0];
+      if(!signal)continue;
+      generated++;
+      const setupTime=Number(signal.setupTime||0);
+      const publishable={...signal,
+        id:"cisd-"+signal.symbol+"-"+signal.side+"-"+setupTime,
+        exchange:"LBank",timeframe:"15m",candleTime:setupTime,
+        strategyId:"cisd-"+signal.strategyId,strategyName:"CISD Reversal"
+      };
+      try{
+        const delivery=await publishSignalToArchive(env,publishable,formatCisdSignalMessage(publishable),"HTML");
+        if(delivery?.published)published++;
+        else if(delivery?.duplicate)duplicates++;
+        else failed++;
+        console.log("CISD_SIGNAL_RESULT",JSON.stringify({signalId:publishable.id,symbol:publishable.symbol,
+          side:publishable.side,published:delivery?.published===true,duplicate:delivery?.duplicate===true}));
+      }catch(error){
+        failed++;
+        console.error("CISD_DELIVERY_ERROR",JSON.stringify({symbol:publishable.symbol,
+          signalId:publishable.id,error:String(error?.message||error).slice(0,350)}));
+      }
+    }
+    const summary={exchange:"LBank",universeCount:universe.length,candidateCount:selected.length,
+      selectedCount:selected.length,selectedSymbols:selected.map(x=>x.symbol),
+      analyzed,generated,published,duplicates,failed};
+    console.log("CISD_SCAN_SUMMARY",JSON.stringify(summary));
+    return {scanned:true,...summary};
+  } finally {
+    try{
+      const response=await stub.fetch("https://signal-delivery.internal/scan-lock/release",{
+        method:"POST",headers,body:JSON.stringify({token})
+      });
+      if(!response.ok)console.error("Could not release CISD scan lock:",response.status);
+    }catch(error){console.error("Could not release CISD scan lock:",String(error?.message||error));}
+  }
+}
+
 async function runAutomaticFuturesAlertScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) {
     console.log("SIGNAL_ISSUANCE_PAUSED: Gold HTF Point-1 scan skipped.");
@@ -3063,9 +3163,10 @@ async function runAutomaticFuturesAlertScan(env) {
   }
   const results = await Promise.allSettled([
     runPriceActionEngineScan(env),
+    runCisdEngineScan(env),
     runGoldEngineScan(env)
   ]);
-  const labels = ["PRICE_ACTION", "GOLD_ENGINE"];
+  const labels = ["PRICE_ACTION", "CISD_ENGINE", "GOLD_ENGINE"];
   const summary = {};
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
