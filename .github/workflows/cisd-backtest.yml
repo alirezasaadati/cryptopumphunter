@@ -1,0 +1,30 @@
+name: CISD 30-day historical backtest
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/cisd-engine.js"
+      - "scripts/cisd-30d-backtest.mjs"
+      - ".github/workflows/cisd-backtest.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run 30-day LBank linear futures backtest
+        run: node scripts/cisd-30d-backtest.mjs
+      - name: Upload detailed backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisd-30d-backtest-report
+          path: cisd-30d-backtest-report.json
+          retention-days: 30
