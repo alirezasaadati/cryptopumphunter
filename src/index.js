@@ -20,6 +20,8 @@ const TELEGRAM_API = "https://api.telegram.org";
 
 // Signal-only operation; no exchange order endpoints or order execution.
 const SIGNAL_ISSUANCE_PAUSED = false;
+// Keep the new CISD engine in telemetry-only mode until live signal quality is reviewed.
+const CISD_SHADOW_MODE = true;
 
 function getSignalDeliverySecret(env) {
   return env.SIGNAL_DELIVERY_AUTH_SECRET || "";
@@ -3128,6 +3130,13 @@ async function runCisdEngineScan(env) {
         exchange:"LBank",timeframe:"15m",candleTime:setupTime,
         strategyId:"cisd-"+signal.strategyId,strategyName:"CISD Reversal"
       };
+      if(CISD_SHADOW_MODE){
+        console.log("CISD_SHADOW_SIGNAL",JSON.stringify({signalId:publishable.id,symbol:publishable.symbol,
+          side:publishable.side,score:publishable.score,entry:publishable.entry,stop:publishable.stop,
+          target1:publishable.target1,target2:publishable.target2,target3:publishable.target3,
+          setupTime:publishable.setupTime,context:publishable.context}));
+        continue;
+      }
       try{
         const delivery=await publishSignalToArchive(env,publishable,formatCisdSignalMessage(publishable),"HTML");
         if(delivery?.published)published++;
@@ -3141,7 +3150,7 @@ async function runCisdEngineScan(env) {
           signalId:publishable.id,error:String(error?.message||error).slice(0,350)}));
       }
     }
-    const summary={exchange:"LBank",universeCount:universe.length,candidateCount:selected.length,
+    const summary={exchange:"LBank",shadowMode:CISD_SHADOW_MODE,universeCount:universe.length,candidateCount:selected.length,
       selectedCount:selected.length,selectedSymbols:selected.map(x=>x.symbol),
       analyzed,generated,published,duplicates,failed};
     console.log("CISD_SCAN_SUMMARY",JSON.stringify(summary));
