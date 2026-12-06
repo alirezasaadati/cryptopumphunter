@@ -3078,7 +3078,7 @@ function formatCisdSignalMessage(signal) {
     "🎯 <b>تارگت 3: "+price(signal.target3)+"</b>","",
     "⛔️ <b>حدضرر: "+price(signal.stop)+"</b>","",
     "<i>Liquidity Sweep + CISD + تایید قدرت/ساختار</i>"
-  ].join("\\n");
+  ].join("\n");
 }
 
 async function runCisdEngineScan(env) {
