@@ -14,14 +14,14 @@ function makeSetup(side="LONG") {
   h[38]={...h[38],high:100.1,low:99.3,open:99.9,close:99.7};
   if(side==="LONG") h[39]={...h[39],high:100.1,low:98.5,open:99.5,close:99.7};
   else h[39]={...h[39],high:101.5,low:99.5,open:100.5,close:100.2};
-  const m=flat(40,900000);
+  const m=flat(43,900000);
   const baseTime=h[39].time+3600000;
-  for(let i=0;i<m.length;i++) m[i].time=baseTime+(i-39)*900000;
-  m[37]={...m[37],open:100.2,high:100.3,low:99.6,close:99.8};
-  m[38]={...m[38],open:99.8,high:100.2,low:99.7,close:100.1};
-  m[39]=side==="LONG"
-    ? {...m[39],open:100.1,high:101,low:100,close:100.8}
-    : {...m[39],open:100.1,high:100.2,low:99,close:99.2};
+  for(let i=0;i<m.length;i++) m[i].time=baseTime+(i-40)*900000;
+  m[40]={...m[40],open:100.2,high:100.3,low:99.6,close:99.8};
+  m[41]={...m[41],open:99.8,high:100.2,low:99.7,close:100.1};
+  m[42]=side==="LONG"
+    ? {...m[42],open:100.1,high:101,low:100,close:100.8}
+    : {...m[42],open:100.1,high:100.2,low:99,close:99.2};
   return {oneHour:h,fifteenMin:m};
 }
 
@@ -37,7 +37,7 @@ test("rejects a CISD candidate when no liquidity sweep exists",()=>{
 });
 test("requires a closed 15m CISD after the 1h sweep candle closes",()=>{
   const {oneHour,fifteenMin}=makeSetup("LONG");
-  fifteenMin[39].time=oneHour[39].time+900000;
+  fifteenMin[42].time=oneHour[39].time+900000;
   const result=analyzeCisd({symbol:"TESTUSDT",oneHour,fifteenMin,livePrice:100.8});
   assert.notEqual(result.diagnostics.status,"accepted");
 });
