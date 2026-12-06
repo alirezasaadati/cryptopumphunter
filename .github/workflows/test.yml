@@ -19,4 +19,12 @@ jobs:
         run: node --test scripts/lbank-kst-market-data.test.mjs scripts/lbank-kst-provider.test.mjs scripts/market-data-coordinator.test.mjs scripts/gold-engine.test.mjs scripts/kst-ema200-engine.test.mjs scripts/futures-only-architecture.test.mjs scripts/futures-alerts.test.mjs scripts/signal-direction-policy.test.mjs
       - name: Live LBank linear-perpetual smoke test (no deployment)
         run: node scripts/lbank-market-data-smoke.mjs
+      - name: Run 30-day LBank CISD historical backtest (shadow only)
+        run: node scripts/cisd-30d-backtest.mjs
+      - name: Upload 30-day CISD backtest report
+        uses: actions/upload-artifact@v4
+        with:
+          name: cisd-30d-backtest-report
+          path: cisd-30d-backtest-report.json
+          retention-days: 30
       - run: npm test
