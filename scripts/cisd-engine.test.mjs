@@ -49,8 +49,9 @@ test("emits a guarded bullish CISD reversal with risk and targets ordered",()=>{
     assert.equal(s.side,"LONG");
     assert.ok(s.stop<s.entry&&s.target1>s.entry&&s.target2>s.target1&&s.target3>s.target2);
     assert.ok(s.score>=80);
+    assert.ok(s.rewardRisk>=2);
     assert.equal(s.timeframes.join(","),"1h,15m");
-  } else assert.ok(["no_sweep","no_cisd","weak_confirmation","invalid_risk"].includes(result.diagnostics.status),JSON.stringify(result));
+  } else assert.fail("Expected the bullish CISD fixture to be accepted: "+JSON.stringify(result));
 });
 test("never accepts a price that has moved beyond the late-entry guard",()=>{
   const {oneHour,fifteenMin}=makeSetup("LONG");
@@ -61,4 +62,14 @@ test("keeps the existing Price Action thresholds independent",()=>{
   assert.equal(CISD_CONFIG.MIN_RISK_PCT,0.0015);
   assert.equal(CISD_CONFIG.MAX_RISK_PCT,0.06);
   assert.equal(CISD_CONFIG.MAX_ENTRY_DISTANCE_PCT,0.35);
+});
+
+test("emits a bearish CISD reversal from a confirmed high sweep",()=>{
+  const {oneHour,fifteenMin}=makeSetup("LONG");
+  const mirror=c=>c.map(x=>({...x,open:200-x.open,high:200-x.low,low:200-x.high,close:200-x.close}));
+  const result=analyzeCisd({symbol:"TESTUSDT",oneHour:mirror(oneHour),fifteenMin:mirror(fifteenMin),livePrice:99.2});
+  assert.equal(result.diagnostics.status,"accepted",JSON.stringify(result));
+  assert.equal(result.signals[0].side,"SHORT");
+  assert.ok(result.signals[0].stop>result.signals[0].entry);
+  assert.ok(result.signals[0].target1<result.signals[0].entry);
 });
