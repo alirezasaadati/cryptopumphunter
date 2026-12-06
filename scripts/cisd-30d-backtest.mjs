@@ -11,19 +11,24 @@ const BASE = "https://openapi.lbank.com/api/v3/market/kline";
 
 async function fetchKlines(symbol, interval, intervalMs) {
   const all=[];
-  for(let from=START;from<END;from+=intervalMs*1000) {
-    const to=Math.min(END,from+intervalMs*1000-1);
-    const response=await fetch(BASE,{method:"POST",headers:{"content-type":"application/json","ex-timestamp":(BigInt(Date.now())*1000000n).toString()},
-      body:JSON.stringify({category:"linear",symbol,interval,startTime:from,endTime:to,limit:1000})});
+  // Keep each request below the API's 1,000-row cap.
+  for(let from=START;from<END;from+=intervalMs*900) {
+    const to=Math.min(END,from+intervalMs*900-1);
+    const response=await fetch(BASE,{method:"POST",headers:{"content-type":"application/json","accept":"application/json","ex-timestamp":(BigInt(Date.now())*1000000n).toString()},
+      body:JSON.stringify({category:"linear",symbol,interval,type:"mark",startTime:from,endTime:to,limit:1000})});
     if(!response.ok) throw new Error(`${symbol} ${interval}: HTTP ${response.status}`);
     const json=await response.json();
     if(Number(json.code)!==200 || !Array.isArray(json.data?.list))
       throw new Error(`${symbol} ${interval}: API error ${JSON.stringify(json).slice(0,250)}`);
-    for(const k of json.data.list) all.push({time:Number(k.timestamp),open:Number(k.open),high:Number(k.high),
-      low:Number(k.low),close:Number(k.close),volume:Number(k.qty||0)});
+    for(const k of json.data.list) {
+      let time=Number(k.timestamp ?? k.time);
+      // LBank endpoints have returned both seconds and milliseconds across API families.
+      if(time>0 && time<1e12) time*=1000;
+      all.push({time,open:Number(k.open),high:Number(k.high),low:Number(k.low),close:Number(k.close),volume:Number(k.qty||k.amount||0)});
+    }
     await new Promise(resolve=>setTimeout(resolve,130));
   }
-  const unique=new Map(all.map(c=>[c.time,c]));
+  const unique=new Map(all.filter(c=>Number.isFinite(c.time)).map(c=>[c.time,c]));
   return [...unique.values()].filter(c=>c.time>=START&&c.time<END).sort((a,b)=>a.time-b.time);
 }
 function simulate(signal, candles, entryIndex) {
@@ -37,7 +42,6 @@ function simulate(signal, candles, entryIndex) {
     const c=candles[i];
     const stopHit=side==="LONG"?c.low<=stop:c.high>=stop;
     const targetHit=side==="LONG"?c.high>=target:c.low<=target;
-    // Conservative intrabar assumption: if both levels trade in one candle, count stop first.
     if(stopHit) {
       const exit=side==="LONG"?stop*(1-SLIPPAGE_PER_SIDE):stop*(1+SLIPPAGE_PER_SIDE);
       const pnl=side==="LONG"?(exit-entry)/entry:(entry-exit)/entry;
@@ -56,24 +60,25 @@ function simulate(signal, candles, entryIndex) {
 }
 async function runSymbol(symbol) {
   const [m15,h1]=await Promise.all([fetchKlines(symbol,"15m",900000),fetchKlines(symbol,"1h",3600000)]);
-  if(m15.length<100||h1.length<50) return {symbol,dataError:"Insufficient history",m15:m15.length,h1:h1.length,trades:[]};
+  if(m15.length<100||h1.length<50) return {symbol,dataError:"Insufficient history",candles15m:m15.length,candles1h:h1.length,trades:[]};
   const trades=[],seen=new Set();
-  let evaluated=0, rejected={};
+  let evaluated=0, rejected={}, activeUntil=0;
   for(let i=40;i<m15.length-1;i++){
     const evalTime=m15[i].time+900000;
     const closed15=m15.slice(0,i+1).filter(c=>c.time+900000<=evalTime);
     const closed1h=h1.filter(c=>c.time+3600000<=evalTime);
     if(closed1h.length<30)continue;
     evaluated++;
-    const nextOpen=m15[i+1].open;
-    const result=analyzeCisd({symbol,oneHour:closed1h,fifteenMin:closed15,livePrice:nextOpen});
+    const entryTime=m15[i+1].time;
+    if(entryTime<=activeUntil) continue;
+    const result=analyzeCisd({symbol,oneHour:closed1h,fifteenMin:closed15,livePrice:m15[i+1].open});
     const sig=result.signals?.[0];
     if(!sig){const key=result.diagnostics?.status||"rejected";rejected[key]=(rejected[key]||0)+1;continue;}
     const key=`${sig.side}:${sig.setupTime}`;
     if(seen.has(key))continue;
     seen.add(key);
     const trade=simulate(sig,m15,i+1);
-    if(trade)trades.push({symbol,side:sig.side,score:sig.score,...trade});
+    if(trade){trades.push({symbol,side:sig.side,score:sig.score,...trade});activeUntil=trade.exitTime;}
   }
   return {symbol,candles15m:m15.length,candles1h:h1.length,evaluated,rejected,trades};
 }
@@ -91,7 +96,9 @@ let equity=1,peak=1,maxDrawdown=0;
 for(const t of trades){equity*=1+t.netPct;peak=Math.max(peak,equity);maxDrawdown=Math.max(maxDrawdown,(peak-equity)/peak);}
 const report={period:{start:new Date(START).toISOString(),end:new Date(END).toISOString(),days:30},
   universe:SYMBOLS,assumptions:{feePerSidePct:FEE_PER_SIDE*100,slippagePerSidePct:SLIPPAGE_PER_SIDE*100,
-  target:"TP1 (2R)",maxHoldHours:12,sameCandleStopAndTarget:"stop first",entry:"next 15m open"},
+  target:"TP1 (2R)",maxHoldHours:12,sameCandleStopAndTarget:"stop first",entry:"next 15m open",
+  candlePrice:"LBank linear mark-price candles",positionOverlap:"one open trade per symbol; next entry after prior exit",
+  universeBias:"current top-10 universe proxy; not historically reconstituted"},
   summary:{symbols:results.length,dataErrors:results.filter(x=>x.dataError).length,trades:trades.length,
   wins,losses,timeouts:trades.filter(x=>x.outcome==="timeout").length,
   winRate:trades.length?wins/trades.length:0,profitFactor:grossLoss?grossWin/grossLoss:null,
