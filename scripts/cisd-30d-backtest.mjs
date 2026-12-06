@@ -13,7 +13,7 @@ async function fetchKlines(symbol, interval, intervalMs) {
   const all=[];
   for(let from=START;from<END;from+=intervalMs*1000) {
     const to=Math.min(END,from+intervalMs*1000-1);
-    const response=await fetch(BASE,{method:"POST",headers:{"content-type":"application/json","ex-timestamp":String(Date.now()*1_000_000)},
+    const response=await fetch(BASE,{method:"POST",headers:{"content-type":"application/json","ex-timestamp":(BigInt(Date.now())*1000000n).toString()},
       body:JSON.stringify({category:"linear",symbol,interval,startTime:from,endTime:to,limit:1000})});
     if(!response.ok) throw new Error(`${symbol} ${interval}: HTTP ${response.status}`);
     const json=await response.json();
