@@ -73,3 +73,12 @@ test("emits a bearish CISD reversal from a confirmed high sweep",()=>{
   assert.ok(result.signals[0].stop>result.signals[0].entry);
   assert.ok(result.signals[0].target1<result.signals[0].entry);
 });
+
+test("ignores an ambiguous candle that sweeps both sides of liquidity",()=>{
+  const oneHour=flat(40,3600000);
+  oneHour[30]={...oneHour[30],high:101.2};
+  oneHour[34]={...oneHour[34],low:98.8};
+  oneHour[39]={...oneHour[39],high:101.5,low:98.5,open:100,close:100};
+  const result=analyzeCisd({symbol:"TESTUSDT",oneHour,fifteenMin:flat(40,900000),livePrice:100});
+  assert.equal(result.diagnostics.status,"no_sweep");
+});
