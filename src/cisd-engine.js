@@ -86,7 +86,7 @@ function findCisd(fifteenMin,sweep) {
     const opposingStart=Math.max(0,i-CISD_CONFIG.OPPOSING_CANDLE_LOOKBACK_15M);
     let reference=null;
     for(let j=i-1;j>=opposingStart;j--) {
-      if(direction(fifteenMin[j])===wanted) { reference=fifteenMin[j]; break; }
+      if(fifteenMin[j].time>=after && direction(fifteenMin[j])===wanted) { reference=fifteenMin[j]; break; }
     }
     if(!reference) continue;
     const crossed=side==="LONG"?trigger.close>reference.open:trigger.close<reference.open;
