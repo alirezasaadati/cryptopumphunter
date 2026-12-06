@@ -53,13 +53,14 @@ function structureDirection(candles) {
 }
 
 function findRecentSweep(oneHour) {
-  const pivots=confirmedPivots(oneHour);
   const first=Math.max(CISD_CONFIG.PIVOT_LEFT+CISD_CONFIG.PIVOT_RIGHT+1,
     oneHour.length-CISD_CONFIG.SWEEP_LOOKBACK_1H);
   for(let i=oneHour.length-1;i>=first;i--) {
     const c=oneHour[i];
-    const high=[...pivots.highs].reverse().find(p=>p.index<i);
-    const low=[...pivots.lows].reverse().find(p=>p.index<i);
+    // Only use pivots confirmed before the sweep candle; never look ahead.
+    const pivots=confirmedPivots(oneHour.slice(0,i));
+    const high=pivots.highs.at(-1);
+    const low=pivots.lows.at(-1);
     if(high && c.high>high.price && c.close<high.price)
       return {side:"SHORT",level:high.price,extreme:c.high,time:c.time,index:i};
     if(low && c.low<low.price && c.close>low.price)
