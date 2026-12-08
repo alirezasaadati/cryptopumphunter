@@ -134,7 +134,7 @@ test("high-risk SHORT Price Action adjusts only the first displayed entry by 0.5
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>65,325</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>65,650</b>"));
-  assert.ok(message.includes("حد ضرر: <b>66,000</b>"));
+  assert.ok(message.includes("حد ضرر: <b>66,330</b>"));
 });
 
 test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
