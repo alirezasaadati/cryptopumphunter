@@ -48,8 +48,10 @@ function displayedSignalStop(signal) {
     ? strategyId.slice("price-action-".length)
     : strategyId;
   const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  if (!isPriceAction || signal?.side !== "LONG") return signal?.stop;
-  return Number((stop * 0.985).toPrecision(15));
+  if (!isPriceAction) return signal?.stop;
+  if (signal?.side === "LONG") return Number((stop * 0.985).toPrecision(15));
+  if (signal?.side === "SHORT") return Number((stop * 1.005).toPrecision(15));
+  return signal?.stop;
 }
 
 function displayedSignalEntry(signal) {
