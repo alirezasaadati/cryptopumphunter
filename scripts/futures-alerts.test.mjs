@@ -64,7 +64,7 @@ test("per-chat storage keys are distinct and stable", () => {
 });
 
 test("signal alert keeps the approved Persian message layout", () => {
-  const signal = {...base, symbol:"PF_BTCUSD", entry:65000, stop:64500, target1:65800, target2:66400, target3:67200, score:82};
+  const signal = {...base, strategyId:"other_engine", symbol:"PF_BTCUSD", entry:65000, stop:64500, target1:65800, target2:66400, target3:67200, score:82};
   const short = formatFuturesSignalAlert(signal, 1);
   const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG", strategyId:"price-action-market_structure"}, 2);
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
