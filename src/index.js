@@ -2123,6 +2123,10 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
+  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\\s-]+/g, "_");
+  if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
+    throw new Error("High-risk signals are disabled; signal delivery blocked.");
+  }
   if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; signal delivery blocked.");
   if (!signal?.id || !signal?.symbol || !["LONG", "SHORT"].includes(signal?.side)) {
     throw new Error("Signal is missing a valid id, symbol, or direction.");
