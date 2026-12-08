@@ -1,6 +1,6 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
 // Active signal engines: Price Action (LONG/SHORT) and Gold HTF Point-1 (SHORT only).
-import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
+import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, displayedSignalEntry, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
@@ -2915,7 +2915,7 @@ export function formatPriceActionSignalMessage(signal) {
     "<b>استراتژی:</b>",
     escapeHtml(signal.strategyName || "پرایس اکشن"),
     "",
-    `🔸<b>نقطه ورود : ${price(signal.entry)}</b>`,
+    `🔸<b>نقطه ورود : ${price(displayedSignalEntry(signal))}</b>`,
     "",
     `<b>🎯 تارگت 1 : ${price(signal.target1)}</b>`,
     "",
@@ -2923,7 +2923,7 @@ export function formatPriceActionSignalMessage(signal) {
     "",
     `<b>🎯 تارگت 3 : ${price(signal.target3)}</b>`,
     "",
-    `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
+    `<b>⛔️ استاپ : ${price(displayedSignalStop(signal))}</b>`
   ].join("\n");
 }
 
