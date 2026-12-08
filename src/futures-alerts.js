@@ -32,7 +32,7 @@ export function displayEntryPrice(value, side) {
   const price = Number(value);
   if (!Number.isFinite(price)) return NaN;
   if (side === "LONG") return price * 0.99;
-  if (side === "SHORT") return price * 1.01;
+  if (side === "SHORT") return price;
   return NaN;
 }
 
