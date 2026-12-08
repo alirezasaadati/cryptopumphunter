@@ -113,7 +113,7 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
 });
 
 
-test("only LONG Price Action entry is displayed 1% below original; short and other engines stay unchanged", () => {
+test("Price Action LONG and SHORT display adjustments leave risk levels and other engines unchanged", () => {
   const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
