@@ -2,7 +2,8 @@ const PRICE_ACTION_STRATEGY_IDS = new Set(["market_structure", "sr_rejection", "
 const PRICE_ACTION_COOLDOWN_MS = 7 * 60 * 60 * 1000;
 
 function isPriceActionSignal(signal) {
-  return PRICE_ACTION_STRATEGY_IDS.has(String(signal?.strategyId || "").trim().toLowerCase());
+  const strategyId = String(signal?.strategyId || "").trim().toLowerCase().replace(/^price-action-/, "");
+  return PRICE_ACTION_STRATEGY_IDS.has(strategyId);
 }
 
 function timestampOf(value) {
