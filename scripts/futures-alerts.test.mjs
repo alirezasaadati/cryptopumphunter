@@ -20,7 +20,7 @@ const base = {
 
 test("display entry price uses the real SHORT entry and keeps the LONG adjustment", () => {
   assert.equal(displayEntryPrice(65000, "SHORT"), 65000);
-  assert.equal(displayEntryPrice(65000, "LONG"), 64350);
+  assert.equal(displayEntryPrice(65000, "LONG"), 66300);
   assert.equal(displayEntryPrice(0.5, "SHORT"), 0.5);
   assert.equal(displayEntryPrice(0.5, "LONG"), 0.51);
   assert.ok(Number.isNaN(displayEntryPrice(undefined, "LONG")));
@@ -130,22 +130,25 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
 
-test("high-risk SHORT Price Action displays both entries at the real entry price", () => {
-  const signal = {...base, side:"SHORT", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
-    entry:65000, stop:66000, target1:64000, target2:63000, target3:62000, score:90};
-  const message = formatFuturesSignalAlert(signal);
-  assert.ok(message.includes("نقطه ورود یک: <b>65,000</b>"));
-  assert.ok(message.includes("نقطه ورود دو: <b>65,000</b>"));
-  assert.ok(message.includes("حد ضرر: <b>66,660</b>"));
+test("high-risk signals are blocked in both publication paths", async () => {
+  const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  const archivePublisher = source.slice(
+    source.indexOf("async function publishSignalToArchive"),
+    source.indexOf("async function sendAndArchiveFuturesSignal")
+  );
+  const directPublisher = source.slice(
+    source.indexOf("async function sendAndArchiveFuturesSignal"),
+    source.indexOf("async function ")
+  );
+  assert.match(archivePublisher, /riskLabel === "HIGH_RISK"/);
+  assert.match(directPublisher, /riskLabel === "HIGH_RISK"/);
+  assert.match(archivePublisher, /signal\?\.highRisk === true/);
+  assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
-  const signal = {...base, side:"LONG", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
-    entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
-  const message = formatFuturesSignalAlert(signal);
-  assert.ok(message.includes("نقطه ورود یک: <b>66,300</b>"));
-  assert.ok(message.includes("نقطه ورود دو: <b>66,300</b>"));
-  assert.ok(message.includes("حد ضرر: <b>63,360</b>"));
+test("Price Action scanner suppresses every LONG signal before publication", async () => {
+  const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  assert.match(source, /if \(!signal \|\| signal\.side !== "SHORT"\) continue;/);
 });
 
 
