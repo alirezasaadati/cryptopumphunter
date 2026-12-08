@@ -22,7 +22,7 @@ test("display entry price uses the real SHORT entry and keeps the LONG adjustmen
   assert.equal(displayEntryPrice(65000, "SHORT"), 65000);
   assert.equal(displayEntryPrice(65000, "LONG"), 64350);
   assert.equal(displayEntryPrice(0.5, "SHORT"), 0.5);
-  assert.equal(displayEntryPrice(0.5, "LONG"), 0.495);
+  assert.equal(displayEntryPrice(0.5, "LONG"), 0.51);
   assert.ok(Number.isNaN(displayEntryPrice(undefined, "LONG")));
   assert.ok(Number.isNaN(displayEntryPrice(65000, "UNKNOWN")));
 });
@@ -125,7 +125,7 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(paLong.includes("حد ضرر: <b>63,360</b>"));
-  assert.ok(paShort.includes("حد ضرر: <b>64,320</b>"));
+  assert.ok(paShort.includes("حد ضرر: <b>64,640</b>"));
   assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
@@ -136,7 +136,7 @@ test("high-risk SHORT Price Action displays both entries at the real entry price
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>65,000</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>65,000</b>"));
-  assert.ok(message.includes("حد ضرر: <b>66,330</b>"));
+  assert.ok(message.includes("حد ضرر: <b>66,660</b>"));
 });
 
 test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
@@ -155,8 +155,8 @@ test("Price Action published formatter applies LONG and SHORT display adjustment
   assert.ok(source.includes("price(displayedSignalStop(signal))"));
   const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
-  assert.equal(displayedSignalEntry(long), 99);
+  assert.equal(displayedSignalEntry(long), 102);
   assert.equal(displayedSignalStop(long), 94.05);
   assert.equal(displayedSignalEntry(short), 100);
-  assert.equal(displayedSignalStop(short), 105.525);
+  assert.equal(displayedSignalStop(short), 106.05);
 });
