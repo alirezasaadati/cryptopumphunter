@@ -40,6 +40,18 @@ const PRICE_ACTION_STRATEGY_IDS = new Set([
   "market_structure", "sr_rejection", "breakout_retest", "candlestick"
 ]);
 
+function displayedSignalStop(signal) {
+  const stop = Number(signal?.stop);
+  if (!Number.isFinite(stop)) return signal?.stop;
+  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
+  const strategyType = strategyId.startsWith("price-action-")
+    ? strategyId.slice("price-action-".length)
+    : strategyId;
+  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
+  if (!isPriceAction || signal?.side !== "LONG") return signal?.stop;
+  return Number((stop * 0.985).toPrecision(15));
+}
+
 function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
@@ -95,7 +107,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     `🎯 تارگت اول: <b>${formatSignalPrice(signal?.target1)}</b>`, "",
     `🎯 تارگت دوم: <b>${formatSignalPrice(signal?.target2)}</b>`, "",
     `🎯 تارگت سوم: <b>${formatSignalPrice(signal?.target3)}</b>`, "",
-    `⛔ حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`
+    `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ] : [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
@@ -103,7 +115,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     `🎯 تارگت اول (1.5R): <b>${formatSignalPrice(signal?.target1)}</b>`, "",
     `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(signal?.target2)}</b>`, "",
     `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(signal?.target3)}</b>`, "",
-    `⛔ حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`
+    `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ];
   return lines.join("\n");
 }
