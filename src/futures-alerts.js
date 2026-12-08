@@ -40,7 +40,7 @@ const PRICE_ACTION_STRATEGY_IDS = new Set([
   "market_structure", "sr_rejection", "breakout_retest", "candlestick"
 ]);
 
-function displayedSignalStop(signal) {
+export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
   if (!Number.isFinite(stop)) return signal?.stop;
   const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
@@ -54,7 +54,7 @@ function displayedSignalStop(signal) {
   return signal?.stop;
 }
 
-function displayedSignalEntry(signal) {
+export function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
   const strategyId = String(signal?.strategyId || "").trim().toLowerCase();

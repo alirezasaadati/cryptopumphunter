@@ -6,7 +6,9 @@ import {
   selectUnnotifiedFuturesSignals,
   futuresAlertStorageKey,
   formatFuturesSignalAlert,
-  displayEntryPrice
+  displayEntryPrice,
+  displayedSignalEntry,
+  displayedSignalStop
 } from "../src/futures-alerts.js";
 
 const base = {
@@ -144,4 +146,17 @@ test("high-risk LONG Price Action adjusts only the first displayed entry", () =>
   assert.ok(message.includes("نقطه ورود یک: <b>63,700</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>63,700</b>"));
   assert.ok(message.includes("حد ضرر: <b>62,720</b>"));
+});
+
+
+test("Price Action published formatter applies LONG and SHORT display adjustments", async () => {
+  const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
+  assert.ok(source.includes("price(displayedSignalEntry(signal))"));
+  assert.ok(source.includes("price(displayedSignalStop(signal))"));
+  const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
+  const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
+  assert.equal(displayedSignalEntry(long), 98);
+  assert.equal(displayedSignalStop(long), 93.1);
+  assert.equal(displayedSignalEntry(short), 100.5);
+  assert.equal(displayedSignalStop(short), 105.525);
 });
