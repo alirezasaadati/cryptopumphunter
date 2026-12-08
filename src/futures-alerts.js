@@ -31,7 +31,7 @@ export function futuresAlertStorageKey(chatId, fingerprint) {
 export function displayEntryPrice(value, side) {
   const price = Number(value);
   if (!Number.isFinite(price)) return NaN;
-  if (side === "LONG") return price * 0.98;
+  if (side === "LONG") return price * 0.99;
   if (side === "SHORT") return price * 1.01;
   return NaN;
 }
@@ -49,7 +49,7 @@ export function displayedSignalStop(signal) {
     : strategyId;
   const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
   if (!isPriceAction) return signal?.stop;
-  if (signal?.side === "LONG") return Number((stop * 0.98).toPrecision(15));
+  if (signal?.side === "LONG") return Number((stop * 0.99).toPrecision(15));
   if (signal?.side === "SHORT") return Number((stop * 1.005).toPrecision(15));
   return signal?.stop;
 }
@@ -63,7 +63,7 @@ export function displayedSignalEntry(signal) {
     : strategyId;
   const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
   if (!isPriceAction) return signal?.entry;
-  if (signal?.side === "LONG") return entry * 0.98;
+  if (signal?.side === "LONG") return entry * 0.99;
   if (signal?.side === "SHORT") return Number((entry * 1.005).toPrecision(15));
   return signal?.entry;
 }

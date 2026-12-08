@@ -6,6 +6,7 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction } from "./price-action-engine.js";
+import { isPriceActionCooldownActive } from "./price-action-cooldown.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2354,6 +2355,8 @@ export class SignalDeliveryCoordinator {
           const closedSignalIds=new Set(trades.filter(t=>["CLOSED_PROFIT","CLOSED_STOP","CLOSED_MANUAL"].includes(t?.status)).map(t=>String(t.signalId)));
           const active=current.filter(x=>Number(x?.expiresAt)>now&&x?.symbol&&["LONG","SHORT"].includes(x?.side)&&!closedSignalIds.has(String(x?.id)));
           const activeKeys=new Set(active.map(x=>String(x.symbol).trim().toUpperCase()+"|"+x.side));
+          // Reuse existing records for a seven-hour Price Action-only cooldown.
+          const priceActionCooldownRecords=[...current,...trades];
           // An OPEN tracked trade owns its symbol-side until the lifecycle monitor
           // confirms either the stop or the 30% margin-profit close condition.
           // Pending-alert TTL expiry must not unlock a trade that is still OPEN.
@@ -2391,6 +2394,7 @@ export class SignalDeliveryCoordinator {
             if(!signal?.id||!signal?.symbol||!["LONG","SHORT"].includes(signal?.side)||!isValidFuturesSignalLevels(signal))continue;
             const symbol=String(signal.symbol).trim().toUpperCase();
             const key=symbol+"|"+signal.side;
+            if(isPriceActionCooldownActive(signal,priceActionCooldownRecords,now))continue;
             // Never allow an opposite signal while a trade is OPEN or after the symbol
             // has already emitted the other direction during this UTC day.
             if((openDirectionBySymbol.has(symbol)&&openDirectionBySymbol.get(symbol)!==signal.side)||
