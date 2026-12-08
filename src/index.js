@@ -2073,7 +2073,7 @@ async function signalDeliveryRequest(env, stub, path, body) {
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\\s-]+/g, "_");
+  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; archive publication blocked.");
   }
@@ -2123,7 +2123,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
-  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\\s-]+/g, "_");
+  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; signal delivery blocked.");
   }
