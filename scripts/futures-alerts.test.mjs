@@ -16,11 +16,11 @@ const base = {
   candleTime: "2026-11-17T09:15:00.000Z"
 };
 
-test("display entry price is 1% higher for SHORT and 1.5% lower for LONG", () => {
+test("display entry price is 1% higher for SHORT and 2% lower for LONG", () => {
   assert.equal(displayEntryPrice(65000, "SHORT"), 65650);
-  assert.equal(displayEntryPrice(65000, "LONG"), 64025);
+  assert.equal(displayEntryPrice(65000, "LONG"), 63700);
   assert.equal(displayEntryPrice(0.5, "SHORT"), 0.505);
-  assert.equal(displayEntryPrice(0.5, "LONG"), 0.4925);
+  assert.equal(displayEntryPrice(0.5, "LONG"), 0.49);
   assert.ok(Number.isNaN(displayEntryPrice(undefined, "LONG")));
   assert.ok(Number.isNaN(displayEntryPrice(65000, "UNKNOWN")));
 });
@@ -75,7 +75,8 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
-  assert.ok(long.includes("قیمت ورود: <b>64,025</b>"));
+  assert.ok(long.includes("قیمت ورود: <b>63,700</b>"));
+  assert.ok(long.includes("⛔ حد ضرر: <b>63,210</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
@@ -118,10 +119,12 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
   const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
-  assert.ok(paLong.includes("قیمت ورود: <b>64,025</b>"));
+  assert.ok(paLong.includes("قیمت ورود: <b>63,700</b>"));
   assert.ok(paShort.includes("قیمت ورود: <b>65,325</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
-  assert.ok(paLong.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(paLong.includes("حد ضرر: <b>62,720</b>"));
+  assert.ok(paShort.includes("حد ضرر: <b>64,320</b>"));
+  assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
 
@@ -131,14 +134,14 @@ test("high-risk SHORT Price Action adjusts only the first displayed entry by 0.5
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>65,325</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>65,650</b>"));
-  assert.ok(message.includes("حد ضرر: <b>66,000</b>"));
+  assert.ok(message.includes("حد ضرر: <b>66,330</b>"));
 });
 
 test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
   const signal = {...base, side:"LONG", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
     entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const message = formatFuturesSignalAlert(signal);
-  assert.ok(message.includes("نقطه ورود یک: <b>64,025</b>"));
-  assert.ok(message.includes("نقطه ورود دو: <b>64,025</b>"));
-  assert.ok(message.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(message.includes("نقطه ورود یک: <b>63,700</b>"));
+  assert.ok(message.includes("نقطه ورود دو: <b>63,700</b>"));
+  assert.ok(message.includes("حد ضرر: <b>62,720</b>"));
 });
