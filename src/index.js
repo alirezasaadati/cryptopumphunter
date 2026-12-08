@@ -2073,6 +2073,10 @@ async function signalDeliveryRequest(env, stub, path, body) {
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
+  const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\\s-]+/g, "_");
+  if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
+    throw new Error("High-risk signals are disabled; archive publication blocked.");
+  }
   if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
