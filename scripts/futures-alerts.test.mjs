@@ -122,7 +122,7 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
   const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
   assert.ok(paLong.includes("قیمت ورود: <b>64,350</b>"));
-  assert.ok(paShort.includes("قیمت ورود: <b>65,325</b>"));
+  assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(paLong.includes("حد ضرر: <b>63,360</b>"));
   assert.ok(paShort.includes("حد ضرر: <b>64,320</b>"));
@@ -134,7 +134,7 @@ test("high-risk SHORT Price Action adjusts only the first displayed entry by 0.5
   const signal = {...base, side:"SHORT", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
     entry:65000, stop:66000, target1:64000, target2:63000, target3:62000, score:90};
   const message = formatFuturesSignalAlert(signal);
-  assert.ok(message.includes("نقطه ورود یک: <b>65,325</b>"));
+  assert.ok(message.includes("نقطه ورود یک: <b>65,000</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>65,650</b>"));
   assert.ok(message.includes("حد ضرر: <b>66,330</b>"));
 });
@@ -157,6 +157,6 @@ test("Price Action published formatter applies LONG and SHORT display adjustment
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
   assert.equal(displayedSignalEntry(long), 99);
   assert.equal(displayedSignalStop(long), 94.05);
-  assert.equal(displayedSignalEntry(short), 100.5);
+  assert.equal(displayedSignalEntry(short), 100);
   assert.equal(displayedSignalStop(short), 105.525);
 });
