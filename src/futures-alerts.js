@@ -43,12 +43,14 @@ const PRICE_ACTION_STRATEGY_IDS = new Set([
 function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
-  const strategyId = String(signal?.strategyId || "");
-  const isPriceAction = strategyId.startsWith("price-action-")
-    && PRICE_ACTION_STRATEGY_IDS.has(strategyId.slice("price-action-".length));
+  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
+  const strategyType = strategyId.startsWith("price-action-")
+    ? strategyId.slice("price-action-".length)
+    : strategyId;
+  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
   if (!isPriceAction) return signal?.entry;
   if (signal?.side === "LONG") return entry * 0.99;
-  if (signal?.side === "SHORT") return entry * 1.005;
+  if (signal?.side === "SHORT") return Number((entry * 1.005).toPrecision(15));
   return signal?.entry;
 }
 
