@@ -75,7 +75,7 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
-  assert.ok(long.includes("قیمت ورود: <b>65,000</b>"));
+  assert.ok(long.includes("قیمت ورود: <b>64,350</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
@@ -110,4 +110,26 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
   assert.ok(render(1000).includes("<b>1,000.00</b>"));
   assert.ok(render(1000.99).includes("<b>1,000</b>"));
   assert.ok(!render(1000.99).includes("<b>1,000.99</b>"));
+});
+
+
+test("only LONG Price Action entry is displayed 1% below original; short and other engines stay unchanged", () => {
+  const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
+  const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"market_structure"});
+  const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"market_structure"});
+  const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
+  assert.ok(paLong.includes("قیمت ورود: <b>64,350</b>"));
+  assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
+  assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
+  assert.ok(paLong.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
+});
+
+test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
+  const signal = {...base, side:"LONG", strategyId:"sr_rejection", riskLevel:"HIGH_RISK",
+    entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
+  const message = formatFuturesSignalAlert(signal);
+  assert.ok(message.includes("نقطه ورود یک: <b>64,350</b>"));
+  assert.ok(message.includes("نقطه ورود دو: <b>64,025</b>"));
+  assert.ok(message.includes("حد ضرر: <b>64,000</b>"));
 });
