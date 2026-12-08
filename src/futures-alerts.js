@@ -36,6 +36,19 @@ export function displayEntryPrice(value, side) {
   return NaN;
 }
 
+const PRICE_ACTION_STRATEGY_IDS = new Set([
+  "market_structure", "sr_rejection", "breakout_retest", "candlestick"
+]);
+
+function displayedSignalEntry(signal) {
+  const entry = Number(signal?.entry);
+  if (!Number.isFinite(entry)) return signal?.entry;
+  const strategyId = String(signal?.strategyId || "");
+  const isPriceAction = strategyId.startsWith("price-action-")
+    && PRICE_ACTION_STRATEGY_IDS.has(strategyId.slice("price-action-".length));
+  return signal?.side === "LONG" && isPriceAction ? entry * 0.99 : signal?.entry;
+}
+
 export function formatFuturesSignalAlert(signal, index = 1) {
   const symbol = escapeTelegramHtml(formatFuturesSymbol(signal?.symbol));
   const isLong = signal?.side === "LONG";
@@ -72,7 +85,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
   const lines = isHighRisk ? [
     "⚠️ <b>سیگنال پر ریسک</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `نقطه ورود یک: <b>${formatSignalPrice(signal?.entry)}</b>`, "",
+    `نقطه ورود یک: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
     `نقطه ورود دو: <b>${formatSignalPrice(displayEntryPrice(signal?.entry, signal?.side))}</b>`, "",
     `🎯 تارگت اول: <b>${formatSignalPrice(signal?.target1)}</b>`, "",
     `🎯 تارگت دوم: <b>${formatSignalPrice(signal?.target2)}</b>`, "",
@@ -81,7 +94,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
   ] : [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `قیمت ورود: <b>${formatSignalPrice(signal?.entry)}</b>`, "",
+    `قیمت ورود: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
     `🎯 تارگت اول (1.5R): <b>${formatSignalPrice(signal?.target1)}</b>`, "",
     `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(signal?.target2)}</b>`, "",
     `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(signal?.target3)}</b>`, "",
