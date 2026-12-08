@@ -99,18 +99,8 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "ℹ️ فقط هشدار سیگنال؛ هیچ سفارشی در صرافی ثبت نمی‌شود."
     ].join("\n");
   }
-  const isHighRisk = signal?.riskLevel === "HIGH_RISK" || signal?.highRiskEligible === true;
   const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
-  const lines = isHighRisk ? [
-    "⚠️ <b>سیگنال پر ریسک</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
-    `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `نقطه ورود یک: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
-    `نقطه ورود دو: <b>${formatSignalPrice(displayEntryPrice(signal?.entry, signal?.side))}</b>`, "",
-    `🎯 تارگت اول: <b>${formatSignalPrice(signal?.target1)}</b>`, "",
-    `🎯 تارگت دوم: <b>${formatSignalPrice(signal?.target2)}</b>`, "",
-    `🎯 تارگت سوم: <b>${formatSignalPrice(signal?.target3)}</b>`, "",
-    `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
-  ] : [
+  const lines = [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
     `قیمت ورود: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
