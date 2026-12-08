@@ -64,7 +64,7 @@ export function displayedSignalEntry(signal) {
   const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
   if (!isPriceAction) return signal?.entry;
   if (signal?.side === "LONG") return entry * 0.99;
-  if (signal?.side === "SHORT") return Number((entry * 1.005).toPrecision(15));
+  if (signal?.side === "SHORT") return signal?.entry;
   return signal?.entry;
 }
 
