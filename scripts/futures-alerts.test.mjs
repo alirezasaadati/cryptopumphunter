@@ -76,6 +76,7 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
   assert.ok(long.includes("قیمت ورود: <b>64,025</b>"));
+  assert.ok(long.includes("⛔ حد ضرر: <b>63,532</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
@@ -121,7 +122,9 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paLong.includes("قیمت ورود: <b>64,025</b>"));
   assert.ok(paShort.includes("قیمت ورود: <b>65,325</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
-  assert.ok(paLong.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(paLong.includes("حد ضرر: <b>63,040</b>"));
+  assert.ok(paShort.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
 
@@ -140,5 +143,5 @@ test("high-risk LONG Price Action adjusts only the first displayed entry", () =>
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>64,025</b>"));
   assert.ok(message.includes("نقطه ورود دو: <b>64,025</b>"));
-  assert.ok(message.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(message.includes("حد ضرر: <b>63,040</b>"));
 });
