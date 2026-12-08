@@ -6,7 +6,6 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction } from "./price-action-engine.js";
-import { isPriceActionCooldownActive } from "./price-action-cooldown.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2063,14 +2062,6 @@ async function persistSignalOutboxMirror(env,chatId,signalId,record,label){
   }
 }
 
-async function reservePriceActionCooldown(env, signal) {
-  if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
-    throw new Error("Price Action cooldown coordination is unavailable.");
-  }
-  const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:active-futures-signals"));
-  return signalDeliveryRequest(env, stub, "/price-action/cooldown/reserve", { signal });
-}
-
 async function signalDeliveryRequest(env, stub, path, body) {
   const response = await stub.fetch("https://signal-delivery.internal" + path, {
     method: "POST",
@@ -2268,7 +2259,7 @@ export class SignalDeliveryCoordinator {
   }
   async fetch(request){
     const url=new URL(request.url);
-    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/price-action/cooldown/reserve","/signals/register","/signals/list","/trades/list","/trades/update"].includes(url.pathname))return new Response("Not found",{status:404});
+    if(request.method!=="POST"||!["/deliver/reserve","/deliver/complete","/archive-publish/reserve","/archive-publish/complete","/scan-lock/acquire","/scan-lock/release","/kv-write/allow","/kv-write/pause","/signals/register","/signals/list","/trades/list","/trades/update"].includes(url.pathname))return new Response("Not found",{status:404});
     const expectedSecret=getSignalDeliverySecret(this.env);
     const suppliedSecret=request.headers.get("x-signal-delivery-secret");
     if(!(await verifySignalDeliverySecret(suppliedSecret,expectedSecret)))return Response.json({ok:false,error:"Unauthorized."},{status:401});
@@ -2356,31 +2347,6 @@ export class SignalDeliveryCoordinator {
           });
           return Response.json({ok:true,updated,closed,open:open.length});
         }
-        if(url.pathname==="/price-action/cooldown/reserve"){
-          const signal=payload.signal;
-          if(!signal?.id||!signal?.symbol||signal?.side!=="SHORT"||
-            !String(signal.strategyId||"").toLowerCase().startsWith("price-action-")){
-            throw new Error("Price Action cooldown reservation payload is invalid.");
-          }
-          const now=Date.now();
-          const key="price-action-issued-signals";
-          const existing=await this.ctx.storage.get(key)||[];
-          const recent=existing.filter(item=>{
-            const createdAt=Number(item?.createdAt);
-            return Number.isFinite(createdAt)&&createdAt>0&&now-createdAt<7*60*60*1000;
-          }).slice(-500);
-          if(isPriceActionCooldownActive(signal,recent,now)){
-            if(recent.length!==existing.length)await this.ctx.storage.put(key,recent);
-            return Response.json({ok:true,result:{reserved:false,duplicate:true}});
-          }
-          const record={
-            id:String(signal.id),symbol:String(signal.symbol).trim().toUpperCase(),
-            side:"SHORT",strategyId:String(signal.strategyId),
-            createdAt:now
-          };
-          await this.ctx.storage.put(key,[...recent,record].slice(-500));
-          return Response.json({ok:true,result:{reserved:true,duplicate:false}});
-        }
         if(url.pathname==="/signals/register"){
           const now=Date.now();
           const current=await this.ctx.storage.get("active-futures-pending")||[];
@@ -2388,8 +2354,6 @@ export class SignalDeliveryCoordinator {
           const closedSignalIds=new Set(trades.filter(t=>["CLOSED_PROFIT","CLOSED_STOP","CLOSED_MANUAL"].includes(t?.status)).map(t=>String(t.signalId)));
           const active=current.filter(x=>Number(x?.expiresAt)>now&&x?.symbol&&["LONG","SHORT"].includes(x?.side)&&!closedSignalIds.has(String(x?.id)));
           const activeKeys=new Set(active.map(x=>String(x.symbol).trim().toUpperCase()+"|"+x.side));
-          // Reuse existing records for a seven-hour Price Action-only cooldown.
-          const priceActionCooldownRecords=[...current,...trades];
           // An OPEN tracked trade owns its symbol-side until the lifecycle monitor
           // confirms either the stop or the 30% margin-profit close condition.
           // Pending-alert TTL expiry must not unlock a trade that is still OPEN.
@@ -2427,7 +2391,6 @@ export class SignalDeliveryCoordinator {
             if(!signal?.id||!signal?.symbol||!["LONG","SHORT"].includes(signal?.side)||!isValidFuturesSignalLevels(signal))continue;
             const symbol=String(signal.symbol).trim().toUpperCase();
             const key=symbol+"|"+signal.side;
-            if(isPriceActionCooldownActive(signal,priceActionCooldownRecords,now))continue;
             // Never allow an opposite signal while a trade is OPEN or after the symbol
             // has already emitted the other direction during this UTC day.
             if((openDirectionBySymbol.has(symbol)&&openDirectionBySymbol.get(symbol)!==signal.side)||
@@ -3057,15 +3020,6 @@ async function runPriceActionEngineScan(env) {
         strategyName: signal.strategyName || "Price Action"
       };
       try {
-        const cooldown = await reservePriceActionCooldown(env, publishable);
-        if (!cooldown?.reserved) {
-          duplicates++;
-          console.log("PRICE_ACTION_COOLDOWN_BLOCKED", JSON.stringify({
-            symbol: publishable.symbol, side: publishable.side,
-            strategyId: publishable.strategyId, signalId: publishable.id
-          }));
-          continue;
-        }
         const delivery = await publishSignalToArchive(
           env, publishable, formatPriceActionSignalMessage(publishable), "HTML"
         );
