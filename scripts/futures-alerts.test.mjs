@@ -66,7 +66,7 @@ test("per-chat storage keys are distinct and stable", () => {
 test("signal alert keeps the approved Persian message layout", () => {
   const signal = {...base, symbol:"PF_BTCUSD", entry:65000, stop:64500, target1:65800, target2:66400, target3:67200, score:82};
   const short = formatFuturesSignalAlert(signal, 1);
-  const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG"}, 2);
+  const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG", strategyId:"price-action-market_structure"}, 2);
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
   assert.ok(short.includes("جهت معامله: 🔴 شورت / Short"));
   assert.ok(short.includes("قیمت ورود: <b>65,000</b>"));
@@ -115,8 +115,8 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
 
 test("only LONG Price Action entry is displayed 1% below original; short and other engines stay unchanged", () => {
   const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
-  const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"market_structure"});
-  const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"market_structure"});
+  const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
+  const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
   const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
   assert.ok(paLong.includes("قیمت ورود: <b>64,350</b>"));
   assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
@@ -126,7 +126,7 @@ test("only LONG Price Action entry is displayed 1% below original; short and oth
 });
 
 test("high-risk LONG Price Action adjusts only the first displayed entry", () => {
-  const signal = {...base, side:"LONG", strategyId:"sr_rejection", riskLevel:"HIGH_RISK",
+  const signal = {...base, side:"LONG", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
     entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>64,350</b>"));
