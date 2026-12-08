@@ -46,7 +46,10 @@ function displayedSignalEntry(signal) {
   const strategyId = String(signal?.strategyId || "");
   const isPriceAction = strategyId.startsWith("price-action-")
     && PRICE_ACTION_STRATEGY_IDS.has(strategyId.slice("price-action-".length));
-  return signal?.side === "LONG" && isPriceAction ? entry * 0.99 : signal?.entry;
+  if (!isPriceAction) return signal?.entry;
+  if (signal?.side === "LONG") return entry * 0.99;
+  if (signal?.side === "SHORT") return entry * 1.005;
+  return signal?.entry;
 }
 
 export function formatFuturesSignalAlert(signal, index = 1) {
