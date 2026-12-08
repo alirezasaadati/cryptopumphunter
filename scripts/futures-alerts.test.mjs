@@ -138,7 +138,7 @@ test("high-risk signals are blocked in both publication paths", async () => {
   );
   const directPublisher = source.slice(
     source.indexOf("async function sendAndArchiveFuturesSignal"),
-    source.indexOf("async function ")
+    source.indexOf("\nasync function ", source.indexOf("async function sendAndArchiveFuturesSignal") + 1)
   );
   assert.match(archivePublisher, /riskLabel === "HIGH_RISK"/);
   assert.match(directPublisher, /riskLabel === "HIGH_RISK"/);
