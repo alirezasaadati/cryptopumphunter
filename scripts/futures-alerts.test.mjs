@@ -18,10 +18,10 @@ const base = {
   candleTime: "2026-11-17T09:15:00.000Z"
 };
 
-test("display entry price is 1% higher for SHORT and 1% lower for LONG", () => {
-  assert.equal(displayEntryPrice(65000, "SHORT"), 65650);
+test("display entry price uses the real SHORT entry and keeps the LONG adjustment", () => {
+  assert.equal(displayEntryPrice(65000, "SHORT"), 65000);
   assert.equal(displayEntryPrice(65000, "LONG"), 64350);
-  assert.equal(displayEntryPrice(0.5, "SHORT"), 0.505);
+  assert.equal(displayEntryPrice(0.5, "SHORT"), 0.5);
   assert.equal(displayEntryPrice(0.5, "LONG"), 0.495);
   assert.ok(Number.isNaN(displayEntryPrice(undefined, "LONG")));
   assert.ok(Number.isNaN(displayEntryPrice(65000, "UNKNOWN")));
@@ -130,12 +130,12 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
 
-test("high-risk SHORT Price Action adjusts only the first displayed entry by 0.5%", () => {
+test("high-risk SHORT Price Action displays both entries at the real entry price", () => {
   const signal = {...base, side:"SHORT", strategyId:"price-action-sr_rejection", riskLevel:"HIGH_RISK",
     entry:65000, stop:66000, target1:64000, target2:63000, target3:62000, score:90};
   const message = formatFuturesSignalAlert(signal);
   assert.ok(message.includes("نقطه ورود یک: <b>65,000</b>"));
-  assert.ok(message.includes("نقطه ورود دو: <b>65,650</b>"));
+  assert.ok(message.includes("نقطه ورود دو: <b>65,000</b>"));
   assert.ok(message.includes("حد ضرر: <b>66,330</b>"));
 });
 
