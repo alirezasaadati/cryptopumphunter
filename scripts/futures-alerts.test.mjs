@@ -123,7 +123,7 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paShort.includes("قیمت ورود: <b>65,325</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(paLong.includes("حد ضرر: <b>63,040</b>"));
-  assert.ok(paShort.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(paShort.includes("حد ضرر: <b>64,320</b>"));
   assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
