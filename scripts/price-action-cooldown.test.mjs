@@ -31,3 +31,9 @@ test("does not apply the cooldown to unrelated engines", () => {
   const previous = { symbol: "BTCUSDT", side: "LONG", strategyId: "gold_htf_point1", createdAt: now - 60_000 };
   assert.equal(isPriceActionCooldownActive({ symbol: "BTCUSDT", side: "LONG", strategyId: "other_engine" }, [previous], now), false);
 });
+
+test("recognizes production Price Action strategy IDs with the price-action prefix", () => {
+  const now = 1_800_000_000_000;
+  const previous = { symbol: "BTCUSDT", side: "LONG", strategyId: "price-action-market_structure", createdAt: now - 60 * 60 * 1000 };
+  assert.equal(isPriceActionCooldownActive({ symbol: "BTCUSDT", side: "LONG", strategyId: "price-action-sr_rejection" }, [previous], now), true);
+});
