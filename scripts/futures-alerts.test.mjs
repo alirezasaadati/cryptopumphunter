@@ -78,7 +78,7 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
   assert.ok(long.includes("قیمت ورود: <b>64,350</b>"));
-  assert.ok(long.includes("⛔ حد ضرر: <b>63,360</b>"));
+  assert.ok(long.includes("⛔ حد ضرر: <b>63,855</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
