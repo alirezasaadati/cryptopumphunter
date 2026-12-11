@@ -52,19 +52,18 @@ async function getTopSymbols() {
     String(x.category || "linear").toLowerCase() === "linear" &&
     Number(x.state) === 1 && String(x.status || "online").toLowerCase() === "online"
   ).map(x => String(x.symbol || "").toUpperCase()));
+  const cryptoBases = new Set(("BTC ETH SOL ANT APRO ZEC EDEN KORU BNB XRP DOGE ADA AVAX SUI LINK TRX TON XLM DOT LTC BCH HYPE PEPE SHIB UNI AAVE ETC FIL NEAR ATOM ICP ARB OP INJ SEI TIA FET RENDER RNDR TAO WIF BONK FLOKI CRO XMR DASH XTZ EOS ALGO VET HBAR QNT MKR COMP SNX CRV LDO PENDLE ENA ONDO JUP PYTH WLD STRK ZRO EIGEN APT MNT POL MATIC GRT SAND MANA AXS GALA IMX CHZ ENJ CAKE DYDX GMX RUNE THETA KAVA KSM EGLD FLOW ROSE MINA ZIL IOTA NEO QTUM ONE CELO BAT ZRX YFI SUSHI 1INCH MASK CFX BLUR APE GMT MAGIC ARKM NOT TURBO POPCAT MEW BOME JTO JUP ORDI SATS RATS CORE STX KAS TON USUAL MORPHO LQTY COW ENS SAFE PAXG XAUT").split(" "));
   const contractBySymbol = new Map(contracts.map(x => [String(x.symbol || "").toUpperCase(), x]));
   const rows = tickers.map(x => ({
     symbol: String(x.s ?? x.symbol ?? "").toUpperCase(),
     turnover: Number(x.u ?? x.turnover24 ?? x.turnover)
   })).filter(x =>
     /^[A-Z0-9]+USDT$/.test(x.symbol) && active.has(x.symbol) &&
+    cryptoBases.has(String(contractBySymbol.get(x.symbol)?.baseCoin || x.symbol.replace(/USDT$/, "")).toUpperCase()) &&
     Number.isFinite(x.turnover) && x.turnover > 0
   ).sort((a, b) => b.turnover - a.turnover);
-  if (rows.length < 1) throw new Error("LBank returned no active USDT linear futures tickers.");
-  console.log("TOP_CONTRACT_METADATA", JSON.stringify(rows.slice(0, 20).map(x => ({
-    ...x, contract: contractBySymbol.get(x.symbol)
-  }))));
-  return rows.slice(0, 20);
+  if (rows.length < 10) throw new Error("Fewer than 10 active USDT crypto perpetuals matched the crypto-only allowlist.");
+  return rows.slice(0, 10);
 }
 
 async function getCandles(symbol) {
