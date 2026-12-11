@@ -122,7 +122,10 @@ function simulate(symbol, candles, rr) {
     const stop = side === "LONG" ? box.low : box.high;
     const risk = side === "LONG" ? entry - stop : stop - entry;
     if (!(risk > 0)) continue;
-    const target = side === "LONG" ? entry + rr * risk : entry - rr * risk;
+    const isMargin30 = rr === "margin30";
+    const target = isMargin30
+      ? entry * (side === "LONG" ? 1.03 : 0.97)
+      : side === "LONG" ? entry + rr * risk : entry - rr * risk;
     let outcome = "OPEN";
     let exit = null;
     let exitTime = null;
@@ -136,9 +139,15 @@ function simulate(symbol, candles, rr) {
       if (targetHit) { outcome = "WIN"; exit = target; exitTime = c.time; break; }
     }
     // No time-based exit was specified: positions remain open until SL/TP or the data boundary.
-    const pnlR = outcome === "WIN" ? rr : outcome === "LOSS" ? -1 : 0;
+    const pnlR = outcome === "WIN" ? (isMargin30 ? 0 : rr) : outcome === "LOSS" ? -1 : 0;
+    const pnlUsd = outcome === "WIN" ? 3 : outcome === "LOSS" ? -(100 * risk / entry) : 0;
     trades.push({
-      symbol, date_ny: day, side, rr, box_high: box.high, box_low: box.low,
+      symbol, date_ny: day, side, rr: isMargin30 ? "margin30" : rr,
+      margin_usd: isMargin30 ? 10 : "", leverage: isMargin30 ? 10 : "",
+      notional_usd: isMargin30 ? 100 : "", target_roi_on_margin_pct: isMargin30 ? 30 : "",
+      pnl_usd: isMargin30 ? Number(pnlUsd.toFixed(4)) : "",
+      realized_margin_roi_pct: isMargin30 && outcome !== "OPEN" ? Number((pnlUsd / 10 * 100).toFixed(2)) : "",
+      box_high: box.high, box_low: box.low,
       breakout_time_utc: new Date(candles[breakoutIndex].time).toISOString(),
       entry, stop, target, exit_time_utc: exitTime ? new Date(exitTime).toISOString() : "",
       exit, outcome, pnl_r: Number(pnlR.toFixed(4))
@@ -168,7 +177,7 @@ const errors = [];
 for (const item of symbols) {
   try {
     const candles = await getCandles(item.symbol);
-    for (const rr of [1, 2, 3]) allTrades.push(...simulate(item.symbol, candles, rr));
+    for (const rr of [1, 2, 3, "margin30"]) allTrades.push(...simulate(item.symbol, candles, rr));
     console.log(`${item.symbol}: ${candles.length} closed 30m candles`);
   } catch (error) {
     errors.push({ symbol: item.symbol, error: String(error?.message || error) });
@@ -190,7 +199,20 @@ const report = {
     same_bar_stop_target: "stop first",
     exit_rule: "no time-based exit; remain open until stop/target or end of historical data"
   },
-  summaries: [summarize(allTrades.filter(t => t.rr === 1), 1), summarize(allTrades.filter(t => t.rr === 2), 2), summarize(allTrades.filter(t => t.rr === 3), 3)],
+  summaries: [
+    summarize(allTrades.filter(t => t.rr === 1), 1),
+    summarize(allTrades.filter(t => t.rr === 2), 2),
+    summarize(allTrades.filter(t => t.rr === 3), 3),
+    {
+      mode: "10 USD margin, 10x leverage, 100 USD notional, take profit at +30% margin ROI (3% favorable price move)",
+      ...summarize(allTrades.filter(t => t.rr === "margin30"), "margin30"),
+      total_realized_pnl_usd: Number(allTrades.filter(t => t.rr === "margin30").reduce((sum, t) => sum + (t.pnl_usd || 0), 0).toFixed(2)),
+      average_realized_margin_roi_pct: (() => {
+        const closed = allTrades.filter(t => t.rr === "margin30" && t.outcome !== "OPEN");
+        return closed.length ? Number((closed.reduce((sum, t) => sum + Number(t.realized_margin_roi_pct || 0), 0) / closed.length).toFixed(2)) : null;
+      })()
+    }
+  ],
   errors,
   trades: allTrades
 };
