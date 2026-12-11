@@ -168,7 +168,7 @@ const errors = [];
 for (const item of symbols) {
   try {
     const candles = await getCandles(item.symbol);
-    for (const rr of [2, 3]) allTrades.push(...simulate(item.symbol, candles, rr));
+    for (const rr of [1, 2, 3]) allTrades.push(...simulate(item.symbol, candles, rr));
     console.log(`${item.symbol}: ${candles.length} closed 30m candles`);
   } catch (error) {
     errors.push({ symbol: item.symbol, error: String(error?.message || error) });
@@ -190,7 +190,7 @@ const report = {
     same_bar_stop_target: "stop first",
     exit_rule: "no time-based exit; remain open until stop/target or end of historical data"
   },
-  summaries: [summarize(allTrades.filter(t => t.rr === 2), 2), summarize(allTrades.filter(t => t.rr === 3), 3)],
+  summaries: [summarize(allTrades.filter(t => t.rr === 1), 1), summarize(allTrades.filter(t => t.rr === 2), 2), summarize(allTrades.filter(t => t.rr === 3), 3)],
   errors,
   trades: allTrades
 };
