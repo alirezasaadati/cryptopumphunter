@@ -64,33 +64,35 @@ async function getTopSymbols() {
 }
 
 async function getCandles(symbol) {
-  // LBank caps a request at 1,000 bars; split the 30-day range into two non-overlapping windows.
-  const split = FROM + 15 * 24 * 60 * 60 * 1000;
-  const windows = [[FROM, split - 1], [split, NOW]];
-  const all = [];
-  for (const [startTime, endTime] of windows) {
+  // LBank returns up to 1,000 records. Fetch the latest page, then page backward from its oldest candle.
+  const fetchPage = async (body) => {
     const data = await post("/api/v3/market/kline", {
-      symbol, interval: "30m", startTime, endTime, limit: 1000, type: "mark"
+      symbol, interval: "30m", limit: 1000, type: "mark", ...body
     });
-    const rows = Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
-    if (rows.length && symbol === process.env.DEBUG_SYMBOL) {
-      console.log("KLINE_SAMPLE", JSON.stringify({ first: rows[0], startTime, endTime }));
-    }
-    for (const row of rows) {
-      const rawTime = Number(row.timestamp ?? row.time ?? row.t);
-      const time = rawTime > 0 && rawTime < 1e12 ? rawTime * 1000 : rawTime;
-      const c = {
-        time, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close)
-      };
-      if ([c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
-          c.time >= FROM && c.time + INTERVAL <= NOW &&
-          c.open > 0 && c.low > 0 && c.high >= c.low &&
-          c.open >= c.low && c.open <= c.high &&
-          c.close >= c.low && c.close <= c.high) all.push(c);
-    }
+    return Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
+  };
+  const latest = await fetchPage({});
+  const oldestRaw = latest.map(r => Number(r.timestamp ?? r.time ?? r.t)).filter(Number.isFinite).sort((a,b)=>a-b)[0];
+  let rows = [...latest];
+  if (oldestRaw) {
+    const oldestMs = oldestRaw < 1e12 ? oldestRaw * 1000 : oldestRaw;
+    if (oldestMs > FROM) rows = rows.concat(await fetchPage({ startTime: oldestMs - 1 }));
+  }
+  const all = [];
+  for (const row of rows) {
+    const rawTime = Number(row.timestamp ?? row.time ?? row.t);
+    const time = rawTime > 0 && rawTime < 1e12 ? rawTime * 1000 : rawTime;
+    const c = {
+      time, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close)
+    };
+    if ([c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+        c.time >= FROM && c.time + INTERVAL <= NOW &&
+        c.open > 0 && c.low > 0 && c.high >= c.low &&
+        c.open >= c.low && c.open <= c.high &&
+        c.close >= c.low && c.close <= c.high) all.push(c);
   }
   const unique = [...new Map(all.map(c => [c.time, c])).values()].sort((a, b) => a.time - b.time);
-  console.log(`${symbol}: raw candles=${all.length}, normalized=${unique.length}, first=${unique[0]?.time ? new Date(unique[0].time).toISOString() : "none"}`);
+  console.log(`${symbol}: raw candles=${rows.length}, normalized=${unique.length}, first=${unique[0]?.time ? new Date(unique[0].time).toISOString() : "none"}`);
   return unique;
 }
 
