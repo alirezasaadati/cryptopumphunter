@@ -1,0 +1,210 @@
+import fs from "node:fs/promises";
+
+const BASE = "https://openapi.lbank.com";
+const TZ = "America/New_York";
+const NOW = Date.now();
+const FROM = NOW - 30 * 24 * 60 * 60 * 1000;
+const INTERVAL = 30 * 60 * 1000;
+
+async function post(path, body) {
+  const response = await fetch(BASE + path, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      "ex-timestamp": (BigInt(Date.now()) * 1_000_000n).toString()
+    },
+    body: JSON.stringify({ category: "linear", ...body })
+  });
+  const payload = await response.json();
+  if (!response.ok || Number(payload?.code) !== 200) {
+    throw new Error(`LBank ${path} failed: HTTP ${response.status}; code=${payload?.code}; ${payload?.message || ""}`);
+  }
+  return payload?.data;
+}
+
+function nyParts(timestamp) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(new Date(timestamp));
+  return Object.fromEntries(parts.map(p => [p.type, p.value]));
+}
+
+function nyDateKey(timestamp) {
+  const p = nyParts(timestamp);
+  return `${p.year}-${p.month}-${p.day}`;
+}
+
+function isBoxCandle(c) {
+  const p = nyParts(c.time);
+  return p.hour === "08" && p.minute === "30";
+}
+
+async function getTopSymbols() {
+  const [tickersData, symbolsData] = await Promise.all([
+    post("/api/v3/market/tickers-full", {}),
+    post("/api/v3/market/symbols", {})
+  ]);
+  const tickers = tickersData?.list || [];
+  const contracts = symbolsData?.list || [];
+  const active = new Set(contracts.filter(x =>
+    String(x.category || "linear").toLowerCase() === "linear" &&
+    Number(x.state) === 1 && String(x.status || "online").toLowerCase() === "online"
+  ).map(x => String(x.symbol || "").toUpperCase()));
+  const rows = tickers.map(x => ({
+    symbol: String(x.s ?? x.symbol ?? "").toUpperCase(),
+    turnover: Number(x.u ?? x.turnover24 ?? x.turnover)
+  })).filter(x =>
+    /^[A-Z0-9]+USDT$/.test(x.symbol) && active.has(x.symbol) &&
+    Number.isFinite(x.turnover) && x.turnover > 0
+  ).sort((a, b) => b.turnover - a.turnover);
+  if (rows.length < 1) throw new Error("LBank returned no active USDT linear futures tickers.");
+  return rows.slice(0, 10);
+}
+
+async function getCandles(symbol) {
+  // LBank caps a request at 1,000 bars; split the 30-day range into two non-overlapping windows.
+  const split = FROM + 15 * 24 * 60 * 60 * 1000;
+  const windows = [[FROM, split - 1], [split, NOW]];
+  const all = [];
+  for (const [startTime, endTime] of windows) {
+    const data = await post("/api/v3/market/kline", {
+      symbol, interval: "30m", startTime, endTime, limit: 1000, type: "mark"
+    });
+    for (const row of data?.list || []) {
+      const c = {
+        time: Number(row.timestamp), open: Number(row.open), high: Number(row.high),
+        low: Number(row.low), close: Number(row.close)
+      };
+      if ([c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
+          c.time >= FROM && c.time + INTERVAL <= NOW &&
+          c.open > 0 && c.low > 0 && c.high >= c.low &&
+          c.open >= c.low && c.open <= c.high &&
+          c.close >= c.low && c.close <= c.high) all.push(c);
+    }
+  }
+  const unique = [...new Map(all.map(c => [c.time, c])).values()].sort((a, b) => a.time - b.time);
+  return unique;
+}
+
+function simulate(symbol, candles, rr) {
+  const trades = [];
+  const byDay = new Map();
+  for (let i = 0; i < candles.length; i++) {
+    if (isBoxCandle(candles[i])) byDay.set(nyDateKey(candles[i].time), i);
+  }
+
+  for (const [day, boxIndex] of [...byDay.entries()].sort((a, b) => a[1] - b[1])) {
+    const box = candles[boxIndex];
+    let breakoutIndex = -1;
+    let side = null;
+    for (let j = boxIndex + 1; j < candles.length; j++) {
+      const candleDay = nyDateKey(candles[j].time);
+      if (candleDay !== day) break;
+      if (candles[j].close > box.high) { breakoutIndex = j; side = "LONG"; break; }
+      if (candles[j].close < box.low) { breakoutIndex = j; side = "SHORT"; break; }
+    }
+    if (breakoutIndex < 0) continue;
+
+    const entry = candles[breakoutIndex].close;
+    const stop = side === "LONG" ? box.low : box.high;
+    const risk = side === "LONG" ? entry - stop : stop - entry;
+    if (!(risk > 0)) continue;
+    const target = side === "LONG" ? entry + rr * risk : entry - rr * risk;
+    let outcome = "OPEN";
+    let exit = null;
+    let exitTime = null;
+
+    for (let k = breakoutIndex + 1; k < candles.length; k++) {
+      const c = candles[k];
+      if (nyDateKey(c.time) !== day) break;
+      const stopHit = side === "LONG" ? c.low <= stop : c.high >= stop;
+      const targetHit = side === "LONG" ? c.high >= target : c.low <= target;
+      // Conservative handling if both barriers are touched in the same 30m candle.
+      if (stopHit) { outcome = "LOSS"; exit = stop; exitTime = c.time; break; }
+      if (targetHit) { outcome = "WIN"; exit = target; exitTime = c.time; break; }
+    }
+    if (outcome === "OPEN") {
+      // Do not fabricate an intraday close: mark-to-market at the last available same-day candle.
+      const last = [...candles].reverse().find(c => nyDateKey(c.time) === day);
+      if (last && last.time > candles[breakoutIndex].time) {
+        outcome = "EOD";
+        exit = last.close;
+        exitTime = last.time;
+      }
+    }
+    const pnlR = outcome === "WIN" ? rr : outcome === "LOSS" ? -1 :
+      outcome === "EOD" ? (side === "LONG" ? (exit - entry) / risk : (entry - exit) / risk) : 0;
+    trades.push({
+      symbol, date_ny: day, side, rr, box_high: box.high, box_low: box.low,
+      breakout_time_utc: new Date(candles[breakoutIndex].time).toISOString(),
+      entry, stop, target, exit_time_utc: exitTime ? new Date(exitTime).toISOString() : "",
+      exit, outcome, pnl_r: Number(pnlR.toFixed(4))
+    });
+  }
+  return trades;
+}
+
+function summarize(trades, rr) {
+  const closed = trades.filter(t => t.outcome === "WIN" || t.outcome === "LOSS");
+  const wins = closed.filter(t => t.outcome === "WIN").length;
+  const losses = closed.length - wins;
+  const eod = trades.filter(t => t.outcome === "EOD");
+  const sumR = trades.reduce((s, t) => s + t.pnl_r, 0);
+  return {
+    rr, trades_total: trades.length, wins, losses,
+    win_rate_closed_pct: closed.length ? Number((wins / closed.length * 100).toFixed(2)) : null,
+    end_of_day_unresolved: eod.length,
+    total_pnl_R_including_eod: Number(sumR.toFixed(3)),
+    average_R_per_trade: trades.length ? Number((sumR / trades.length).toFixed(3)) : null
+  };
+}
+
+const symbols = await getTopSymbols();
+const allTrades = [];
+const errors = [];
+for (const item of symbols) {
+  try {
+    const candles = await getCandles(item.symbol);
+    for (const rr of [2, 3]) allTrades.push(...simulate(item.symbol, candles, rr));
+    console.log(`${item.symbol}: ${candles.length} closed 30m candles`);
+  } catch (error) {
+    errors.push({ symbol: item.symbol, error: String(error?.message || error) });
+  }
+}
+
+const report = {
+  generated_at: new Date().toISOString(),
+  period_start: new Date(FROM).toISOString(),
+  period_end: new Date(NOW).toISOString(),
+  timezone: TZ,
+  timeframe: "30m",
+  universe: symbols,
+  rules: {
+    box_candle: "08:30 America/New_York; high/low include wicks",
+    breakout: "first 30m candle close beyond box edge; entry at that candle close",
+    stop: "exact opposite box edge",
+    daily_limit: "one trade per symbol per New York calendar day",
+    same_bar_stop_target: "stop first",
+    end_of_day: "positions not hitting stop/target marked to last same-day close; not counted as wins/losses"
+  },
+  summaries: [summarize(allTrades.filter(t => t.rr === 2), 2), summarize(allTrades.filter(t => t.rr === 3), 3)],
+  errors,
+  trades: allTrades
+};
+await fs.mkdir("backtest-results", { recursive: true });
+await fs.writeFile("backtest-results/ny-0830-breakout-30d.json", JSON.stringify(report, null, 2));
+const csvRows = allTrades.map(t => Object.values(t).map(v => {
+  const s = String(v ?? "");
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}).join(","));
+const headers = allTrades.length ? Object.keys(allTrades[0]).join(",") : "symbol,date_ny,side,rr,outcome";
+await fs.writeFile("backtest-results/ny-0830-breakout-30d.csv", [headers, ...csvRows].join("\n"));
+console.log(JSON.stringify({
+  universe: symbols,
+  summaries: report.summaries,
+  errors,
+  csv: "backtest-results/ny-0830-breakout-30d.csv"
+}, null, 2));
+if (errors.length === symbols.length) process.exitCode = 1;
