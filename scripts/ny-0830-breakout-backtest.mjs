@@ -72,10 +72,15 @@ async function getCandles(symbol) {
     const data = await post("/api/v3/market/kline", {
       symbol, interval: "30m", startTime, endTime, limit: 1000, type: "mark"
     });
-    for (const row of data?.list || []) {
+    const rows = Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
+    if (rows.length && symbol === process.env.DEBUG_SYMBOL) {
+      console.log("KLINE_SAMPLE", JSON.stringify({ first: rows[0], startTime, endTime }));
+    }
+    for (const row of rows) {
+      const rawTime = Number(row.timestamp ?? row.time ?? row.t);
+      const time = rawTime > 0 && rawTime < 1e12 ? rawTime * 1000 : rawTime;
       const c = {
-        time: Number(row.timestamp), open: Number(row.open), high: Number(row.high),
-        low: Number(row.low), close: Number(row.close)
+        time, open: Number(row.open), high: Number(row.high), low: Number(row.low), close: Number(row.close)
       };
       if ([c.time, c.open, c.high, c.low, c.close].every(Number.isFinite) &&
           c.time >= FROM && c.time + INTERVAL <= NOW &&
@@ -85,6 +90,7 @@ async function getCandles(symbol) {
     }
   }
   const unique = [...new Map(all.map(c => [c.time, c])).values()].sort((a, b) => a.time - b.time);
+  console.log(`${symbol}: raw candles=${all.length}, normalized=${unique.length}, first=${unique[0]?.time ? new Date(unique[0].time).toISOString() : "none"}`);
   return unique;
 }
 
