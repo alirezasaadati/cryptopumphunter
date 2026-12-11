@@ -52,6 +52,7 @@ async function getTopSymbols() {
     String(x.category || "linear").toLowerCase() === "linear" &&
     Number(x.state) === 1 && String(x.status || "online").toLowerCase() === "online"
   ).map(x => String(x.symbol || "").toUpperCase()));
+  const contractBySymbol = new Map(contracts.map(x => [String(x.symbol || "").toUpperCase(), x]));
   const rows = tickers.map(x => ({
     symbol: String(x.s ?? x.symbol ?? "").toUpperCase(),
     turnover: Number(x.u ?? x.turnover24 ?? x.turnover)
@@ -60,7 +61,10 @@ async function getTopSymbols() {
     Number.isFinite(x.turnover) && x.turnover > 0
   ).sort((a, b) => b.turnover - a.turnover);
   if (rows.length < 1) throw new Error("LBank returned no active USDT linear futures tickers.");
-  return rows.slice(0, 10);
+  console.log("TOP_CONTRACT_METADATA", JSON.stringify(rows.slice(0, 20).map(x => ({
+    ...x, contract: contractBySymbol.get(x.symbol)
+  }))));
+  return rows.slice(0, 20);
 }
 
 async function getCandles(symbol) {
