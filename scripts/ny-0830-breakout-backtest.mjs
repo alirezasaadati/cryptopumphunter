@@ -118,24 +118,14 @@ function simulate(symbol, candles, rr) {
 
     for (let k = breakoutIndex + 1; k < candles.length; k++) {
       const c = candles[k];
-      if (nyDateKey(c.time) !== day) break;
       const stopHit = side === "LONG" ? c.low <= stop : c.high >= stop;
       const targetHit = side === "LONG" ? c.high >= target : c.low <= target;
       // Conservative handling if both barriers are touched in the same 30m candle.
       if (stopHit) { outcome = "LOSS"; exit = stop; exitTime = c.time; break; }
       if (targetHit) { outcome = "WIN"; exit = target; exitTime = c.time; break; }
     }
-    if (outcome === "OPEN") {
-      // Do not fabricate an intraday close: mark-to-market at the last available same-day candle.
-      const last = [...candles].reverse().find(c => nyDateKey(c.time) === day);
-      if (last && last.time > candles[breakoutIndex].time) {
-        outcome = "EOD";
-        exit = last.close;
-        exitTime = last.time;
-      }
-    }
-    const pnlR = outcome === "WIN" ? rr : outcome === "LOSS" ? -1 :
-      outcome === "EOD" ? (side === "LONG" ? (exit - entry) / risk : (entry - exit) / risk) : 0;
+    // No time-based exit was specified: positions remain open until SL/TP or the data boundary.
+    const pnlR = outcome === "WIN" ? rr : outcome === "LOSS" ? -1 : 0;
     trades.push({
       symbol, date_ny: day, side, rr, box_high: box.high, box_low: box.low,
       breakout_time_utc: new Date(candles[breakoutIndex].time).toISOString(),
@@ -150,14 +140,14 @@ function summarize(trades, rr) {
   const closed = trades.filter(t => t.outcome === "WIN" || t.outcome === "LOSS");
   const wins = closed.filter(t => t.outcome === "WIN").length;
   const losses = closed.length - wins;
-  const eod = trades.filter(t => t.outcome === "EOD");
-  const sumR = trades.reduce((s, t) => s + t.pnl_r, 0);
+  const open = trades.filter(t => t.outcome === "OPEN");
+  const sumR = closed.reduce((s, t) => s + t.pnl_r, 0);
   return {
     rr, trades_total: trades.length, wins, losses,
     win_rate_closed_pct: closed.length ? Number((wins / closed.length * 100).toFixed(2)) : null,
-    end_of_day_unresolved: eod.length,
-    total_pnl_R_including_eod: Number(sumR.toFixed(3)),
-    average_R_per_trade: trades.length ? Number((sumR / trades.length).toFixed(3)) : null
+    still_open_at_data_end: open.length,
+    total_realized_pnl_R: Number(sumR.toFixed(3)),
+    average_realized_R_per_closed_trade: closed.length ? Number((sumR / closed.length).toFixed(3)) : null
   };
 }
 
@@ -187,7 +177,7 @@ const report = {
     stop: "exact opposite box edge",
     daily_limit: "one trade per symbol per New York calendar day",
     same_bar_stop_target: "stop first",
-    end_of_day: "positions not hitting stop/target marked to last same-day close; not counted as wins/losses"
+    exit_rule: "no time-based exit; remain open until stop/target or end of historical data"
   },
   summaries: [summarize(allTrades.filter(t => t.rr === 2), 2), summarize(allTrades.filter(t => t.rr === 3), 3)],
   errors,
