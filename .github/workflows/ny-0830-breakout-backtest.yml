@@ -1,0 +1,27 @@
+name: NY 08:30 breakout 30-day backtest
+on:
+  push:
+    branches:
+      - test/ny-0830-breakout-engine
+    paths:
+      - "scripts/ny-0830-breakout-backtest.mjs"
+      - ".github/workflows/ny-0830-breakout-backtest.yml"
+  workflow_dispatch:
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated historical backtest
+        run: node scripts/ny-0830-breakout-backtest.mjs
+      - name: Upload CSV and JSON reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: ny-0830-breakout-30d-results
+          path: backtest-results/
+          if-no-files-found: error
+          retention-days: 30
