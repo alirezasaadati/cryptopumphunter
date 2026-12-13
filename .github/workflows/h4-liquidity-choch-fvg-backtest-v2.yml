@@ -1,0 +1,26 @@
+name: H4 liquidity CHoCH FVG 30-day backtest v2
+on:
+  push:
+    branches:
+      - test/h4-liquidity-choch-fvg-v2
+    paths:
+      - "scripts/h4-liquidity-choch-fvg-backtest.mjs"
+      - ".github/workflows/h4-liquidity-choch-fvg-backtest-v2.yml"
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated 30-day historical backtest
+        run: node scripts/h4-liquidity-choch-fvg-backtest.mjs
+      - name: Upload CSV and JSON reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: h4-liquidity-choch-fvg-30d-results
+          path: backtest-results/
+          if-no-files-found: error
+          retention-days: 30
