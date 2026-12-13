@@ -61,22 +61,26 @@ async function getTopSymbols() {
 
 async function getCandles(symbol) {
   const rows = [];
-  let startTime;
-  let previousOldest = Infinity;
-  for (let page = 0; page < 12; page++) {
+  let endTime = FROM;
+  let previousNewest = 0;
+  for (let page = 0; page < 5; page++) {
     const data = await post("/api/v3/market/kline", {
-      symbol, interval: "15m", limit: LIMIT, type: "mark",
-      ...(startTime ? { startTime } : {})
+      symbol, interval: "15m", limit: LIMIT, type: "mark", endTime
     });
     const batch = Array.isArray(data?.list) ? data.list : Array.isArray(data) ? data : [];
-    if (!batch.length) break;
+    if (!batch.length) {
+      console.log(`${symbol}: page ${page + 1} empty at endTime=${endTime}`);
+      break;
+    }
     rows.push(...batch);
     const times = batch.map(r => normalizeTime(r.timestamp ?? r.time ?? r.t)).filter(Number.isFinite);
     if (!times.length) break;
+    const newest = Math.max(...times);
     const oldest = Math.min(...times);
-    if (oldest >= previousOldest || oldest <= FROM) break;
-    previousOldest = oldest;
-    startTime = oldest - 1;
+    console.log(`${symbol}: page ${page + 1} rows=${batch.length}, range=${new Date(oldest).toISOString()}.. ${new Date(newest).toISOString()}`);
+    if (newest <= previousNewest || newest >= NOW - TF_MS) break;
+    previousNewest = newest;
+    endTime = newest + TF_MS;
     if (batch.length < LIMIT) break;
   }
 
@@ -295,5 +299,5 @@ const csv=[headers.join(","),...trades.map(t=>headers.map(k=>{
   const s=String(t[k]??""); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
 }).join(","))].join("\n");
 await fs.writeFile("backtest-results/h4-liquidity-choch-fvg-30d.csv",csv);
-console.log(JSON.stringify({period_start:report.period_start,period_end:report.period_end,universe,coverage,errors,overall:report.overall,by_symbol},null,2));
+console.log(JSON.stringify({period_start:report.period_start,period_end:report.period_end,universe:symbols.map(x=>x.symbol),coverage,errors,overall:report.overall,by_symbol},null,2));
 if(errors.length===symbols.length) process.exitCode=1;
