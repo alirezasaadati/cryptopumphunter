@@ -243,6 +243,6 @@ export function formatGoldSignalMessage(signal) {
     "",
     `<b>🎯 تارگت : ${price(signal.target)}</b>`,
     "",
-    `<b>⛔️ استاپ : ${price(signal.stop)}</b>`
+    `<b>⛔️ استاپ : ${price(Number(signal.stop) * 1.02)}</b>`
   ].join("\n");
 }
