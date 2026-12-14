@@ -54,7 +54,7 @@ function memoryStorage() {
 }
 
 const signal = (id, symbol = "BTC-PERP") => ({
-  id, symbol, side: "SHORT", entry: 100, stop: 105,
+  id, symbol, strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105,
   target1: 95, target2: 90, target3: 85, createdAt: Date.now()
 });
 
