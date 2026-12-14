@@ -37,17 +37,19 @@ test("does not emit a signal without enough history or a live next candle", () =
   assert.equal(findLatestGoldShortSignal({ candles, timeframe: "2h" }), null);
 });
 
-test("gold signal formatter visibly labels the Gold HTF engine and display-only stop", () => {
+test("gold signal formatter uses the approved Gold HTF template and display-only stop", () => {
   const message = formatGoldSignalMessage({
     timeframe: "2h", entry: 3500, stop: 3520, target: 3460, targetR: 2
   });
-  assert.match(message, /موتور: <b>Gold HTF<\/b>/);
-  assert.match(message, /<b>XAUT<\/b>/);
-  assert.match(message, /شورت/);
-  assert.match(message, /قیمت ورود: <b>.*3500\.00/);
-  assert.match(message, /هدف اول: <b>.*3460\.00/);
-  assert.match(message, /حد ضرر نمایشی: <b>.*3590\.40/);
-  assert.doesNotMatch(message, /سوئینگ ترید|اسکلپ/);
+  assert.match(message, /سیگنال معتبر/);
+  assert.match(message, /GOLD HTF ENGINE/);
+  assert.match(message, /تایم‌فریم: <b>2H<\/b>/);
+  assert.match(message, /XAUT \/ USDT/);
+  assert.match(message, /🔴 SHORT/);
+  assert.match(message, /Entry: <b>.*3500\.00/);
+  assert.match(message, /TP 1: <b>.*3460\.00/);
+  assert.match(message, /Stop Loss: <b>.*3590\.40/);
+  assert.doesNotMatch(message, /سوئینگ ترید|اسکلپ|موتور:|قیمت ورود|حد ضرر نمایشی/);
 });
 
 function syntheticShortSetup(timeframe) {
