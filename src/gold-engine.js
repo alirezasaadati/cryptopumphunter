@@ -251,5 +251,5 @@ export function formatGoldSignalMessage(signal) {
     "━━━━━━━━━━━━━━━━━━",
     "",
     "<i>TradeYar · هشدار معاملاتی</i>"
-  ].join("\\n");
+  ].join("\n");
 }
