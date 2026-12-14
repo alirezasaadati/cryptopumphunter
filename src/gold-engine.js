@@ -234,22 +234,19 @@ export function formatGoldSignalMessage(signal) {
   };
   const isolate = value => `\u2068${value}\u2069`;
   return [
-    "⚪ <b>TradeYar | تریدیار</b>",
-    "🟢 سیگنال معتبر",
-    "━━━━━━━━━━━━━━━━━━",
+    "⚪ <b>سیگنال معتبر</b>",
+    "<b>( GOLD HTF ENGINE )</b>",
     "",
-    "<b>XAUT</b>",
-    "موتور: <b>Gold HTF</b>  |  جهت: <b>🔴 شورت / Short</b>",
     `تایم‌فریم: <b>${String(signal.timeframe || "—").toUpperCase()}</b>`,
+    "",
+    "<b>XAUT / USDT</b>",
+    "<b>🔴 SHORT</b>",
     "━━━━━━━━━━━━━━━━━━",
     "",
-    `قیمت ورود: <b>${isolate(price(signal.entry))}</b>`,
-    `حد ضرر نمایشی: <b>${isolate(price(Number(signal.stop) * 1.02))}</b>`,
+    `Entry: <b>${isolate(price(signal.entry))}</b>`,
     "",
-    "🎯 <b>اهداف قیمتی</b>",
-    `هدف اول: <b>${isolate(price(signal.target))}</b>`,
-    "━━━━━━━━━━━━━━━━━━",
+    `TP 1: <b>${isolate(price(signal.target))}</b>`,
     "",
-    "<i>TradeYar · هشدار معاملاتی</i>"
+    `Stop Loss: <b>${isolate(price(Number(signal.stop) * 1.02))}</b>`
   ].join("\n");
 }
