@@ -75,7 +75,7 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("🎯 تارگت اول (1.5R): <b>65,800</b>"));
   assert.ok(short.includes("🎯 تارگت دوم (2.5R): <b>66,400</b>"));
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
-  assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
+  assert.ok(short.includes("⛔ حد ضرر: <b>65,790</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
   assert.ok(long.includes("قیمت ورود: <b>66,300</b>"));
   assert.ok(long.includes("⛔ حد ضرر: <b>65,790</b>"));
@@ -97,7 +97,7 @@ test("manual Futures signal formatter matches the approved plain-text layout", a
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.ok(source.includes("`Entry Zone 1 : ${formatSignalDisplayPrice(item.entry)}`"));
   assert.ok(source.includes("`Entry Zone 2 : ${formatSignalDisplayPrice(displayEntryPrice(item.entry, item.side))}`"));
-  assert.ok(source.includes("`⛔ SL : ${formatSignalDisplayPrice(item.stop)}`"));
+  assert.ok(source.includes("`⛔ SL : ${formatSignalDisplayPrice(displayedSignalStop(item))}`"));
   assert.ok(source.includes('return lines.join("\\n");'));
 });
 
@@ -116,7 +116,7 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
 });
 
 
-test("Price Action LONG and SHORT display adjustments leave risk levels and other engines unchanged", () => {
+test("all signal engines display stop 2% above the actual stop without mutating it", () => {
   const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
@@ -126,8 +126,16 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(paLong.includes("حد ضرر: <b>65,280</b>"));
   assert.ok(paShort.includes("حد ضرر: <b>65,280</b>"));
-  assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
+  assert.ok(otherLong.includes("حد ضرر: <b>65,280</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
+});
+
+test("every strategy stop is displayed 2% above the actual stop", () => {
+  for (const strategyId of ["other_engine", "price-action-market_structure", "gold-htf-point1-short", "equity-engine", "kst-ema200-1h"]) {
+    const signal = { strategyId, side: "SHORT", stop: 100 };
+    assert.equal(displayedSignalStop(signal), 102);
+    assert.equal(signal.stop, 100);
+  }
 });
 
 test("high-risk signals are blocked in both publication paths", async () => {
