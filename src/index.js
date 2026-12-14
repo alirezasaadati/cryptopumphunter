@@ -2909,7 +2909,7 @@ export function formatPriceActionSignalMessage(signal) {
     return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
   };
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
-    .replace(/^PF_/, "").replace(/\.P$/, "")
+    .replace(/^PF_/, "").replace(/\\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
   const strategyId = String(signal.strategyId || "").replace(/^price-action-/, "").toLowerCase();
@@ -2921,28 +2921,31 @@ export function formatPriceActionSignalMessage(signal) {
   const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]
   );
+  const isolate = value => `\u2068${value}\u2069`;
   return [
-    "⚪ <b>سیگنال معتبر (موتور پرایس اکشن)</b>",
+    "⚪ <b>TradeYar | تریدیار</b>",
+    "🟢 سیگنال معتبر",
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    `⭐ <b>امتیاز : ${Math.round(Number(signal.score) || 0)}/100</b>`,
+    `<b>${escapeHtml(symbol)}</b>`,
+    `موتور: <b>پرایس اکشن</b>  |  جهت: <b>${side}</b>`,
     "",
-    `نماد: <b>${escapeHtml(symbol)}</b>`,
+    `استراتژی: <b>${escapeHtml(strategyLabel)}</b>`,
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    `<b>جهت: ${side}</b>`,
+    `قیمت ورود: <b>${isolate(price(displayedSignalEntry(signal)))}</b>`,
+    `حد ضرر نمایشی: <b>${isolate(price(displayedSignalStop(signal)))}</b>`,
     "",
-    "<b>استراتژی:</b>",
-    escapeHtml(strategyLabel),
+    "🎯 <b>اهداف قیمتی</b>",
+    `هدف اول: <b>${isolate(price(signal.target1))}</b>`,
+    `هدف دوم: <b>${isolate(price(signal.target2))}</b>`,
+    `هدف سوم: <b>${isolate(price(signal.target3))}</b>`,
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    `🔸<b>نقطه ورود : ${price(displayedSignalEntry(signal))}</b>`,
+    `امتیاز سیگنال: <b>${Math.round(Number(signal.score) || 0)}/100 ⭐</b>`,
     "",
-    `<b>🎯 تارگت 1 : ${price(signal.target1)}</b>`,
-    "",
-    `<b>🎯 تارگت 2 : ${price(signal.target2)}</b>`,
-    "",
-    `<b>🎯 تارگت 3 : ${price(signal.target3)}</b>`,
-    "",
-    `<b>⛔️ استاپ : ${price(displayedSignalStop(signal))}</b>`
-  ].join("\n");
+    "<i>TradeYar · هشدار معاملاتی</i>"
+  ].join("\\n");
 }
 
 async function runPriceActionEngineScan(env) {
