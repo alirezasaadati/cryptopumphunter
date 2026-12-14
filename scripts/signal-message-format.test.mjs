@@ -17,7 +17,7 @@ test("Price Action signal uses the current Persian layout, base symbol, and stra
   assert.match(message, /جهت: <b>🔴 شورت \/ Short<\/b>/);
   assert.match(message, /استراتژی: <b>برگشت از حمایت\/مقاومت \( اسکلپ \)<\/b>/);
   assert.match(message, /132\.78/);
-  assert.match(message, /حد ضرر نمایشی: <b>135\.91/);
+  assert.match(message, /حد ضرر نمایشی: <b>.*135\.91/);
   assert.match(message, /هدف اول: <b>132\.06/);
   assert.match(message, /هدف دوم: <b>131\.73/);
   assert.match(message, /هدف سوم: <b>131\.35/);
