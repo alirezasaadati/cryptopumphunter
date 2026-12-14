@@ -1875,7 +1875,7 @@ function formatFuturesSignal(item, index = 1) {
     `🎯 TP 2 : ${formatSignalDisplayPrice(item.target2)}`,
     `🎯 TP 3 : ${formatSignalDisplayPrice(item.target3)}`,
     "",
-    `⛔ SL : ${formatSignalDisplayPrice(item.stop)}`
+    `⛔ SL : ${formatSignalDisplayPrice(displayedSignalStop(item))}`
   ];
   return lines.join("\n");
 }
