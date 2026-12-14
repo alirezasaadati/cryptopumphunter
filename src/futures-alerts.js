@@ -49,8 +49,7 @@ export function displayedSignalStop(signal) {
     : strategyId;
   const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
   if (!isPriceAction) return signal?.stop;
-  if (signal?.side === "LONG") return Number((stop * 0.99).toPrecision(15));
-  if (signal?.side === "SHORT") return Number((stop * 1.01).toPrecision(15));
+  if (signal?.side === "LONG" || signal?.side === "SHORT") return Number((stop * 1.02).toPrecision(15));
   return signal?.stop;
 }
 
