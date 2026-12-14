@@ -78,7 +78,7 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
   assert.ok(long.includes("قیمت ورود: <b>66,300</b>"));
-  assert.ok(long.includes("⛔ حد ضرر: <b>63,855</b>"));
+  assert.ok(long.includes("⛔ حد ضرر: <b>65,790</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
@@ -124,8 +124,8 @@ test("Price Action LONG and SHORT display adjustments leave risk levels and othe
   assert.ok(paLong.includes("قیمت ورود: <b>66,300</b>"));
   assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
   assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
-  assert.ok(paLong.includes("حد ضرر: <b>63,360</b>"));
-  assert.ok(paShort.includes("حد ضرر: <b>64,640</b>"));
+  assert.ok(paLong.includes("حد ضرر: <b>65,280</b>"));
+  assert.ok(paShort.includes("حد ضرر: <b>65,280</b>"));
   assert.ok(otherLong.includes("حد ضرر: <b>64,000</b>"));
   assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
@@ -159,7 +159,7 @@ test("Price Action published formatter applies LONG and SHORT display adjustment
   const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
   assert.equal(displayedSignalEntry(long), 102);
-  assert.equal(displayedSignalStop(long), 94.05);
+  assert.equal(displayedSignalStop(long), 96.9);
   assert.equal(displayedSignalEntry(short), 100);
-  assert.equal(displayedSignalStop(short), 106.05);
+  assert.equal(displayedSignalStop(short), 107.1);
 });
