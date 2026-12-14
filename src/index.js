@@ -2909,7 +2909,7 @@ export function formatPriceActionSignalMessage(signal) {
     return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
   };
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
-    .replace(/^PF_/, "").replace(/\\.P$/, "")
+    .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
   const strategyId = String(signal.strategyId || "").replace(/^price-action-/, "").toLowerCase();
@@ -2945,7 +2945,7 @@ export function formatPriceActionSignalMessage(signal) {
     `امتیاز سیگنال: <b>${Math.round(Number(signal.score) || 0)}/100 ⭐</b>`,
     "",
     "<i>TradeYar · هشدار معاملاتی</i>"
-  ].join("\\n");
+  ].join("\n");
 }
 
 async function runPriceActionEngineScan(env) {
