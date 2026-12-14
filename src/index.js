@@ -20,6 +20,12 @@ const TELEGRAM_API = "https://api.telegram.org";
 // Signal-only operation; no exchange order endpoints or order execution.
 const SIGNAL_ISSUANCE_PAUSED = false;
 
+const ALLOWED_SIGNAL_ENGINE_IDS = new Set(["gold-htf-point1-short"]);
+function isAuthorizedSignalEngine(signal) {
+  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
+  return strategyId.startsWith("price-action-") || ALLOWED_SIGNAL_ENGINE_IDS.has(strategyId);
+}
+
 function getSignalDeliverySecret(env) {
   return env.SIGNAL_DELIVERY_AUTH_SECRET || "";
 }
@@ -2073,6 +2079,7 @@ async function signalDeliveryRequest(env, stub, path, body) {
 
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
+  if (!isAuthorizedSignalEngine(signal)) throw new Error("Unauthorized signal engine; only Price Action and Gold HTF may publish.");
   const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; archive publication blocked.");
@@ -2123,6 +2130,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
 
 async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, replyMarkup = null, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
+  if (!isAuthorizedSignalEngine(signal)) throw new Error("Unauthorized signal engine; only Price Action and Gold HTF may publish.");
   const riskLabel = String(signal?.riskLevel || signal?.risk || "").trim().toUpperCase().replace(/[\s-]+/g, "_");
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; signal delivery blocked.");
