@@ -2915,7 +2915,7 @@ export function formatPriceActionSignalMessage(signal) {
   const strategyId = String(signal.strategyId || "").replace(/^price-action-/, "").toLowerCase();
   const strategyStyle = strategyId === "market_structure"
     ? "سوئینگ ترید"
-    : ["sr_rejection", "breakout_retest"].includes(strategyId) ? "اسکلپ" : "";
+    : ["sr_rejection", "breakout_retest", "candlestick"].includes(strategyId) ? "اسکلپ" : "";
   const strategyLabel = [signal.strategyName || "پرایس اکشن", strategyStyle ? `( ${strategyStyle} )` : ""]
     .filter(Boolean).join(" ");
   const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
