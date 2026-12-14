@@ -2911,40 +2911,41 @@ export function formatPriceActionSignalMessage(signal) {
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
     .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
-  const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
+  const side = signal.side === "LONG" ? "🟢 LONG" : "🔴 SHORT";
   const strategyId = String(signal.strategyId || "").replace(/^price-action-/, "").toLowerCase();
+  const strategyNames = {
+    market_structure: "ساختار بازار",
+    sr_rejection: "برگشت از حمایت/مقاومت",
+    breakout_retest: "شکست و پولبک",
+    candlestick: "کندل‌استیک"
+  };
   const strategyStyle = strategyId === "market_structure"
     ? "سوئینگ ترید"
     : ["sr_rejection", "breakout_retest", "candlestick"].includes(strategyId) ? "اسکلپ" : "";
-  const strategyLabel = [signal.strategyName || "پرایس اکشن", strategyStyle ? `( ${strategyStyle} )` : ""]
-    .filter(Boolean).join(" ");
+  const strategyLabel = [strategyNames[strategyId] || signal.strategyName || "پرایس اکشن",
+    strategyStyle ? `(${strategyStyle})` : ""].filter(Boolean).join(" ");
   const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]
   );
   const isolate = value => `\u2068${value}\u2069`;
   return [
-    "\u200F⚪ <b>TradeYar | تریدیار</b>",
-    "🟢 سیگنال معتبر",
+    "⚪ <b>سیگنال معتبر</b>",
+    "<b>( PRICE ACTION ENGINE )</b>",
+    "",
+    `امتیاز: <b>${Math.round(Number(signal.score) || 0)}/100</b>`,
+    `استراتژی: ${escapeHtml(strategyLabel)}`,
+    "",
+    `<b>${escapeHtml(symbol)} / USDT</b>`,
+    `<b>${side}</b>`,
     "━━━━━━━━━━━━━━━━━━",
     "",
-    `\u200F<b>${escapeHtml(symbol)}</b>`,
-    `موتور: <b>پرایس اکشن</b>  |  جهت: <b>${side}</b>`,
+    `Entry: <b>${isolate(price(displayedSignalEntry(signal)))}</b>`,
     "",
-    `استراتژی: <b>${escapeHtml(strategyLabel)}</b>`,
-    "━━━━━━━━━━━━━━━━━━",
+    `TP 1: <b>${isolate(price(signal.target1))}</b>`,
+    `TP 2: <b>${isolate(price(signal.target2))}</b>`,
+    `TP 3: <b>${isolate(price(signal.target3))}</b>`,
     "",
-    `قیمت ورود: <b>${isolate(price(displayedSignalEntry(signal)))}</b>`,
-    `حد ضرر نمایشی: <b>${isolate(price(displayedSignalStop(signal)))}</b>`,
-    "",
-    "🎯 <b>اهداف قیمتی</b>",
-    `هدف اول: <b>${isolate(price(signal.target1))}</b>`,
-    `هدف دوم: <b>${isolate(price(signal.target2))}</b>`,
-    `هدف سوم: <b>${isolate(price(signal.target3))}</b>`,
-    "━━━━━━━━━━━━━━━━━━",
-    "",
-    `امتیاز سیگنال: <b>${Math.round(Number(signal.score) || 0)}/100 ⭐</b>`,
-    "",
-    "<i>TradeYar · هشدار معاملاتی</i>"
+    `Stop Loss: <b>${isolate(price(displayedSignalStop(signal)))}</b>`
   ].join("\n");
 }
 
