@@ -2923,11 +2923,11 @@ export function formatPriceActionSignalMessage(signal) {
   );
   const isolate = value => `\u2068${value}\u2069`;
   return [
-    "⚪ <b>TradeYar | تریدیار</b>",
+    "\u200F⚪ <b>TradeYar | تریدیار</b>",
     "🟢 سیگنال معتبر",
     "━━━━━━━━━━━━━━━━━━",
     "",
-    `<b>${escapeHtml(symbol)}</b>`,
+    `\u200F<b>${escapeHtml(symbol)}</b>`,
     `موتور: <b>پرایس اکشن</b>  |  جهت: <b>${side}</b>`,
     "",
     `استراتژی: <b>${escapeHtml(strategyLabel)}</b>`,
