@@ -2912,6 +2912,12 @@ export function formatPriceActionSignalMessage(signal) {
     .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   const side = signal.side === "LONG" ? "🟢 لانگ / Long" : "🔴 شورت / Short";
+  const strategyId = String(signal.strategyId || "").replace(/^price-action-/, "").toLowerCase();
+  const strategyStyle = strategyId === "market_structure"
+    ? "سوئینگ ترید"
+    : ["sr_rejection", "breakout_retest"].includes(strategyId) ? "اسکلپ" : "";
+  const strategyLabel = [signal.strategyName || "پرایس اکشن", strategyStyle ? `( ${strategyStyle} )` : ""]
+    .filter(Boolean).join(" ");
   const escapeHtml = value => String(value ?? "").replace(/[&<>]/g, c =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]
   );
@@ -2925,7 +2931,7 @@ export function formatPriceActionSignalMessage(signal) {
     `<b>جهت: ${side}</b>`,
     "",
     "<b>استراتژی:</b>",
-    escapeHtml(signal.strategyName || "پرایس اکشن"),
+    escapeHtml(strategyLabel),
     "",
     `🔸<b>نقطه ورود : ${price(displayedSignalEntry(signal))}</b>`,
     "",
