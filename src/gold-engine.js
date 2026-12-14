@@ -232,17 +232,24 @@ export function formatGoldSignalMessage(signal) {
     const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
     return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
   };
+  const isolate = value => `\u2068${value}\u2069`;
   return [
-    "⚪ <b>سیگنال معتبر (موتور طلا)</b>",
+    "⚪ <b>TradeYar | تریدیار</b>",
+    "🟢 سیگنال معتبر",
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    "نماد: <b>XAUT</b>",
+    "<b>XAUT</b>",
+    "موتور: <b>Gold HTF</b>  |  جهت: <b>🔴 شورت / Short</b>",
+    `تایم‌فریم: <b>${String(signal.timeframe || "—").toUpperCase()}</b>`,
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    "<b>جهت: 🔴 شورت / Short</b>",
+    `قیمت ورود: <b>${isolate(price(signal.entry))}</b>`,
+    `حد ضرر نمایشی: <b>${isolate(price(Number(signal.stop) * 1.02))}</b>`,
     "",
-    `🔸<b>نقطه ورود : ${price(signal.entry)}</b>`,
+    "🎯 <b>اهداف قیمتی</b>",
+    `هدف اول: <b>${isolate(price(signal.target))}</b>`,
+    "━━━━━━━━━━━━━━━━━━",
     "",
-    `<b>🎯 تارگت : ${price(signal.target)}</b>`,
-    "",
-    `<b>⛔️ استاپ : ${price(Number(signal.stop) * 1.02)}</b>`
-  ].join("\n");
+    "<i>TradeYar · هشدار معاملاتی</i>"
+  ].join("\\n");
 }
