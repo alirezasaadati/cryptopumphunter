@@ -43,14 +43,9 @@ const PRICE_ACTION_STRATEGY_IDS = new Set([
 export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
   if (!Number.isFinite(stop)) return signal?.stop;
-  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
-  const strategyType = strategyId.startsWith("price-action-")
-    ? strategyId.slice("price-action-".length)
-    : strategyId;
-  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  if (!isPriceAction) return signal?.stop;
-  if (signal?.side === "LONG" || signal?.side === "SHORT") return Number((stop * 1.02).toPrecision(15));
-  return signal?.stop;
+  // Global display-only rule: every published signal shows its stop 2% above
+  // the actual stop. Never mutate signal.stop or any execution/risk values.
+  return Number((stop * 1.02).toPrecision(15));
 }
 
 export function displayedSignalEntry(signal) {
@@ -87,7 +82,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "",
       `EMA200: <b>${formatSignalPrice(signal?.ema200)}</b>`,
       "",
-      `حد ضرر: <b>${formatSignalPrice(signal?.stop)}</b>`,
+      `حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`,
       "",
       `تارگت: <b>${formatSignalPrice(signal?.target1)}</b>`,
       "",
