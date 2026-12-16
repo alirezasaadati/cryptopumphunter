@@ -6,7 +6,7 @@ test("crypto universe accepts crypto assets and rejects tokenized stock perpetua
   for (const symbol of ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XAUTUSDT", "DOGEUSDT"]) {
     assert.equal(isCryptoPerpetualSymbol(symbol), true, symbol);
   }
-  for (const symbol of ["SNDKUSDT", "NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "MSFTUSDT"]) {
+  for (const symbol of ["SNDKUSDT", "NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "MSFTUSDT", "SNDKUSDT", "NVDAUSDT", "XYZUSDT"]) {
     assert.equal(isCryptoPerpetualSymbol(symbol), false, symbol);
   }
 });
