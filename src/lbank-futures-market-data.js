@@ -82,22 +82,29 @@ export function isLbankLinearPerpetualTicker(item) {
     Number.isFinite(t.turnover) && t.turnover >= LBANK_FUTURES_CONFIG.MIN_QUOTE_TURNOVER;
 }
 
-// Tokenized equity/stock perpetuals are not crypto assets and must never
-// enter the signal universe. Keep this exclusion at the market-data boundary
-// so every downstream engine and manual signal path receives crypto symbols only.
-const NON_CRYPTO_EQUITY_BASES = new Set([
-  "AAPL", "AMD", "AMZN", "ARM", "BABA", "BA", "BAC", "BRK", "COST", "COIN",
-  "CRM", "CSCO", "CVX", "DIS", "GOOGL", "GOOG", "GS", "HD", "IBM", "INTC",
-  "JNJ", "JPM", "KO", "LLY", "MA", "MCD", "META", "MSFT", "NFLX", "NKE",
-  "NVDA", "ORCL", "PEP", "PFE", "PG", "PLTR", "PYPL", "QCOM", "SNDK", "TSLA",
-  "TSM", "UNH", "V", "WMT", "XOM"
+// LBank's linear contract metadata identifies category/base/quote/status but does
+// not reliably declare whether an underlying is crypto or a tokenized stock.
+// Fail closed: only vetted crypto underlyings are admitted to automatic signals.
+const VERIFIED_CRYPTO_BASES = new Set([
+  "BTC", "ETH", "SOL", "XAUT", "XAU", "BNB", "XRP", "ADA", "DOGE", "AVAX", "TRX", "TON",
+  "LINK", "DOT", "LTC", "BCH", "ETC", "ATOM", "NEAR", "APT", "ARB", "OP", "SUI", "SEI",
+  "INJ", "TIA", "FIL", "ICP", "AAVE", "UNI", "MKR", "CRV", "SNX", "COMP", "SUSHI", "DYDX",
+  "GMX", "RUNE", "EGLD", "ALGO", "VET", "FTM", "FET", "RENDER", "RNDR", "GRT", "OCEAN",
+  "AI", "TAO", "WLD", "JUP", "PYTH", "WIF", "PEPE", "SHIB", "FLOKI", "BONK", "BRETT",
+  "ORDI", "SATS", "1000SATS", "STX", "KAS", "QNT", "ZEC", "XMR", "DASH", "ENS", "LDO",
+  "PENDLE", "ONDO", "ENA", "ETHFI", "STRK", "ZK", "BLUR", "APE", "MANA", "SAND", "AXS",
+  "CHZ", "FLOW", "THETA", "KAVA", "EOS", "IOTA", "XTZ", "NEO", "WAVES", "ZIL", "1INCH",
+  "BAT", "ZRX", "YFI", "BAL", "BAND", "COTI", "DENT", "HOT", "ICX", "ONT", "RVN", "SC",
+  "STORJ", "ANKR", "CELO", "MINA", "ROSE", "AR", "JASMY", "GMT", "GALA", "IMX", "ILV",
+  "KSM", "MANTA", "POL", "MATIC", "STRAX", "BOME", "NOT", "IO", "ZRO", "EIGEN", "W", "MNT",
+  "USDC", "USDT", "DAI", "FDUSD", "TUSD", "USDE", "USDD", "PYUSD"
 ]);
 
 export function isCryptoPerpetualSymbol(symbol) {
   const normalized = String(symbol || "").trim().toUpperCase();
   if (!/^[A-Z0-9]+USDT$/.test(normalized)) return false;
   const base = normalized.slice(0, -4);
-  return !NON_CRYPTO_EQUITY_BASES.has(base);
+  return VERIFIED_CRYPTO_BASES.has(base);
 }
 
 export function normalizeLbankFuturesTicker(item) {
