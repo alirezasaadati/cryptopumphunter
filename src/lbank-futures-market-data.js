@@ -82,6 +82,24 @@ export function isLbankLinearPerpetualTicker(item) {
     Number.isFinite(t.turnover) && t.turnover >= LBANK_FUTURES_CONFIG.MIN_QUOTE_TURNOVER;
 }
 
+// Tokenized equity/stock perpetuals are not crypto assets and must never
+// enter the signal universe. Keep this exclusion at the market-data boundary
+// so every downstream engine and manual signal path receives crypto symbols only.
+const NON_CRYPTO_EQUITY_BASES = new Set([
+  "AAPL", "AMD", "AMZN", "ARM", "BABA", "BA", "BAC", "BRK", "COST", "COIN",
+  "CRM", "CSCO", "CVX", "DIS", "GOOGL", "GOOG", "GS", "HD", "IBM", "INTC",
+  "JNJ", "JPM", "KO", "LLY", "MA", "MCD", "META", "MSFT", "NFLX", "NKE",
+  "NVDA", "ORCL", "PEP", "PFE", "PG", "PLTR", "PYPL", "QCOM", "SNDK", "TSLA",
+  "TSM", "UNH", "V", "WMT", "XOM"
+]);
+
+export function isCryptoPerpetualSymbol(symbol) {
+  const normalized = String(symbol || "").trim().toUpperCase();
+  if (!/^[A-Z0-9]+USDT$/.test(normalized)) return false;
+  const base = normalized.slice(0, -4);
+  return !NON_CRYPTO_EQUITY_BASES.has(base);
+}
+
 export function normalizeLbankFuturesTicker(item) {
   const t = rawTickerFields(item);
   if (!/^[A-Z0-9]+USDT$/.test(t.symbol) || !Number.isFinite(t.last) || t.last <= 0) return null;
