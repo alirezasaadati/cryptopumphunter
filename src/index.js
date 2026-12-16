@@ -601,7 +601,7 @@ async function restoreArchiveMemberEligibility(env,userId) {
   }
 }
 
-const TOOBIT_REFERRAL_URL = "https://www.toobit.com/en-US/r?i=1GpSSe";
+const LBANK_REFERRAL_URL = "https://www.lbk.pub/ref/67XF8";
 
 async function requestMembership(env, chatId, message, submittedUid = "") {
   if (isOwner(chatId, env)) {
@@ -642,8 +642,8 @@ async function requestMembership(env, chatId, message, submittedUid = "") {
         env,
         chatId,
         "👋 به تریدیار خوش آمدید\n\n" +
-        "برای استفاده از سیگنال‌ها، ابتدا از طریق لینک زیر در صرافی Toobit ثبت‌نام کنید. سپس UID حساب Toobit خود را در قالب یک پیام برای ربات ارسال کنید.\n\n" +
-        "🔗 لینک ثبت‌نام: " + TOOBIT_REFERRAL_URL + "\n\n" +
+        "برای استفاده از سیگنال‌ها، ابتدا از طریق لینک زیر در صرافی LBank ثبت‌نام کنید. سپس UID حساب LBank خود را در قالب یک پیام برای ربات ارسال کنید.\n\n" +
+        "🔗 لینک ثبت‌نام: " + LBANK_REFERRAL_URL + "\n\n" +
         "پس از بررسی UID توسط مدیر، در صورت تأیید عضویت، لینک کانال VIP برای شما ارسال خواهد شد.\n\n" +
         "📩 لطفاً UID خود را در پیام بعدی ارسال کنید."
       );
@@ -652,7 +652,7 @@ async function requestMembership(env, chatId, message, submittedUid = "") {
 
     const uid = String(submittedUid).trim();
     if (!/^[A-Za-z0-9_-]{3,64}$/.test(uid)) {
-      await sendMessage(env, chatId, "⚠️ UID معتبر نیست. لطفاً فقط UID حساب Toobit را بدون فاصله و توضیحات ارسال کنید.");
+      await sendMessage(env, chatId, "⚠️ UID معتبر نیست. لطفاً فقط UID حساب LBank را بدون فاصله و توضیحات ارسال کنید.");
       return;
     }
 
@@ -686,7 +686,7 @@ async function requestMembership(env, chatId, message, submittedUid = "") {
       `👤 نام: ${displayName}\n` +
       `🔗 نام کاربری: ${username}\n` +
       `🆔 شناسه تلگرام: ${applicant.userId}\n` +
-      `🪪 UID صرافی Toobit: ${applicant.uid}\n` +
+      `🪪 UID صرافی LBank: ${applicant.uid}\n` +
       `🕒 زمان درخواست: ${applicant.requestedAt}\n\n` +
       "لطفاً UID را بررسی و درباره عضویت تصمیم‌گیری کنید.";
 
@@ -787,7 +787,7 @@ async function handleAdminMembershipCallback(query, env) {
       await sendMessage(
         env,
         applicantId,
-        "❌ ثبت‌نام شما ناموفق بوده است.\n\nلطفاً از طریق لینک زیر در صرافی Toobit ثبت‌نام کنید و UID خود را برای بررسی مجدداً ارسال کنید.\n\n🔗 لینک ثبت‌نام: " + TOOBIT_REFERRAL_URL
+        "❌ ثبت‌نام شما ناموفق بوده است.\n\nلطفاً از طریق لینک زیر در صرافی LBank ثبت‌نام کنید و UID خود را برای بررسی مجدداً ارسال کنید.\n\n🔗 لینک ثبت‌نام: " + LBANK_REFERRAL_URL
       );
 
       await sendMessage(
@@ -1103,9 +1103,9 @@ async function handleReplyMenuAction(action, env, chatId, message) {
   if (action === "invite") {
     await sendMessage(env, chatId,
       "📊 <b>رصد هوشمند معاملات کاربران</b>\n\n" +
-      "با ثبت‌نام در صرافی Toobit از طریق لینک اختصاصی زیر، می‌توانید برای بررسی دقیق دلایل سود و زیان معاملات خود، از طریق پشتیبانی گروه تریدیار اقدام کنید.\n\n" +
-      "🔗 <b>لینک ثبت‌نام در Toobit:</b>\n" +
-      '<a href="' + TOOBIT_REFERRAL_URL + '">' + TOOBIT_REFERRAL_URL + '</a>\n\n' +
+      "با ثبت‌نام در صرافی LBank از طریق لینک اختصاصی زیر، می‌توانید برای بررسی دقیق دلایل سود و زیان معاملات خود، از طریق پشتیبانی گروه تریدیار اقدام کنید.\n\n" +
+      "🔗 <b>لینک ثبت‌نام در LBank:</b>\n" +
+      '<a href="' + LBANK_REFERRAL_URL + '">' + LBANK_REFERRAL_URL + '</a>\n\n' +
       "💠 تریدیار | پایش هوشمند بازار", menuForChat(env, chatId), "HTML");
     return;
   }
@@ -1334,9 +1334,9 @@ async function handleCallback(query, env) {
     if (action === "invite") {
       await sendMessage(env, chatId,
         "📊 <b>رصد هوشمند معاملات کاربران</b>\n\n" +
-        "با ثبت‌نام در صرافی Toobit از طریق لینک اختصاصی زیر، می‌توانید برای بررسی دقیق دلایل سود و زیان معاملات خود، از طریق پشتیبانی گروه تریدیار اقدام کنید.\n\n" +
-        "🔗 <b>لینک ثبت‌نام در Toobit:</b>\n" +
-        '<a href="' + TOOBIT_REFERRAL_URL + '">' + TOOBIT_REFERRAL_URL + '</a>\n\n' +
+        "با ثبت‌نام در صرافی LBank از طریق لینک اختصاصی زیر، می‌توانید برای بررسی دقیق دلایل سود و زیان معاملات خود، از طریق پشتیبانی گروه تریدیار اقدام کنید.\n\n" +
+        "🔗 <b>لینک ثبت‌نام در LBank:</b>\n" +
+        '<a href="' + LBANK_REFERRAL_URL + '">' + LBANK_REFERRAL_URL + '</a>\n\n' +
         "💠 تریدیار | پایش هوشمند بازار", null, "HTML");
       return;
     }
