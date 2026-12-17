@@ -63,6 +63,12 @@ export function describeStructure(candles) {
   return { direction, higherHigh, higherLow, lowerHigh, lowerLow, swings };
 }
 
+export function getBitcoin4HTrend(candles) {
+  if (!validateCandles(candles, PA_CONFIG.MIN_CANDLES_4H)) return "NEUTRAL";
+  const direction = describeStructure(candles).direction;
+  return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
+}
+
 function candleDirection(c) { return c.close > c.open ? "LONG" : c.close < c.open ? "SHORT" : null; }
 function body(c) { return Math.abs(c.close-c.open); }
 function range(c) { return c.high-c.low; }
@@ -149,12 +155,7 @@ function structureStrategy({symbol, oneHour, fourHour, fifteenMin}) {
   const evidence=side==="LONG"
     ? "شکست صعودی تازه سقف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
     : "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M";
-  // The coin's own 1H/4H structures improve confidence when aligned, but never block a valid setup.
-  const expectedStructure = side === "LONG" ? "BULLISH" : "BEARISH";
-  const structureBonus = (s1.direction === expectedStructure ? 5 : 0) +
-    (s4.direction === expectedStructure ? 5 : 0);
-  const score = Math.min(98, scoreBase(true,candleDirection(trigger)===side) + structureBonus);
-  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score,reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,structureBonus,breakoutTime:breakout.time,triggerTime:trigger.time}});
+  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score:scoreBase(true,candleDirection(trigger)===side),reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,breakoutTime:breakout.time,triggerTime:trigger.time}});
 }
 
 function rejectionStrategy({symbol, oneHour, fourHour, fifteenMin}) {
@@ -272,7 +273,10 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
 }
 
 const STRATEGIES=[
-  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy}
+  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy},
+  {id:"sr_rejection",name:"برگشت از حمایت/مقاومت",fn:rejectionStrategy},
+  {id:"breakout_retest",name:"شکست و پولبک",fn:breakoutRetestStrategy},
+  {id:"candlestick",name:"الگوهای کندلی",fn:candlestickStrategy}
 ];
 const STRATEGY_STATUS_LABELS = Object.freeze({
   no_setup:"ستاپی پیدا نشد",
@@ -305,21 +309,34 @@ export function resolvePriceActionSignals(results, livePrice) {
   };
   return {signals:valid.sort((a,b)=>b.score-a.score),conflict:false};
 }
-function directionalRejection(candidate, overallMarketTrend) {
-  const marketDirection = ["BULLISH", "BEARISH"].includes(overallMarketTrend) ? overallMarketTrend : "NEUTRAL";
-  if (marketDirection === "NEUTRAL") return "روند 4H بیت‌کوین خنثی یا نامعتبر است؛ صدور سیگنال متوقف می‌شود.";
-  if (marketDirection === "BULLISH" && candidate.side !== "LONG") return "روند 4H بیت‌کوین صعودی است؛ فقط سیگنال LONG مجاز است.";
-  if (marketDirection === "BEARISH" && candidate.side !== "SHORT") return "روند 4H بیت‌کوین نزولی است؛ فقط سیگنال SHORT مجاز است.";
+function sideMatchesStructure(direction, side) {
+  return (side==="LONG" && direction==="BULLISH") ||
+    (side==="SHORT" && direction==="BEARISH");
+}
+
+function directionalRejection(candidate, oneHourStructure, fourHourStructure) {
+  const oneHourAligned=sideMatchesStructure(oneHourStructure,candidate.side);
+  const fourHourAligned=sideMatchesStructure(fourHourStructure,candidate.side);
+  const fourHourOpposes=sideMatchesStructure(fourHourStructure,candidate.side==="LONG"?"SHORT":"LONG");
+  // A setup must be supported by the 1H structure or by the 4H trend.
+  if (!oneHourAligned && !fourHourAligned) {
+    return "ساختار 1H و روند 4H هیچ‌کدام جهت این معامله را تأیید نمی‌کنند.";
+  }
+  // Counter-trend entries are reserved for strong, confirmed reversal patterns.
+  if (fourHourOpposes) {
+    const reversalSetup=["sr_rejection","candlestick"].includes(candidate.strategyId);
+    if (!oneHourAligned || !reversalSetup || candidate.score<90) {
+      return "روند 4H مخالف است؛ فقط برگشت قوی با تأیید ساختار 1H و امتیاز حداقل 90 پذیرفته می‌شود.";
+    }
+  }
+  // Do not take a lower-timeframe signal directly against a confirmed 1H structure.
+  if (!oneHourAligned && sideMatchesStructure(oneHourStructure,candidate.side==="LONG"?"SHORT":"LONG")) {
+    return "جهت سیگنال با ساختار تأییدشده 1H مخالف است.";
+  }
   return null;
 }
 
-export function getBitcoin4HTrend(candles) {
-  if (!validateCandles(candles, PA_CONFIG.MIN_CANDLES_4H)) return "NEUTRAL";
-  const direction = describeStructure(candles).direction;
-  return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
-}
-
-export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, livePrice, overallMarketTrend = "NEUTRAL"}) {
+export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, livePrice}) {
   if (!validateCandles(oneHour,PA_CONFIG.MIN_CANDLES_1H) ||
       !validateCandles(fourHour,PA_CONFIG.MIN_CANDLES_4H) ||
       !validateCandles(fifteenMin,PA_CONFIG.MIN_CANDLES_15M)) {
@@ -338,12 +355,9 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
   const evaluated=STRATEGIES.map(strategy=>{
     try {
       const candidate=strategy.fn({symbol,oneHour,fourHour,fifteenMin});
-      if(candidate) {
-        candidate.context={
-          ...(candidate.context||{}),oneHourStructure,fourHourStructure,
-          overallMarketTrend: ["BULLISH", "BEARISH"].includes(overallMarketTrend) ? overallMarketTrend : "NEUTRAL"
-        };
-      }
+      if(candidate) candidate.context={
+        ...(candidate.context||{}),oneHourStructure,fourHourStructure
+      };
       return {strategy,candidate,error:null};
     } catch(error) {
       return {strategy,candidate:null,error:String(error?.message||error||"خطای ناشناخته")};
@@ -352,7 +366,7 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
   const candidates=evaluated.filter(x=>x.candidate).map(x=>x.candidate);
   const qualified=candidates.filter(x=>x.score>=PA_CONFIG.MIN_SCORE);
   const directionalChecks=new Map(qualified.map(candidate=>[
-    candidate,directionalRejection(candidate,overallMarketTrend)
+    candidate,directionalRejection(candidate,oneHourStructure,fourHourStructure)
   ]));
   const directionallyValid=qualified.filter(candidate=>!directionalChecks.get(candidate));
   const resolution=resolvePriceActionSignals(directionallyValid,livePrice);
