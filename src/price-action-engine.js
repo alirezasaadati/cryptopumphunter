@@ -318,11 +318,8 @@ function directionalRejection(candidate, oneHourStructure, fourHourStructure, ov
   if (marketDirection === "BEARISH" && candidate.side !== "SHORT") {
     return "روند کلی بازار نزولی است؛ فقط سیگنال SHORT مجاز است.";
   }
-  const controllingTrend = marketDirection === "NEUTRAL" ? fourHourStructure : marketDirection;
-  if (!sideMatchesStructure(controllingTrend, candidate.side)) {
-    return marketDirection === "NEUTRAL"
-      ? "در روند خنثی بازار، جهت 4H این کوین از جهت سیگنال پشتیبانی نمی‌کند یا خنثی است."
-      : "جهت سیگنال با روند کلی بازار هم‌خوانی ندارد.";
+  if (!sideMatchesStructure(fourHourStructure, candidate.side)) {
+    return "روند 4H خود کوین از جهت سیگنال پشتیبانی نمی‌کند یا خنثی است.";
   }
   return null;
 }
