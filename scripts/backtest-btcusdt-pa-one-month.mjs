@@ -13,24 +13,27 @@ const VARIANTS = [
 ];
 
 async function loadCandles(interval, from, to) {
-  const rows = [];
-  let cursor = from;
-  while (cursor <= to) {
-    const url = new URL("https://fapi.binance.com/fapi/v1/klines");
-    url.search = new URLSearchParams({symbol:SYMBOL,interval,startTime:String(cursor),endTime:String(to),limit:"1500"});
-    const response = await fetch(url, {signal:AbortSignal.timeout(30000)});
-    if (!response.ok) throw new Error(`Binance Futures API ${response.status}: ${await response.text()}`);
-    const batch = await response.json();
-    if (!Array.isArray(batch)) throw new Error(`Unexpected kline response for ${interval}`);
-    if (!batch.length) break;
-    for (const x of batch) {
-      if (!Array.isArray(x) || x.length < 7) continue;
-      rows.push({time:Number(x[0]),open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[5]),closeTime:Number(x[6])});
+  const intervalMs = interval==="15m" ? 900000 : interval==="1h" ? 3600000 : 14400000;
+  const rows=[];
+  let cursor=from;
+  while(cursor<=to) {
+    const chunkEnd=Math.min(to,cursor+999*intervalMs);
+    const response=await fetch("https://openapi.lbank.com/api/v3/market/kline",{
+      method:"POST",
+      headers:{"content-type":"application/json","ex-timestamp":String(Date.now()*1_000_000)},
+      body:JSON.stringify({category:"linear",symbol:SYMBOL,interval,startTime:cursor,endTime:chunkEnd,type:"mark",limit:1000}),
+      signal:AbortSignal.timeout(30000)
+    });
+    if(!response.ok) throw new Error(`LBank futures Kline API ${response.status}: ${await response.text()}`);
+    const payload=await response.json();
+    if(payload.code!==200 || !Array.isArray(payload.data?.list))
+      throw new Error(`Unexpected LBank Kline response: ${JSON.stringify(payload).slice(0,1200)}`);
+    for(const x of payload.data.list) {
+      const c={time:Number(x.timestamp),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.qty),closeTime:Number(x.timestamp)+intervalMs-1};
+      if([c.time,c.open,c.high,c.low,c.close,c.closeTime].every(Number.isFinite)&&c.open>0&&c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)&&c.close>0) rows.push(c);
     }
-    const next=Number(batch[batch.length-1][0])+1;
-    if (!Number.isFinite(next)||next<=cursor) throw new Error(`Kline pagination stalled for ${interval}`);
-    cursor=next;
-    if (batch.length<1500) break;
+    if(chunkEnd>=to) break;
+    cursor=chunkEnd+intervalMs;
   }
   const unique=new Map(rows.map(c=>[c.time,c]));
   return [...unique.values()].sort((a,b)=>a.time-b.time);
@@ -143,7 +146,7 @@ async function main() {
   }
   const report={
     generatedAt:new Date().toISOString(),
-    exchange:"Binance USDⓈ-M Futures public historical klines API",
+    exchange:"LBank Linear Futures historical Klines API",
     symbol:SYMBOL,
     period:{from:new Date(periodStart).toISOString(),to:new Date(latest15).toISOString(),days:30},
     candles:{m15:data["15m"].length,h1:data["1h"].length,h4:data["4h"].length},
