@@ -30,7 +30,7 @@ test("BTC trend monitoring is isolated from signal eligibility and both engines"
   const dispatcherStart = source.indexOf("async function runAutomaticFuturesAlertScan");
   const dispatcherEnd = source.indexOf("\nasync function deliverFuturesSignalAlerts", dispatcherStart);
   const scanStart = source.indexOf("async function runPriceActionEngineScan");
-  const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
+  const scanEnd = source.indexOf("async function runBitcoinTrendAlertScan", scanStart);
   assert.ok(alertStart >= 0 && alertEnd > alertStart);
   assert.ok(dispatcherStart >= 0 && dispatcherEnd > dispatcherStart);
   const alertFunction = source.slice(alertStart, alertEnd);
