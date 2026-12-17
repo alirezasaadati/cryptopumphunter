@@ -331,5 +331,5 @@ test("in a neutral overall market, each coin follows its own 4H direction even i
     overallMarketTrend:"NEUTRAL"
   });
   assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /جهت 4H/.test(x.reason)));
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /روند 4H/.test(x.reason)));
 });
