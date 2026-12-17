@@ -7,6 +7,7 @@ import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
+import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -3035,9 +3036,17 @@ async function runPriceActionEngineScan(env) {
   if (!acquire.acquired) return { scanned: false, skipped: true, reason: "Price Action scan already running" };
 
   try {
-    const universe = await getLbankFuturesUniverse();
-    // Scan the 10 highest-turnover active LBank USDT perpetual contracts on every run.
-    const selected = universe.slice(0, 10);
+    const fetchedUniverse = await getLbankFuturesUniverse();
+    if (!Array.isArray(fetchedUniverse)) {
+      throw new Error("Price Action market universe is not an array.");
+    }
+    // Ignore malformed entries defensively; a single bad ticker must not crash the full scan.
+    // Keep the existing top-10-by-turnover order and all strategy rules unchanged.
+    const selected = selectValidPriceActionTickers(fetchedUniverse, 10);
+    if (!selected.length) {
+      throw new Error("Price Action market universe contains no valid USDT perpetual symbols.");
+    }
+    const universe = fetchedUniverse;
     const candidates = selected;
     let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
     const marketData = await mapLimit(selected, 3, async ticker => {
@@ -3062,17 +3071,24 @@ async function runPriceActionEngineScan(env) {
       console.error("BTC_TREND_ALERT_SCAN_FAILED", String(error?.message || error).slice(0, 300));
     }
     const btcSignalDirection = await getBitcoinSignalDirection(env);
-    const results = marketData.map(({ ticker, fifteenMin, oneHour, fourHour }) => ({
-      ticker,
-      analysis: analyzePriceAction({
-        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last
-      })
-    }));
+    const results = marketData.map(item => {
+      const ticker = item?.ticker;
+      if (!ticker || typeof ticker.symbol !== "string") {
+        return { ticker: null, rejected: "Invalid or missing ticker in Price Action market data." };
+      }
+      return {
+        ticker,
+        analysis: analyzePriceAction({
+          symbol: ticker.symbol, fifteenMin: item.fifteenMin,
+          oneHour: item.oneHour, fourHour: item.fourHour, livePrice: ticker.last
+        })
+      };
+    });
 
     // Keep a compact, KV-free explanation for every strategy rejection.
     // This makes silent scans diagnosable without changing any entry criteria.
     const diagnosticSymbols = results.map((item, index) => ({
-      symbol: selected[index]?.symbol || null,
+      symbol: item?.ticker?.symbol || selected[index]?.symbol || null,
       dataError: item?.rejected ? String(item.rejected).slice(0, 180) : null,
       rejected: item?.analysis?.rejected ? String(item.analysis.rejected).slice(0, 180) : null,
       strategies: Array.isArray(item?.analysis?.diagnostics)
@@ -3103,7 +3119,7 @@ async function runPriceActionEngineScan(env) {
       if (item?.rejected) {
         failed++;
         console.error("PRICE_ACTION_SYMBOL_ERROR", JSON.stringify({
-          symbol: selected[i]?.symbol, error: String(item.rejected).slice(0, 350)
+          symbol: item?.ticker?.symbol || selected[i]?.symbol || null, error: String(item.rejected).slice(0, 350)
         }));
         continue;
       }
