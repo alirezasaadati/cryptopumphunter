@@ -3141,7 +3141,6 @@ async function runPriceActionEngineScan(env) {
     } catch (error) {
       console.error("BTC_TREND_ALERT_SCAN_FAILED", String(error?.message || error).slice(0, 300));
     }
-    const btcSignalDirection = await getBitcoinSignalDirection(env);
     const results = marketData.map(item => {
       const ticker = item?.ticker;
       if (!ticker || typeof ticker.symbol !== "string") {
@@ -3198,7 +3197,7 @@ async function runPriceActionEngineScan(env) {
       analyzed++;
       const signal = item.analysis.signals?.[0];
       // Price Action direction must match the side unlocked by the latest successfully delivered BTC reversal alert.
-      if (!signal || !btcSignalDirection || signal.side !== btcSignalDirection) continue;
+      if (!signal) continue;
       generated++;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
