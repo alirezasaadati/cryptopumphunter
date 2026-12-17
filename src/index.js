@@ -5,7 +5,7 @@ import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
-import { analyzePriceAction, getOverallMarketTrend } from "./price-action-engine.js";
+import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2983,12 +2983,11 @@ async function runPriceActionEngineScan(env) {
       ]);
       return { ticker, fifteenMin, oneHour, fourHour };
     });
-    // Overall market direction is determined by 4H market breadth across the
-    // selected high-turnover crypto universe; 60% agreement is required.
-    const overallMarketTrend = getOverallMarketTrend(marketData.map(item => item.fourHour));
+    // BTC 4H structure is the single directional filter for all Price Action signals.
+    const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
+    const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
     console.log("PRICE_ACTION_MARKET_TREND", JSON.stringify({
-      overallMarketTrend,
-      sampleSize: marketData.length
+      reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
     }));
     const results = marketData.map(({ ticker, fifteenMin, oneHour, fourHour }) => ({
       ticker,
