@@ -3028,8 +3028,8 @@ async function runPriceActionEngineScan(env) {
       if (!item?.analysis) continue;
       analyzed++;
       const signal = item.analysis.signals?.[0];
-      // Price Action is SHORT-only by owner request; suppress LONG before publication.
-      if (!signal || signal.side !== "SHORT") continue;
+      // Publish LONG and SHORT only when the Price Action engine's validation rules pass.
+      if (!signal || !["LONG", "SHORT"].includes(signal.side)) continue;
       generated++;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
