@@ -154,9 +154,12 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action scanner restores the December 15 SHORT-only publication filter", async () => {
+test("Price Action signals require the side unlocked by the latest delivered BTC reversal alert", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-  assert.match(source, /if \(!signal \|\| signal\.side !== "SHORT"\) continue;/);
+  assert.match(source, /price-action:btc-4h-signal-direction:v1/);
+  assert.match(source, /if \(!signal \|\| !btcSignalDirection \|\| signal\.side !== btcSignalDirection\) continue;/);
+  assert.match(source, /await sendMessage\(env, channelId, alert, null, "HTML"\);[\s\S]*?await env\.APP_KV\.put\("price-action:btc-4h-signal-direction:v1", allowedSide\)/);
+  assert.match(source, /const allowedSide = currentTrend === "BULLISH" \? "LONG" : "SHORT";/);
 });
 
 
