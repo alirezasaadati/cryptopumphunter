@@ -1,8 +1,5 @@
 import { analyzePriceAction, getBitcoin4HTrend } from "../src/price-action-engine.js";
-import { mkdir, writeFile, mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { execFileSync } from "node:child_process";
+import { mkdir, writeFile } from "node:fs/promises";
 
 const SYMBOL = "BTCUSDT";
 const INTERVALS = ["15m", "1h", "4h"];
@@ -15,50 +12,28 @@ const VARIANTS = [
   { id: "balanced_structure_rejection", label: "Balanced: market structure + support/resistance rejection", strategies: ["market_structure", "sr_rejection"] }
 ];
 
-async function fetchDailyCsv(interval, date, dir) {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(date.getUTCDate()).padStart(2, "0");
-  const file = `${SYMBOL}-${interval}-${y}-${m}-${d}.zip`;
-  const url = `https://data.binance.vision/data/futures/um/daily/klines/${SYMBOL}/${interval}/${file}`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
-  if (response.status === 404) return "";
-  if (!response.ok) throw new Error(`Binance Vision ${response.status}: ${url}`);
-  const zipPath = join(dir, file);
-  await writeFile(zipPath, Buffer.from(await response.arrayBuffer()));
-  try {
-    return execFileSync("unzip", ["-p", zipPath], { encoding: "utf8", maxBuffer: 32 * 1024 * 1024 });
-  } finally {
-    await rm(zipPath, { force: true });
-  }
-}
-function parseCsv(csv) {
-  const rows = [];
-  for (const line of csv.split(/\\r?\\n/)) {
-    if (!/^\\d+,/.test(line)) continue;
-    const x = line.split(",");
-    if (x.length < 7) continue;
-    const c = { time: +x[0], open: +x[1], high: +x[2], low: +x[3], close: +x[4], volume: +x[5], closeTime: +x[6] };
-    if ([c.time,c.open,c.high,c.low,c.close,c.closeTime].every(Number.isFinite) &&
-        c.open > 0 && c.low > 0 && c.high >= Math.max(c.open,c.close) &&
-        c.low <= Math.min(c.open,c.close) && c.close > 0) rows.push(c);
-  }
-  return rows;
-}
 async function loadCandles(interval, from, to) {
-  const dir = await mkdtemp(join(tmpdir(), "btc-pa-backtest-"));
-  const all = [];
-  try {
-    for (let t = from; t <= to; t += DAY) {
-      const date = new Date(t);
-      const csv = await fetchDailyCsv(interval, date, dir);
-      if (csv) all.push(...parseCsv(csv));
+  const rows = [];
+  let cursor = from;
+  while (cursor <= to) {
+    const url = new URL("https://fapi.binance.com/fapi/v1/klines");
+    url.search = new URLSearchParams({symbol:SYMBOL,interval,startTime:String(cursor),endTime:String(to),limit:"1500"});
+    const response = await fetch(url, {signal:AbortSignal.timeout(30000)});
+    if (!response.ok) throw new Error(`Binance Futures API ${response.status}: ${await response.text()}`);
+    const batch = await response.json();
+    if (!Array.isArray(batch)) throw new Error(`Unexpected kline response for ${interval}`);
+    if (!batch.length) break;
+    for (const x of batch) {
+      if (!Array.isArray(x) || x.length < 7) continue;
+      rows.push({time:Number(x[0]),open:Number(x[1]),high:Number(x[2]),low:Number(x[3]),close:Number(x[4]),volume:Number(x[5]),closeTime:Number(x[6])});
     }
-  } finally {
-    await rm(dir, { recursive: true, force: true });
+    const next=Number(batch[batch.length-1][0])+1;
+    if (!Number.isFinite(next)||next<=cursor) throw new Error(`Kline pagination stalled for ${interval}`);
+    cursor=next;
+    if (batch.length<1500) break;
   }
-  const unique = new Map(all.map(c => [c.time, c]));
-  return [...unique.values()].sort((a,b) => a.time-b.time);
+  const unique=new Map(rows.map(c=>[c.time,c]));
+  return [...unique.values()].sort((a,b)=>a.time-b.time);
 }
 function summarize(trades) {
   const wins = trades.filter(t => t.netR > 0);
@@ -168,7 +143,7 @@ async function main() {
   }
   const report={
     generatedAt:new Date().toISOString(),
-    exchange:"Binance USDⓈ-M Futures historical public archive",
+    exchange:"Binance USDⓈ-M Futures public historical klines API",
     symbol:SYMBOL,
     period:{from:new Date(periodStart).toISOString(),to:new Date(latest15).toISOString(),days:30},
     candles:{m15:data["15m"].length,h1:data["1h"].length,h4:data["4h"].length},
