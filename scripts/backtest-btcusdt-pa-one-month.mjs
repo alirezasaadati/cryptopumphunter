@@ -13,27 +13,33 @@ const VARIANTS = [
 ];
 
 async function loadCandles(interval, from, to) {
-  const intervalMs = interval==="15m" ? 900000 : interval==="1h" ? 3600000 : 14400000;
+  const intervalMs=interval==="15m"?900000:interval==="1h"?3600000:14400000;
   const rows=[];
-  let cursor=from;
-  while(cursor<=to) {
-    const chunkEnd=Math.min(to,cursor+999*intervalMs);
+  let cursor=to;
+  for(let page=0;page<20;page++) {
     const response=await fetch("https://openapi.lbank.com/api/v3/market/kline",{
       method:"POST",
       headers:{"content-type":"application/json","ex-timestamp":String(Date.now()*1_000_000)},
-      body:JSON.stringify({category:"linear",symbol:SYMBOL,interval,startTime:cursor,endTime:chunkEnd,type:"mark",limit:1000}),
+      body:JSON.stringify({category:"linear",symbol:SYMBOL,interval,startTime:cursor,type:"mark",limit:1000}),
       signal:AbortSignal.timeout(30000)
     });
     if(!response.ok) throw new Error(`LBank futures Kline API ${response.status}: ${await response.text()}`);
     const payload=await response.json();
-    if(payload.code!==200 || !Array.isArray(payload.data?.list))
+    if(payload.code!==200||!Array.isArray(payload.data?.list))
       throw new Error(`Unexpected LBank Kline response: ${JSON.stringify(payload).slice(0,1200)}`);
-    for(const x of payload.data.list) {
-      const c={time:Number(x.timestamp),open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.qty),closeTime:Number(x.timestamp)+intervalMs-1};
-      if([c.time,c.open,c.high,c.low,c.close,c.closeTime].every(Number.isFinite)&&c.open>0&&c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)&&c.close>0) rows.push(c);
+    const batch=payload.data.list;
+    if(!batch.length) break;
+    let oldest=Infinity;
+    for(const x of batch) {
+      const t=Number(x.timestamp);
+      oldest=Math.min(oldest,t);
+      const candle={time:t,open:Number(x.open),high:Number(x.high),low:Number(x.low),close:Number(x.close),volume:Number(x.qty),closeTime:t+intervalMs-1};
+      if(t>=from&&t<=to&&[candle.time,candle.open,candle.high,candle.low,candle.close,candle.closeTime].every(Number.isFinite)&&candle.open>0&&candle.low>0&&candle.high>=Math.max(candle.open,candle.close)&&candle.low<=Math.min(candle.open,candle.close)&&candle.close>0) rows.push(candle);
     }
-    if(chunkEnd>=to) break;
-    cursor=chunkEnd+intervalMs;
+    if(oldest<=from||batch.length<1000) break;
+    const next=oldest-1;
+    if(next>=cursor) throw new Error(`LBank pagination stalled for ${interval}`);
+    cursor=next;
   }
   const unique=new Map(rows.map(c=>[c.time,c]));
   return [...unique.values()].sort((a,b)=>a.time-b.time);
