@@ -1,0 +1,27 @@
+name: BTCUSDT Price Action one-month backtest
+on:
+  push:
+    branches:
+      - backtest-btc-one-month-pa
+    paths:
+      - "src/price-action-engine.js"
+      - "scripts/backtest-btcusdt-pa-one-month.mjs"
+      - ".github/workflows/btcusdt-pa-one-month-backtest.yml"
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run BTCUSDT historical backtest
+        run: node scripts/backtest-btcusdt-pa-one-month.mjs
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: btcusdt-pa-one-month
+          path: artifacts/
+          if-no-files-found: warn
