@@ -271,9 +271,13 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
   return "شرط ورود این استراتژی برقرار نشده است.";
 }
 
-const STRATEGIES=[
-  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy}
+const ALL_STRATEGIES=[
+  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy},
+  {id:"sr_rejection",name:"برگشت از حمایت/مقاومت",fn:rejectionStrategy},
+  {id:"breakout_retest",name:"شکست و پولبک",fn:breakoutRetestStrategy},
+  {id:"candlestick",name:"الگوهای کندلی",fn:candlestickStrategy}
 ];
+const STRATEGIES=[ALL_STRATEGIES[0]];
 const STRATEGY_STATUS_LABELS = Object.freeze({
   no_setup:"ستاپی پیدا نشد",
   candidate:"ستاپ اولیه پیدا شد",
@@ -319,7 +323,7 @@ export function getBitcoin4HTrend(candles) {
   return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
 }
 
-export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, livePrice, overallMarketTrend = "NEUTRAL"}) {
+export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, livePrice, overallMarketTrend = "NEUTRAL", strategyIds = null}) {
   if (!validateCandles(oneHour,PA_CONFIG.MIN_CANDLES_1H) ||
       !validateCandles(fourHour,PA_CONFIG.MIN_CANDLES_4H) ||
       !validateCandles(fifteenMin,PA_CONFIG.MIN_CANDLES_15M)) {
@@ -335,7 +339,8 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
   }
   const oneHourStructure=describeStructure(oneHour).direction;
   const fourHourStructure=describeStructure(fourHour).direction;
-  const evaluated=STRATEGIES.map(strategy=>{
+  const selectedStrategies = Array.isArray(strategyIds) ? ALL_STRATEGIES.filter(s => strategyIds.includes(s.id)) : STRATEGIES;
+  const evaluated=selectedStrategies.map(strategy=>{
     try {
       const candidate=strategy.fn({symbol,oneHour,fourHour,fifteenMin});
       if(candidate) {
