@@ -1,5 +1,6 @@
 name: BTCUSDT Price Action one-month backtest
 on:
+  workflow_dispatch:
   push:
     branches:
       - backtest-btc-one-month-pa
