@@ -154,12 +154,17 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action signals require the side unlocked by the latest delivered BTC reversal alert", async () => {
+test("Price Action direction permission is retried safely after BTC reversal alert failures", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.match(source, /price-action:btc-4h-signal-direction:v1/);
+  assert.match(source, /price-action:btc-4h-transition-pending:v1/);
   assert.match(source, /if \(!signal \|\| !btcSignalDirection \|\| signal\.side !== btcSignalDirection\) continue;/);
-  assert.match(source, /await sendMessage\(env, channelId, alert, null, "HTML"\);[\s\S]*?await env\.APP_KV\.put\("price-action:btc-4h-signal-direction:v1", allowedSide\)/);
-  assert.match(source, /const allowedSide = currentTrend === "BULLISH" \? "LONG" : "SHORT";/);
+  assert.match(source, /await env\.APP_KV\.put\(pendingKey, JSON\.stringify\(pending\), \{ expirationTtl: 86400 \}\)/);
+  assert.match(source, /await sendMessage\(env, channelId, alert, null, "HTML"\);/);
+  assert.match(source, /pending = \{ \.\.\.pending, status: "sent" \}/);
+  assert.match(source, /await env\.APP_KV\.put\(permissionKey, allowedSide\);[\s\S]*?await env\.APP_KV\.put\(stateKey, pending\.to\);/);
+  assert.match(source, /const allowedSide = pending\.to === "BULLISH" \? "LONG" : "SHORT";/);
+  assert.match(source, /BTC_TREND_ALERT_RETRY_PENDING/);
 });
 
 
