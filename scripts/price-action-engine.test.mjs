@@ -161,7 +161,7 @@ test("breakout-and-retest strategy recognizes a successful bearish retest",()=>{
 test("candlestick strategy recognizes a bearish pin bar at structural resistance",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100,low:99.4,close:99.9}));
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:100.1});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:100.1});
   assert.ok(result.signals.some(s=>s.strategyId==="candlestick"&&s.side==="SHORT"),JSON.stringify(result));
 });
 
@@ -190,7 +190,7 @@ test("blocks every LONG setup when the 4H trend is bearish, even a strong 1H sup
   const bearishFourHour=mirrorCandles(structuralCandles());
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:99.9});
   assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /LONG/.test(x.reason)),JSON.stringify(result));
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /4H/.test(x.reason)),JSON.stringify(result));
 });
 
 test("suppresses a symbol when qualified LONG and SHORT strategies conflict",()=>{
