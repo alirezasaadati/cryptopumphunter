@@ -217,10 +217,6 @@ function mainMenuForChat(env, chatId) {
 export default {
   async scheduled(event, env, ctx) {
     env = withQuotaAwareKV(env);
-    if (SIGNAL_ISSUANCE_PAUSED) {
-      console.log("SIGNAL_ISSUANCE_PAUSED: scheduled signal scan skipped.");
-      return;
-    }
     ctx.waitUntil(runAutomaticFuturesAlertScan(env));
   },
 
@@ -3206,13 +3202,7 @@ async function runPriceActionEngineScan(env) {
   }
 }
 
-async function runAutomaticFuturesAlertScan(env) {
-  if (SIGNAL_ISSUANCE_PAUSED) {
-    console.log("SIGNAL_ISSUANCE_PAUSED: Gold HTF Point-1 scan skipped.");
-    return { scanned: false, paused: true };
-  }
-  // BTC 4H trend monitoring is an independent informational task.
-  // Its data or Telegram delivery failures must never block either signal engine.
+async function runBitcoinTrendAlertScan(env) {
   try {
     const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
     const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
@@ -3220,15 +3210,29 @@ async function runAutomaticFuturesAlertScan(env) {
     console.log("BTC_TREND_MONITOR", JSON.stringify({
       reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
     }));
+    return { scanned: true, overallMarketTrend };
   } catch (error) {
-    console.error("BTC_TREND_ALERT_SCAN_FAILED", String(error?.message || error).slice(0, 300));
+    const diagnostic = String(error?.message || error).slice(0, 300);
+    console.error("BTC_TREND_ALERT_SCAN_FAILED", diagnostic);
+    return { scanned: false, error: diagnostic };
+  }
+}
+
+async function runAutomaticFuturesAlertScan(env) {
+  // Trend alerts run independently and concurrently; they never gate either engine.
+  const trendAlertTask = runBitcoinTrendAlertScan(env);
+  if (SIGNAL_ISSUANCE_PAUSED) {
+    console.log("SIGNAL_ISSUANCE_PAUSED: signal engines skipped; BTC trend monitoring remains active.");
+    await trendAlertTask;
+    return { scanned: false, paused: true };
   }
 
   const results = await Promise.allSettled([
+    trendAlertTask,
     runPriceActionEngineScan(env),
     runGoldEngineScan(env)
   ]);
-  const labels = ["PRICE_ACTION", "GOLD_ENGINE"];
+  const labels = ["BTC_TREND_ALERT", "PRICE_ACTION", "GOLD_ENGINE"];
   const summary = {};
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
@@ -3239,8 +3243,10 @@ async function runAutomaticFuturesAlertScan(env) {
       console.error(labels[i] + "_SCAN_FATAL", JSON.stringify({
         timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
       }));
-      await notifyOwnerScanDiagnostics(env, "🚨 " + labels[i] + " SCAN ERROR\\n\\n" + diagnostic,
-        labels[i].toLowerCase() + ":scan-diagnostic:fatal", 15 * 60);
+      if (labels[i] !== "BTC_TREND_ALERT") {
+        await notifyOwnerScanDiagnostics(env, "🚨 " + labels[i] + " SCAN ERROR\\n\\n" + diagnostic,
+          labels[i].toLowerCase() + ":scan-diagnostic:fatal", 15 * 60);
+      }
     }
   }
   return summary;
