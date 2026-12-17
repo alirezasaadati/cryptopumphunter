@@ -149,7 +149,12 @@ function structureStrategy({symbol, oneHour, fourHour, fifteenMin}) {
   const evidence=side==="LONG"
     ? "شکست صعودی تازه سقف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
     : "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M";
-  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score:scoreBase(true,candleDirection(trigger)===side),reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,breakoutTime:breakout.time,triggerTime:trigger.time}});
+  // The coin's own 1H/4H structures improve confidence when aligned, but never block a valid setup.
+  const expectedStructure = side === "LONG" ? "BULLISH" : "BEARISH";
+  const structureBonus = (s1.direction === expectedStructure ? 5 : 0) +
+    (s4.direction === expectedStructure ? 5 : 0);
+  const score = Math.min(98, scoreBase(true,candleDirection(trigger)===side) + structureBonus);
+  return makePlan({symbol,side,strategyId:"market_structure",strategyName:"ساختار بازار",score,reason:evidence,entry:trigger.close,invalidation:side==="LONG"?swing.price-levelBuffer(fifteenMin,trigger.close):swing.price+levelBuffer(fifteenMin,trigger.close),context:{oneHourStructure:s1.direction,fourHourStructure:s4.direction,structureBonus,breakoutTime:breakout.time,triggerTime:trigger.time}});
 }
 
 function rejectionStrategy({symbol, oneHour, fourHour, fifteenMin}) {
