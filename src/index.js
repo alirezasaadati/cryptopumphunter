@@ -6,6 +6,7 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
+import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2949,6 +2950,50 @@ export function formatPriceActionSignalMessage(signal) {
   ].join("\n");
 }
 
+async function notifyBitcoinTrendChange(env, currentTrend) {
+  if (!["BULLISH", "BEARISH"].includes(currentTrend)) return false;
+  const channelId = archiveChannelId(env);
+  if (!channelId || !env.APP_KV) {
+    console.error("BTC_TREND_ALERT_UNAVAILABLE: archive channel or APP_KV is not configured.");
+    return false;
+  }
+
+  const stateKey = "price-action:btc-4h-last-direction:v1";
+  let previousTrend;
+  try {
+    previousTrend = await env.APP_KV.get(stateKey);
+  } catch (error) {
+    console.error("BTC_TREND_ALERT_STATE_READ_FAILED", String(error?.message || error));
+    return false;
+  }
+
+  // First valid observation establishes a baseline; it is not a trend change alert.
+  if (!previousTrend) {
+    try {
+      await env.APP_KV.put(stateKey, currentTrend);
+    } catch (error) {
+      console.error("BTC_TREND_ALERT_STATE_INIT_FAILED", String(error?.message || error));
+    }
+    return false;
+  }
+
+  const alert = bitcoinTrendChangeAlert(previousTrend, currentTrend);
+  if (!alert) return false;
+
+  // Persist only after Telegram confirms delivery, so transient send failures retry on the next scan.
+  try {
+    await sendMessage(env, channelId, alert, null, "HTML");
+    await env.APP_KV.put(stateKey, currentTrend);
+    console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({ previousTrend, currentTrend }));
+    return true;
+  } catch (error) {
+    console.error("BTC_TREND_CHANGE_ALERT_FAILED", JSON.stringify({
+      previousTrend, currentTrend, error: String(error?.message || error).slice(0, 350)
+    }));
+    return false;
+  }
+}
+
 async function runPriceActionEngineScan(env) {
   if (SIGNAL_ISSUANCE_PAUSED) return { scanned: false, paused: true };
   const now = Date.now();
@@ -2986,6 +3031,7 @@ async function runPriceActionEngineScan(env) {
     // BTC 4H structure is the single directional filter for all Price Action signals.
     const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
     const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
+    await notifyBitcoinTrendChange(env, overallMarketTrend);
     console.log("PRICE_ACTION_MARKET_TREND", JSON.stringify({
       reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
     }));
