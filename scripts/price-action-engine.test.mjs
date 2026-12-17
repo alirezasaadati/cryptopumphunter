@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals, getBitcoin4HTrend
 } from "../src/price-action-engine.js";
+import { bitcoinTrendChangeAlert } from "../src/bitcoin-trend-alert.js";
 
 function flatCandles(n=100, price=100, step=900000) {
   return Array.from({length:n},(_,i)=>({
@@ -357,4 +358,19 @@ test("coin 1H and 4H alignment increase score without becoming mandatory filters
   assert.equal(oneHourMismatchSignal.score,85);
   assert.equal(fourHourMismatchSignal.context.structureBonus,5);
   assert.equal(oneHourMismatchSignal.context.structureBonus,5);
+});
+
+test("Bitcoin trend alerts are emitted only for bullish/bearish reversals", () => {
+  const down = bitcoinTrendChangeAlert("BULLISH", "BEARISH");
+  assert.match(down, /از صعودی به نزولی تغییر پیدا کرد/);
+  assert.match(down, /معاملات لانگ خود را مدیریت کنید/);
+
+  const up = bitcoinTrendChangeAlert("BEARISH", "BULLISH");
+  assert.match(up, /از نزولی به صعودی تغییر پیدا کرد/);
+  assert.match(up, /معاملات شورت خود را مدیریت کنید/);
+
+  assert.equal(bitcoinTrendChangeAlert("BULLISH", "BULLISH"), null);
+  assert.equal(bitcoinTrendChangeAlert("BEARISH", "BEARISH"), null);
+  assert.equal(bitcoinTrendChangeAlert("NEUTRAL", "BULLISH"), null);
+  assert.equal(bitcoinTrendChangeAlert("BULLISH", "NEUTRAL"), null);
 });
