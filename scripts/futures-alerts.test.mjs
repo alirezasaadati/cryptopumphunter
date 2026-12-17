@@ -156,7 +156,7 @@ test("high-risk signals are blocked in both publication paths", async () => {
 
 test("Price Action scanner allows validated LONG and SHORT signals to reach publication", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-  assert.match(source, /if \(!signal \|\| signal\.side !== "SHORT"\) continue;/);
+  assert.match(source, /if \(!signal \|\| !\["LONG", "SHORT"\]\.includes\(signal\.side\)\) continue;/);
 });
 
 
