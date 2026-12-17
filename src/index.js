@@ -2980,10 +2980,16 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
   const alert = bitcoinTrendChangeAlert(previousTrend, currentTrend);
   if (!alert) return false;
 
-  // Persist only after Telegram confirms delivery, so transient send failures retry on the next scan.
+  // Record the transition before sending: subsequent scans must never repeat this alert.
+  try {
+    await env.APP_KV.put(stateKey, currentTrend);
+  } catch (error) {
+    console.error("BTC_TREND_ALERT_STATE_WRITE_FAILED", String(error?.message || error));
+    return false;
+  }
+
   try {
     await sendMessage(env, channelId, alert, null, "HTML");
-    await env.APP_KV.put(stateKey, currentTrend);
     console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({ previousTrend, currentTrend }));
     return true;
   } catch (error) {
