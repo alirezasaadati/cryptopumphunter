@@ -310,6 +310,10 @@ function sideMatchesStructure(direction, side) {
 
 function directionalRejection(candidate, oneHourStructure, fourHourStructure) {
   const oneHourAligned=sideMatchesStructure(oneHourStructure,candidate.side);
+  // LONG signals are allowed only when both the 1H structure and 4H trend are bullish.
+  if (candidate.side === "LONG" && (oneHourStructure !== "BULLISH" || fourHourStructure !== "BULLISH")) {
+    return "سیگنال LONG فقط در صورت صعودی بودن هم‌زمان ساختار 1H و روند 4H مجاز است.";
+  }
   const fourHourAligned=sideMatchesStructure(fourHourStructure,candidate.side);
   const fourHourOpposes=sideMatchesStructure(fourHourStructure,candidate.side==="LONG"?"SHORT":"LONG");
   // A setup must be supported by the 1H structure or by the 4H trend.
