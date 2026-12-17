@@ -33,7 +33,7 @@ function triggerCandles(last, previous={open:100,high:100.1,low:99.9,close:100})
   data[39]={time:40*3600000+39*900000,...last,volume:100};
   return data;
 }
-const fourHour=flatCandles(40,100,14400000);
+const fourHour=structuralCandles().map((c,i)=>({...c,time:i*14400000}));
 
 test("validates OHLC data and rejects malformed or non-finite candles",()=>{
   assert.equal(validateCandles(flatCandles(50)),true);
@@ -181,7 +181,7 @@ test("blocks a continuation signal against a confirmed opposing 4H trend",()=>{
   assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict"),JSON.stringify(result));
 });
 
-test("allows a strong 1H-confirmed support reversal against the 4H trend",()=>{
+test("blocks every LONG setup when the 4H trend is bearish, even a strong 1H support reversal",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles(
     {open:99.8,high:100.05,low:99.4,close:99.9},
@@ -189,7 +189,8 @@ test("allows a strong 1H-confirmed support reversal against the 4H trend",()=>{
   );
   const bearishFourHour=mirrorCandles(structuralCandles());
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:99.9});
-  assert.ok(result.signals.some(s=>s.strategyId==="sr_rejection"&&s.side==="LONG"&&s.score>=90),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /LONG/.test(x.reason)),JSON.stringify(result));
 });
 
 test("suppresses a symbol when qualified LONG and SHORT strategies conflict",()=>{
