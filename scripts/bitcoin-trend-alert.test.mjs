@@ -37,7 +37,7 @@ test("BTC trend monitoring is isolated from signal eligibility and both engines"
   const dispatcher = source.slice(dispatcherStart, dispatcherEnd);
   const paScan = source.slice(scanStart, scanEnd);
   assert.doesNotMatch(alertFunction, /btc-4h-signal-direction|allowedSide|previousAllowedSide|LOCKED/);
-  assert.match(dispatcher, /BTC 4H trend monitoring is an independent informational task/);
+  assert.match(dispatcher, /Trend alerts run independently and concurrently/);
   assert.match(dispatcher, /runPriceActionEngineScan\(env\)[\s\S]*runGoldEngineScan\(env\)/);
   assert.match(paScan, /if \(!signal\) continue;/);
   assert.doesNotMatch(paScan, /notifyBitcoinTrendChange|getBitcoinSignalDirection|btcSignalDirection/);
