@@ -73,7 +73,7 @@ function simulate(signal, candles) {
   const stop = signal.stop;
   const risk = dir === 1 ? entry-stop : stop-entry;
   if (!(risk > 0)) return null;
-  let remaining = 1, netR = 0, targetHits = 0, exitReason = "TIME_EXIT";
+  let remaining = 1, netR = 0, targetHits = 0, exitReason = "TIME_EXIT", barsHeld = 0;
   const entryFeeR = FEE*entry/risk;
   const closePart = (fraction, rawPrice, reason) => {
     const fill = rawPrice*(1-dir*SLIPPAGE);
@@ -83,6 +83,7 @@ function simulate(signal, candles) {
   };
   for (let i=0; i<Math.min(candles.length,MAX_HOLD_BARS) && remaining>1e-8; i++) {
     const c=candles[i];
+    barsHeld=i+1;
     const stopHit = dir===1 ? c.low<=stop : c.high>=stop;
     if (stopHit) {
       closePart(remaining, stop, "STOP");
@@ -101,7 +102,7 @@ function simulate(signal, candles) {
     if (i===Math.min(candles.length-1,MAX_HOLD_BARS-1)) closePart(remaining,c.close,"TIME_EXIT");
   }
   if (remaining>1e-8 && candles.length) closePart(remaining,candles[Math.min(candles.length-1,MAX_HOLD_BARS-1)].close,"TIME_EXIT");
-  return { side:signal.side, entry, stop, netR, targetHits, exitReason, signalTime:signal.setupTime };
+  return { side:signal.side, entry, stop, netR, targetHits, exitReason, barsHeld, signalTime:signal.setupTime };
 }
 function metricsBySide(trades) {
   return {
@@ -145,8 +146,7 @@ async function main() {
       const trade=simulate(signal,future);
       if (!trade) continue;
       trades.push(trade);
-      const exitBars=Math.max(1,Math.min(MAX_HOLD_BARS,future.findIndex(c=>c.closeTime>=trigger.closeTime+MAX_HOLD_BARS*900000)+1));
-      nextAllowedTime=trigger.closeTime+exitBars*900000;
+      nextAllowedTime=trigger.closeTime+trade.barsHeld*900000;
     }
     results.push({id:variant.id,label:variant.label,strategies:variant.strategies,overall:summarize(trades),bySide:metricsBySide(trades),trades});
   }
