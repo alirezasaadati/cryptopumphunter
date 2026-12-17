@@ -328,3 +328,33 @@ test("neutral BTC 4H blocks all Price Action signals",()=>{
   assert.deepEqual(result.signals,[]);
   assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /بیت‌کوین خنثی/.test(x.reason)));
 });
+
+test("coin 1H and 4H alignment increase score without becoming mandatory filters",()=>{
+  const oneHour=structuralCandles();
+  const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4})
+    .map(c=>({...c,time:c.time+40*3600000}));
+  const aligned=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4,overallMarketTrend:"BULLISH"
+  });
+  const bearishFourHour=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,
+    livePrice:101.4,overallMarketTrend:"BULLISH"
+  });
+  const rangeOneHour=structuralCandles();
+  rangeOneHour[35]={...rangeOneHour[35],open:99.1,high:100.1,low:98.8,close:99.5};
+  const rangeOneHourResult=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour:rangeOneHour,fourHour,fifteenMin,
+    livePrice:101.4,overallMarketTrend:"BULLISH"
+  });
+  const alignedSignal=aligned.signals.find(s=>s.strategyId==="market_structure");
+  const fourHourMismatchSignal=bearishFourHour.signals.find(s=>s.strategyId==="market_structure");
+  const oneHourMismatchSignal=rangeOneHourResult.signals.find(s=>s.strategyId==="market_structure");
+  assert.ok(alignedSignal,JSON.stringify(aligned));
+  assert.ok(fourHourMismatchSignal,JSON.stringify(bearishFourHour));
+  assert.ok(oneHourMismatchSignal,JSON.stringify(rangeOneHourResult));
+  assert.equal(alignedSignal.score,90);
+  assert.equal(fourHourMismatchSignal.score,85);
+  assert.equal(oneHourMismatchSignal.score,85);
+  assert.equal(fourHourMismatchSignal.context.structureBonus,5);
+  assert.equal(oneHourMismatchSignal.context.structureBonus,5);
+});
