@@ -5,7 +5,7 @@ import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
-import { analyzePriceAction } from "./price-action-engine.js";
+import { analyzePriceAction, getOverallMarketTrend } from "./price-action-engine.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -2975,17 +2975,28 @@ async function runPriceActionEngineScan(env) {
     const selected = universe.slice(0, 10);
     const candidates = selected;
     let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
-    const results = await mapLimit(selected, 3, async ticker => {
+    const marketData = await mapLimit(selected, 3, async ticker => {
       const [fifteenMin, oneHour, fourHour] = await Promise.all([
         getLbankFuturesCandles(ticker.symbol, "15m"),
         getLbankFuturesCandles(ticker.symbol, "1h"),
         getLbankFuturesCandles(ticker.symbol, "4h")
       ]);
-      const analysis = analyzePriceAction({
-        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last
-      });
-      return { ticker, analysis };
+      return { ticker, fifteenMin, oneHour, fourHour };
     });
+    // Overall market direction is determined by 4H market breadth across the
+    // selected high-turnover crypto universe; 60% agreement is required.
+    const overallMarketTrend = getOverallMarketTrend(marketData.map(item => item.fourHour));
+    console.log("PRICE_ACTION_MARKET_TREND", JSON.stringify({
+      overallMarketTrend,
+      sampleSize: marketData.length
+    }));
+    const results = marketData.map(({ ticker, fifteenMin, oneHour, fourHour }) => ({
+      ticker,
+      analysis: analyzePriceAction({
+        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last,
+        overallMarketTrend
+      })
+    }));
 
     // Keep a compact, KV-free explanation for every strategy rejection.
     // This makes silent scans diagnosable without changing any entry criteria.
