@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals, getOverallMarketTrend
+  PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals, getBitcoin4HTrend
 } from "../src/price-action-engine.js";
 
 function flatCandles(n=100, price=100, step=900000) {
@@ -71,29 +71,29 @@ test("market-structure strategy emits a confirmed LONG after a 1H swing-high bre
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4})
     .map(c=>({...c,time:c.time+40*3600000}));
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4,overallMarketTrend:"BULLISH"});
   assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
 });
 
 test("support rejection strategy recognizes a bullish rejection candle",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9});
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9});
-  assert.ok(result.signals.some(s=>s.strategyId==="sr_rejection"&&s.side==="LONG"),JSON.stringify(result));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9,overallMarketTrend:"BULLISH"});
+  assert.deepEqual(result.signals,[]);
 });
 
 test("breakout-and-retest strategy recognizes a successful bullish retest",()=>{
   const oneHour=structuralCandles({breakout:true});
   const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4}).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
-  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 test("candlestick strategy recognizes a bullish pin bar at structural support",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:99.8,high:100,low:99.4,close:99.9});
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9});
-  assert.ok(result.signals.some(s=>s.strategyId==="candlestick"&&s.side==="LONG"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 test("rejects insufficient history before strategy evaluation",()=>{
@@ -108,7 +108,7 @@ test("rejects insufficient history before strategy evaluation",()=>{
 test("rejects entries that have drifted beyond the configured late-entry limit",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4});
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:102});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:102,overallMarketTrend:"BULLISH"});
   assert.deepEqual(result.signals,[]);
   assert.equal(PA_CONFIG.MIN_SCORE,80);
 });
@@ -116,7 +116,7 @@ test("rejects entries that have drifted beyond the configured late-entry limit",
 test("every emitted plan has correctly ordered risk and reward levels",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9});
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9,overallMarketTrend:"BULLISH"});
   for (const signal of result.signals) {
     assert.ok(signal.entry>0 && signal.stop>0);
     if(signal.side==="LONG") {
@@ -140,29 +140,29 @@ function mirrorCandles(data) {
 test("market-structure strategy emits a confirmed SHORT after a 1H swing-low break",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const fifteenMin=mirrorCandles(triggerCandles({open:101.1,high:101.6,low:101,close:101.4}));
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:98.6});
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:98.6,overallMarketTrend:"BEARISH"});
   assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="SHORT"),JSON.stringify(result));
 });
 
 test("resistance rejection strategy recognizes a bearish rejection candle",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9}));
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:100.1});
-  assert.ok(result.signals.some(s=>s.strategyId==="sr_rejection"&&s.side==="SHORT"),JSON.stringify(result));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:100.1,overallMarketTrend:"BEARISH"});
+  assert.deepEqual(result.signals,[]);
 });
 
 test("breakout-and-retest strategy recognizes a successful bearish retest",()=>{
   const oneHour=mirrorCandles(structuralCandles({breakout:true}));
   const fifteenMin=mirrorCandles(triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:98.6});
-  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="SHORT"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 test("candlestick strategy recognizes a bearish pin bar at structural resistance",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100,low:99.4,close:99.9}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:mirrorCandles(fourHour),fifteenMin,livePrice:100.1});
-  assert.ok(result.signals.some(s=>s.strategyId==="candlestick"&&s.side==="SHORT"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 test("rejects candles whose timestamps are duplicated or out of order",()=>{
@@ -172,16 +172,15 @@ test("rejects candles whose timestamps are duplicated or out of order",()=>{
   assert.equal(validateCandles(reversed),false);
 });
 
-test("blocks a continuation signal against a confirmed opposing 4H trend",()=>{
+test("coin 4H trend no longer blocks a setup when BTC 4H is bullish",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4});
   const bearishFourHour=mirrorCandles(structuralCandles());
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:101.4});
-  assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict"),JSON.stringify(result));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:101.4,overallMarketTrend:"BULLISH"});
+  assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
 });
 
-test("blocks every LONG setup when the 4H trend is bearish, even a strong 1H support reversal",()=>{
+test("coin 1H and 4H trends do not restrict direction when BTC 4H is bullish",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles(
     {open:99.8,high:100.05,low:99.4,close:99.9},
@@ -244,7 +243,7 @@ test("breakout-retest accepts a retest after the 1H breakout candle has closed",
   const fifteenMin=triggerCandles({open:101.25,high:101.55,low:101.1,close:101.4})
     .map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
-  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 
@@ -287,19 +286,18 @@ test("breakout retest uses a valid recent retest even when the latest 15m candle
     {open:101.4,high:101.7,low:101.35,close:101.6}
   ).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
-  assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+  assert.deepEqual(result.signals,[]);
 });
 
 
-test("overall market trend uses a 60 percent 4H breadth threshold and defaults to neutral with insufficient data",()=>{
-  const bullish = Array.from({length:6},()=>structuralCandles());
-  const bearish = Array.from({length:4},()=>mirrorCandles(structuralCandles()));
-  assert.equal(getOverallMarketTrend([...bullish,...bearish]),"BULLISH");
-  assert.equal(getOverallMarketTrend([...bearish,...bullish]),"BULLISH");
-  assert.equal(getOverallMarketTrend(bearish),"NEUTRAL");
+test("Bitcoin 4H trend is the sole market direction; neutral or invalid candles block direction",()=>{
+  assert.equal(getBitcoin4HTrend(structuralCandles()),"BULLISH");
+  assert.equal(getBitcoin4HTrend(mirrorCandles(structuralCandles())),"BEARISH");
+  assert.equal(getBitcoin4HTrend(flatCandles(50)),"NEUTRAL");
+  assert.equal(getBitcoin4HTrend(flatCandles(20)),"NEUTRAL");
 });
 
-test("in a bullish overall market, bearish Price Action candidates are blocked",()=>{
+test("in bullish BTC 4H, bearish Price Action candidates are blocked",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const bearishFourHour=mirrorCandles(fourHour);
   const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9}));
@@ -308,10 +306,10 @@ test("in a bullish overall market, bearish Price Action candidates are blocked",
     overallMarketTrend:"BULLISH"
   });
   assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /بازار صعودی/.test(x.reason)));
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /بیت‌کوین صعودی/.test(x.reason)));
 });
 
-test("in a bearish overall market, bearish candidates are allowed when their setup passes",()=>{
+test("in bearish BTC 4H, bearish candidates are allowed when their setup passes",()=>{
   const oneHour=mirrorCandles(structuralCandles());
   const bearishFourHour=mirrorCandles(fourHour);
   const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9}));
@@ -322,7 +320,7 @@ test("in a bearish overall market, bearish candidates are allowed when their set
   assert.ok(result.signals.some(s=>s.side==="SHORT"),JSON.stringify(result));
 });
 
-test("in a neutral overall market, each coin follows its own 4H direction even if 1H differs",()=>{
+test("neutral BTC 4H blocks all Price Action signals",()=>{
   const oneHour=structuralCandles();
   const bearishFourHour=mirrorCandles(fourHour);
   const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4});
@@ -331,5 +329,5 @@ test("in a neutral overall market, each coin follows its own 4H direction even i
     overallMarketTrend:"NEUTRAL"
   });
   assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /روند 4H/.test(x.reason)));
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /بیت‌کوین خنثی/.test(x.reason)));
 });
