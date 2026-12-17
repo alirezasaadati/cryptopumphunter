@@ -180,16 +180,13 @@ test("coin 4H trend no longer blocks a setup when BTC 4H is bullish",()=>{
   assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
 });
 
-test("coin 1H and 4H trends do not restrict direction when BTC 4H is bullish",()=>{
+test("coin 1H and 4H trends do not restrict a LONG when BTC 4H is bullish",()=>{
   const oneHour=structuralCandles();
-  const fifteenMin=triggerCandles(
-    {open:99.8,high:100.05,low:99.4,close:99.9},
-    {open:99.9,high:100.05,low:99.8,close:100}
-  );
+  const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4})
+    .map(c=>({...c,time:c.time+40*3600000}));
   const bearishFourHour=mirrorCandles(structuralCandles());
-  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:99.9,overallMarketTrend:"BULLISH"});
-  assert.deepEqual(result.signals,[]);
-  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /4H/.test(x.reason)),JSON.stringify(result));
+  const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:101.4,overallMarketTrend:"BULLISH"});
+  assert.ok(result.signals.some(s=>s.strategyId==="market_structure"&&s.side==="LONG"),JSON.stringify(result));
 });
 
 test("suppresses a symbol when qualified LONG and SHORT strategies conflict",()=>{
