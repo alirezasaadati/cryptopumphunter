@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals
+  PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals, getOverallMarketTrend
 } from "../src/price-action-engine.js";
 
 function flatCandles(n=100, price=100, step=900000) {
@@ -288,4 +288,48 @@ test("breakout retest uses a valid recent retest even when the latest 15m candle
   ).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+});
+
+
+test("overall market trend uses a 60 percent 4H breadth threshold and defaults to neutral with insufficient data",()=>{
+  const bullish = Array.from({length:6},()=>structuralCandles());
+  const bearish = Array.from({length:4},()=>mirrorCandles(structuralCandles()));
+  assert.equal(getOverallMarketTrend([...bullish,...bearish]),"BULLISH");
+  assert.equal(getOverallMarketTrend([...bearish,...bullish]),"BULLISH");
+  assert.equal(getOverallMarketTrend(bearish),"NEUTRAL");
+});
+
+test("in a bullish overall market, bearish Price Action candidates are blocked",()=>{
+  const oneHour=mirrorCandles(structuralCandles());
+  const bearishFourHour=mirrorCandles(fourHour);
+  const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9}));
+  const result=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:100.1,
+    overallMarketTrend:"BULLISH"
+  });
+  assert.deepEqual(result.signals,[]);
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /بازار صعودی/.test(x.reason)));
+});
+
+test("in a bearish overall market, bearish candidates are allowed when their setup passes",()=>{
+  const oneHour=mirrorCandles(structuralCandles());
+  const bearishFourHour=mirrorCandles(fourHour);
+  const fifteenMin=mirrorCandles(triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9}));
+  const result=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:100.1,
+    overallMarketTrend:"BEARISH"
+  });
+  assert.ok(result.signals.some(s=>s.side==="SHORT"),JSON.stringify(result));
+});
+
+test("in a neutral overall market, each coin follows its own 4H direction even if 1H differs",()=>{
+  const oneHour=structuralCandles();
+  const bearishFourHour=mirrorCandles(fourHour);
+  const fifteenMin=triggerCandles({open:101.1,high:101.6,low:101,close:101.4});
+  const result=analyzePriceAction({
+    symbol:"PF_TESTUSD",oneHour,fourHour:bearishFourHour,fifteenMin,livePrice:101.4,
+    overallMarketTrend:"NEUTRAL"
+  });
+  assert.deepEqual(result.signals,[]);
+  assert.ok(result.diagnostics.some(x=>x.status==="direction_conflict" && /جهت 4H/.test(x.reason)));
 });
