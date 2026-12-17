@@ -154,19 +154,18 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action direction permission is retried safely after BTC reversal alert failures", async () => {
+test("Price Action LONG and SHORT signals are not gated by BTC trend alerts", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-  assert.match(source, /price-action:btc-4h-signal-direction:v1/);
-  assert.match(source, /price-action:btc-4h-transition-pending:v1/);
-  assert.match(source, /if \(!signal \|\| !btcSignalDirection \|\| signal\.side !== btcSignalDirection\) continue;/);
-  assert.match(source, /await env\.APP_KV\.put\(pendingKey, JSON\.stringify\(pending\), \{ expirationTtl: 86400 \}\)/);
-  assert.match(source, /await sendMessage\(env, channelId, alert, null, "HTML"\);/);
-  assert.match(source, /pending = \{ \.\.\.pending, status: "sent" \}/);
-  assert.match(source, /await env\.APP_KV\.put\(permissionKey, allowedSide\);[\s\S]*?await env\.APP_KV\.put\(stateKey, pending\.to\);/);
-  assert.match(source, /const allowedSide = pending\.to === "BULLISH" \? "LONG" : "SHORT";/);
-  assert.match(source, /BTC_TREND_ALERT_RETRY_PENDING/);
+  const scanStart = source.indexOf("async function runPriceActionEngineScan");
+  const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
+  assert.ok(scanStart >= 0 && scanEnd > scanStart, "Price Action scan function must exist");
+  const scan = source.slice(scanStart, scanEnd);
+  assert.match(scan, /if \(!signal\) continue;/);
+  assert.doesNotMatch(scan, /btcSignalDirection/);
+  assert.doesNotMatch(scan, /signal\.side !== btcSignalDirection/);
+  assert.match(source, /function isAllowedSignalDirection/);
+  assert.match(source, /signal\?\.side === "LONG" \|\| signal\?\.side === "SHORT"/);
 });
-
 
 test("Price Action published formatter applies LONG and SHORT display adjustments", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
