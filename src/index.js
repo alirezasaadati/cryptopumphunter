@@ -2990,13 +2990,27 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
 
   try {
     await sendMessage(env, channelId, alert, null, "HTML");
-    console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({ previousTrend, currentTrend }));
+    // Signal direction is unlocked only after the corresponding Telegram alert succeeds.
+    const allowedSide = currentTrend === "BULLISH" ? "LONG" : "SHORT";
+    await env.APP_KV.put("price-action:btc-4h-signal-direction:v1", allowedSide);
+    console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({ previousTrend, currentTrend, allowedSide }));
     return true;
   } catch (error) {
     console.error("BTC_TREND_CHANGE_ALERT_FAILED", JSON.stringify({
       previousTrend, currentTrend, error: String(error?.message || error).slice(0, 350)
     }));
     return false;
+  }
+}
+
+async function getBitcoinSignalDirection(env) {
+  if (!env.APP_KV) return null;
+  try {
+    const side = await env.APP_KV.get("price-action:btc-4h-signal-direction:v1");
+    return side === "LONG" || side === "SHORT" ? side : null;
+  } catch (error) {
+    console.error("BTC_SIGNAL_DIRECTION_READ_FAILED", String(error?.message || error));
+    return null;
   }
 }
 
@@ -3034,18 +3048,20 @@ async function runPriceActionEngineScan(env) {
       ]);
       return { ticker, fifteenMin, oneHour, fourHour };
     });
-    // BTC 4H structure is the single directional filter for all Price Action signals.
-    // BTC trend reversal notifications remain informational only; they do not gate PA signals.
+    // The most recently delivered BTC 4H reversal alert is the sole PA direction permission.
+    // No PA direction is allowed until a reversal alert has actually been delivered.
     try {
       const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
       const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
       await notifyBitcoinTrendChange(env, overallMarketTrend);
-      console.log("PRICE_ACTION_MARKET_TREND_ALERT_ONLY", JSON.stringify({
-        reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
+      console.log("PRICE_ACTION_BTC_DIRECTION", JSON.stringify({
+        reference: "BTCUSDT", timeframe: "4h", overallMarketTrend,
+        allowedSide: await getBitcoinSignalDirection(env)
       }));
     } catch (error) {
       console.error("BTC_TREND_ALERT_SCAN_FAILED", String(error?.message || error).slice(0, 300));
     }
+    const btcSignalDirection = await getBitcoinSignalDirection(env);
     const results = marketData.map(({ ticker, fifteenMin, oneHour, fourHour }) => ({
       ticker,
       analysis: analyzePriceAction({
@@ -3094,8 +3110,8 @@ async function runPriceActionEngineScan(env) {
       if (!item?.analysis) continue;
       analyzed++;
       const signal = item.analysis.signals?.[0];
-      // Restore December 15 behavior: Price Action publishes SHORT signals only.
-      if (!signal || signal.side !== "SHORT") continue;
+      // Price Action direction must match the side unlocked by the latest successfully delivered BTC reversal alert.
+      if (!signal || !btcSignalDirection || signal.side !== btcSignalDirection) continue;
       generated++;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
