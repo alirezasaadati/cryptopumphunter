@@ -2960,15 +2960,30 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
   }
 
   const stateKey = "price-action:btc-4h-last-direction:v1";
+  const permissionKey = "price-action:btc-4h-signal-direction:v1";
+  const pendingKey = "price-action:btc-4h-transition-pending:v1";
   let previousTrend;
+  let pending = null;
+
   try {
     previousTrend = await env.APP_KV.get(stateKey);
+    const rawPending = await env.APP_KV.get(pendingKey);
+    if (rawPending) {
+      try {
+        const parsed = JSON.parse(rawPending);
+        if (["BULLISH", "BEARISH"].includes(parsed?.from) &&
+            ["BULLISH", "BEARISH"].includes(parsed?.to) &&
+            ["pending", "sent"].includes(parsed?.status)) pending = parsed;
+      } catch {
+        console.error("BTC_TREND_PENDING_STATE_INVALID: ignoring malformed pending transition.");
+      }
+    }
   } catch (error) {
     console.error("BTC_TREND_ALERT_STATE_READ_FAILED", String(error?.message || error));
     return false;
   }
 
-  // First valid observation establishes a baseline; it is not a trend change alert.
+  // First valid observation is only a baseline; it never grants a trading direction.
   if (!previousTrend) {
     try {
       await env.APP_KV.put(stateKey, currentTrend);
@@ -2978,27 +2993,83 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
     return false;
   }
 
-  const alert = bitcoinTrendChangeAlert(previousTrend, currentTrend);
-  if (!alert) return false;
+  // A failed Telegram delivery remains pending and is retried on the next scheduled scan.
+  if (!pending) {
+    if (previousTrend === currentTrend) return false;
+    const alert = bitcoinTrendChangeAlert(previousTrend, currentTrend);
+    if (!alert) return false;
+    pending = {
+      from: previousTrend,
+      to: currentTrend,
+      status: "pending",
+      previousAllowedSide: await env.APP_KV.get(permissionKey)
+    };
+    try {
+      // Persist the transition before delivery. Lock the old permission so a stale
+      // direction cannot issue signals while the new reversal alert is pending.
+      await env.APP_KV.put(pendingKey, JSON.stringify(pending), { expirationTtl: 86400 });
+      await env.APP_KV.put(permissionKey, "LOCKED");
+    } catch (error) {
+      console.error("BTC_TREND_PENDING_STATE_WRITE_FAILED", String(error?.message || error));
+      return false;
+    }
+  } else if (pending.status === "pending" && pending.to !== currentTrend) {
+    // If the market reverses again before delivery, replace the unsent transition
+    // with the latest direction relative to the last confirmed state.
+    if (pending.from === currentTrend) {
+      try {
+        await env.APP_KV.delete(pendingKey);
+        if (pending.previousAllowedSide === "LONG" || pending.previousAllowedSide === "SHORT") {
+          await env.APP_KV.put(permissionKey, pending.previousAllowedSide);
+        } else {
+          await env.APP_KV.delete(permissionKey);
+        }
+      } catch (error) {
+        console.error("BTC_TREND_PENDING_CANCEL_FAILED", String(error?.message || error));
+      }
+      return false;
+    }
+    pending = { ...pending, to: currentTrend, status: "pending" };
+    try {
+      await env.APP_KV.put(pendingKey, JSON.stringify(pending), { expirationTtl: 86400 });
+    } catch (error) {
+      console.error("BTC_TREND_PENDING_UPDATE_FAILED", String(error?.message || error));
+      return false;
+    }
+  }
 
-  // Record the transition before sending: subsequent scans must never repeat this alert.
-  try {
-    await env.APP_KV.put(stateKey, currentTrend);
-  } catch (error) {
-    console.error("BTC_TREND_ALERT_STATE_WRITE_FAILED", String(error?.message || error));
-    return false;
+  const allowedSide = pending.to === "BULLISH" ? "LONG" : "SHORT";
+  if (pending.status !== "sent") {
+    const alert = bitcoinTrendChangeAlert(pending.from, pending.to);
+    if (!alert) return false;
+    try {
+      await sendMessage(env, channelId, alert, null, "HTML");
+      // Mark delivery before granting permission. If this KV write fails, retry is
+      // at-least-once (a duplicate alert is possible) but signals remain locked.
+      pending = { ...pending, status: "sent" };
+      await env.APP_KV.put(pendingKey, JSON.stringify(pending), { expirationTtl: 86400 });
+    } catch (error) {
+      console.error("BTC_TREND_ALERT_RETRY_PENDING", JSON.stringify({
+        previousTrend: pending.from, currentTrend: pending.to,
+        error: String(error?.message || error).slice(0, 350)
+      }));
+      return false;
+    }
   }
 
   try {
-    await sendMessage(env, channelId, alert, null, "HTML");
-    // Signal direction is unlocked only after the corresponding Telegram alert succeeds.
-    const allowedSide = currentTrend === "BULLISH" ? "LONG" : "SHORT";
-    await env.APP_KV.put("price-action:btc-4h-signal-direction:v1", allowedSide);
-    console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({ previousTrend, currentTrend, allowedSide }));
+    // Commit the permission and confirmed trend only after Telegram confirms delivery.
+    await env.APP_KV.put(permissionKey, allowedSide);
+    await env.APP_KV.put(stateKey, pending.to);
+    await env.APP_KV.delete(pendingKey);
+    console.log("BTC_TREND_CHANGE_ALERT_SENT", JSON.stringify({
+      previousTrend: pending.from, currentTrend: pending.to, allowedSide
+    }));
     return true;
   } catch (error) {
-    console.error("BTC_TREND_CHANGE_ALERT_FAILED", JSON.stringify({
-      previousTrend, currentTrend, error: String(error?.message || error).slice(0, 350)
+    console.error("BTC_TREND_ALERT_FINALIZE_FAILED", JSON.stringify({
+      previousTrend: pending.from, currentTrend: pending.to,
+      status: pending.status, error: String(error?.message || error).slice(0, 350)
     }));
     return false;
   }
