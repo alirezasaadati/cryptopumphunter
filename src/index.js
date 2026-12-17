@@ -3035,17 +3035,21 @@ async function runPriceActionEngineScan(env) {
       return { ticker, fifteenMin, oneHour, fourHour };
     });
     // BTC 4H structure is the single directional filter for all Price Action signals.
-    const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
-    const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
-    await notifyBitcoinTrendChange(env, overallMarketTrend);
-    console.log("PRICE_ACTION_MARKET_TREND", JSON.stringify({
-      reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
-    }));
+    // BTC trend reversal notifications remain informational only; they do not gate PA signals.
+    try {
+      const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
+      const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
+      await notifyBitcoinTrendChange(env, overallMarketTrend);
+      console.log("PRICE_ACTION_MARKET_TREND_ALERT_ONLY", JSON.stringify({
+        reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
+      }));
+    } catch (error) {
+      console.error("BTC_TREND_ALERT_SCAN_FAILED", String(error?.message || error).slice(0, 300));
+    }
     const results = marketData.map(({ ticker, fifteenMin, oneHour, fourHour }) => ({
       ticker,
       analysis: analyzePriceAction({
-        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last,
-        overallMarketTrend
+        symbol: ticker.symbol, fifteenMin, oneHour, fourHour, livePrice: ticker.last
       })
     }));
 
@@ -3090,8 +3094,8 @@ async function runPriceActionEngineScan(env) {
       if (!item?.analysis) continue;
       analyzed++;
       const signal = item.analysis.signals?.[0];
-      // Publish LONG and SHORT only when the Price Action engine's validation rules pass.
-      if (!signal || !["LONG", "SHORT"].includes(signal.side)) continue;
+      // Restore December 15 behavior: Price Action publishes SHORT signals only.
+      if (!signal || signal.side !== "SHORT") continue;
       generated++;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
