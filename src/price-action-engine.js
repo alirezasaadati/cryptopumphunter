@@ -267,10 +267,7 @@ function explainNoSetup(strategyId, {oneHour, fifteenMin}) {
 }
 
 const STRATEGIES=[
-  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy},
-  {id:"sr_rejection",name:"برگشت از حمایت/مقاومت",fn:rejectionStrategy},
-  {id:"breakout_retest",name:"شکست و پولبک",fn:breakoutRetestStrategy},
-  {id:"candlestick",name:"الگوهای کندلی",fn:candlestickStrategy}
+  {id:"market_structure",name:"ساختار بازار",fn:structureStrategy}
 ];
 const STRATEGY_STATUS_LABELS = Object.freeze({
   no_setup:"ستاپی پیدا نشد",
@@ -303,44 +300,18 @@ export function resolvePriceActionSignals(results, livePrice) {
   };
   return {signals:valid.sort((a,b)=>b.score-a.score),conflict:false};
 }
-function sideMatchesStructure(direction, side) {
-  return (side==="LONG" && direction==="BULLISH") ||
-    (side==="SHORT" && direction==="BEARISH");
-}
-
-function directionalRejection(candidate, oneHourStructure, fourHourStructure, overallMarketTrend) {
-  const marketDirection = ["BULLISH", "BEARISH"].includes(overallMarketTrend)
-    ? overallMarketTrend
-    : "NEUTRAL";
-  if (marketDirection === "BULLISH" && candidate.side !== "LONG") {
-    return "روند کلی بازار صعودی است؛ فقط سیگنال LONG مجاز است.";
-  }
-  if (marketDirection === "BEARISH" && candidate.side !== "SHORT") {
-    return "روند کلی بازار نزولی است؛ فقط سیگنال SHORT مجاز است.";
-  }
-  if (!sideMatchesStructure(fourHourStructure, candidate.side)) {
-    return "روند 4H خود کوین از جهت سیگنال پشتیبانی نمی‌کند یا خنثی است.";
-  }
+function directionalRejection(candidate, overallMarketTrend) {
+  const marketDirection = ["BULLISH", "BEARISH"].includes(overallMarketTrend) ? overallMarketTrend : "NEUTRAL";
+  if (marketDirection === "NEUTRAL") return "روند 4H بیت‌کوین خنثی یا نامعتبر است؛ صدور سیگنال متوقف می‌شود.";
+  if (marketDirection === "BULLISH" && candidate.side !== "LONG") return "روند 4H بیت‌کوین صعودی است؛ فقط سیگنال LONG مجاز است.";
+  if (marketDirection === "BEARISH" && candidate.side !== "SHORT") return "روند 4H بیت‌کوین نزولی است؛ فقط سیگنال SHORT مجاز است.";
   return null;
 }
 
-export function getOverallMarketTrend(fourHourCandlesList, bullishThreshold = 0.6) {
-  const directions = (Array.isArray(fourHourCandlesList) ? fourHourCandlesList : [])
-    .map(candles => describeStructure(candles).direction)
-    .filter(direction => ["BULLISH", "BEARISH", "RANGE"].includes(direction));
-  if (directions.length < 5) return "NEUTRAL";
-  const bullishShare = directions.filter(x => x === "BULLISH").length / directions.length;
-  const bearishShare = directions.filter(x => x === "BEARISH").length / directions.length;
-  if (bullishShare >= bullishThreshold) return "BULLISH";
-  if (bearishShare >= bullishThreshold) return "BEARISH";
-  return "NEUTRAL";
-}
-
-function adjustCandidateScoreForOneHour(candidate, oneHourStructure) {
-  const aligned = sideMatchesStructure(oneHourStructure, candidate.side);
-  const opposing = sideMatchesStructure(oneHourStructure, candidate.side === "LONG" ? "SHORT" : "LONG");
-  if (aligned) candidate.score = Math.min(100, candidate.score + 5);
-  else if (opposing) candidate.score = Math.max(0, candidate.score - 5);
+export function getBitcoin4HTrend(candles) {
+  if (!validateCandles(candles, PA_CONFIG.MIN_CANDLES_4H)) return "NEUTRAL";
+  const direction = describeStructure(candles).direction;
+  return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
 }
 
 export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, livePrice, overallMarketTrend = "NEUTRAL"}) {
@@ -363,7 +334,6 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
     try {
       const candidate=strategy.fn({symbol,oneHour,fourHour,fifteenMin});
       if(candidate) {
-        adjustCandidateScoreForOneHour(candidate, oneHourStructure);
         candidate.context={
           ...(candidate.context||{}),oneHourStructure,fourHourStructure,
           overallMarketTrend: ["BULLISH", "BEARISH"].includes(overallMarketTrend) ? overallMarketTrend : "NEUTRAL"
@@ -377,7 +347,7 @@ export function analyzePriceAction({symbol, oneHour, fourHour, fifteenMin, liveP
   const candidates=evaluated.filter(x=>x.candidate).map(x=>x.candidate);
   const qualified=candidates.filter(x=>x.score>=PA_CONFIG.MIN_SCORE);
   const directionalChecks=new Map(qualified.map(candidate=>[
-    candidate,directionalRejection(candidate,oneHourStructure,fourHourStructure,overallMarketTrend)
+    candidate,directionalRejection(candidate,overallMarketTrend)
   ]));
   const directionallyValid=qualified.filter(candidate=>!directionalChecks.get(candidate));
   const resolution=resolvePriceActionSignals(directionallyValid,livePrice);
