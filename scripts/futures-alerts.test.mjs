@@ -154,18 +154,18 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action LONG and SHORT signals are not gated by BTC trend alerts", async () => {
+test("Price Action LONG signals are suppressed while SHORT signals remain eligible", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/signal-direction-policy.js", import.meta.url), "utf8");
   const scanStart = source.indexOf("async function runPriceActionEngineScan");
   const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
   assert.ok(scanStart >= 0 && scanEnd > scanStart, "Price Action scan function must exist");
   const scan = source.slice(scanStart, scanEnd);
-  assert.match(scan, /if \(!signal\) continue;/);
+  assert.match(scan, /if \(!signal \|\| signal\.side !== "SHORT"\)/);\n  assert.match(scan, /PRICE_ACTION_LONG_SUPPRESSED/);
   assert.doesNotMatch(scan, /btcSignalDirection/);
   assert.doesNotMatch(scan, /signal\.side !== btcSignalDirection/);
   assert.match(source, /filterAllowedSignals/);
-  assert.match(policy, /signal\?\.side === "LONG" \|\| signal\?\.side === "SHORT"/);
+  assert.match(policy, /signal\?\.side === "SHORT"/);
 });
 
 test("Price Action published formatter applies LONG and SHORT display adjustments", async () => {
