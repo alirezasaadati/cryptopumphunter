@@ -48,6 +48,22 @@ export function displayedSignalStop(signal) {
   return Number((stop * 1.02).toPrecision(15));
 }
 
+export function displayedSignalTarget(signal, target) {
+  const price = Number(target);
+  if (!Number.isFinite(price)) return target;
+  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
+  const strategyType = strategyId.startsWith("price-action-")
+    ? strategyId.slice("price-action-".length)
+    : strategyId;
+  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
+  // LONG entries are displayed 2% above the engine entry. Shift every TP by
+  // the same factor so the displayed reward levels stay above the displayed entry.
+  if (isPriceAction && signal?.side === "LONG") {
+    return Number((price * 1.02).toPrecision(15));
+  }
+  return target;
+}
+
 export function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
@@ -84,7 +100,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "",
       `حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`,
       "",
-      `تارگت: <b>${formatSignalPrice(signal?.target1)}</b>`,
+      `تارگت: <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target1))}</b>`,
       "",
       `زمان کندل سیگنال: <b>${timeLabel}</b>`,
       "",
@@ -99,8 +115,8 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
     `قیمت ورود: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
     `🎯 تارگت اول (1.5R): <b>${formatSignalPrice(signal?.target1)}</b>`, "",
-    `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(signal?.target2)}</b>`, "",
-    `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(signal?.target3)}</b>`, "",
+    `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target2))}</b>`, "",
+    `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
     `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ];
   return lines.join("\n");
