@@ -134,8 +134,9 @@ for(const symbol of all) {
 }
 const btc=results.find(x=>x.symbol==="BTCUSDT");
 if(!btc) throw new Error("BTCUSDT history is required for market-risk filtering.");
-const reports=[],allTrades=[],skipped=[];
-for(const symbol of symbols) {
+const reports=[],allTrades=[];
+const testedSymbols=results.filter(x=>x.symbol!=="BTCUSDT").map(x=>x.symbol);
+for(const symbol of testedSymbols) {
   const d=results.find(x=>x.symbol===symbol);
   const result=runSymbol(symbol,{...d,btc4h:btc.h4},windowStart,endTime);
   const row={symbol,...tradeSummary(result.trades),diagnostics:result.diagnostics};
@@ -159,7 +160,7 @@ await fs.writeFile(path.join(OUT,"report.json"),JSON.stringify(report,null,2)+"\
 await fs.writeFile(path.join(OUT,"report.md"),[
  "# Smart Money Long — 30-day backtest","",
  `Window: ${report.window.start} → ${report.window.end}`,"",
- `Symbols tested: ${symbols.length} | ${symbols.join(", ")}`,"",
+ `Symbols tested: ${reports.length} | ${reports.map(r=>r.symbol).join(", ")}`,"",
  `Signals: ${report.aggregate.signals} | Closed: ${report.aggregate.closed} | Win rate: ${report.aggregate.winRatePct??"n/a"}% | Net R: ${report.aggregate.netR} | PF: ${report.aggregate.profitFactor??"n/a"} | Max DD: ${report.aggregate.maxDrawdownR}R`,"",
  "| Symbol | Trades | Win rate | Net R | PF | Max DD R |","|---|---:|---:|---:|---:|---:|",
  ...reports.map(r=>`| ${r.symbol} | ${r.closed} | ${r.winRatePct??"n/a"}% | ${r.netR} | ${r.profitFactor??"n/a"} | ${r.maxDrawdownR} |`),"",
