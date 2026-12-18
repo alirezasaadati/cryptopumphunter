@@ -1,7 +1,7 @@
-// Price Action supports both LONG and SHORT; engine-level checks validate each setup.
-// Gold HTF direction is independently restricted to SHORT by its own signal builder.
+// Global direction policy: LONG signals are disabled across every signal engine.
+// Price Action and Gold HTF may publish SHORT signals only.
 export function isAllowedSignalDirection(signal) {
-  return signal?.side === "LONG" || signal?.side === "SHORT";
+  return signal?.side === "SHORT";
 }
 
 export function filterAllowedSignals(signals) {
