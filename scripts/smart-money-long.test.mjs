@@ -8,8 +8,10 @@ function candles(n,step=900000,base=100) {
 function risingStructure(n=100,step=14400000) {
   const a=candles(n,step);
   for(let i=0;i<n;i++) {
-    const wave=Math.floor(i/10);
-    a[i]={...a[i],open:100+wave*2,high:101+wave*2,low:99+wave*2,close:100.5+wave*2};
+    const wave=Math.floor(i/10), base=100+wave*2;
+    const highPivot=i%10===2, lowPivot=i%10===7;
+    a[i]={...a[i],open:base,high:highPivot?base+3:base+1,
+      low:lowPivot?base-2:base-1,close:base+0.2};
   }
   return a;
 }
@@ -25,7 +27,8 @@ test("detects confirmed pivots without treating unconfirmed tail as a pivot",()=
     {time:3,open:6,high:10,low:5,close:7,volume:1},
     {time:4,open:7,high:8,low:3,close:5,volume:1},
     {time:5,open:5,high:7,low:4,close:6,volume:1},
-    {time:6,open:6,high:7,low:4,close:6,volume:1}
+    {time:6,open:6,high:7,low:4,close:6,volume:1},
+    {time:7,open:6,high:7,low:4,close:6,volume:1}
   ];
   assert.deepEqual(findConfirmedPivots(a,2,2).highs.map(x=>x.index),[2]);
 });
