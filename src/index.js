@@ -1,6 +1,6 @@
 import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
 // Active signal engines: Price Action (LONG/SHORT) and Gold HTF Point-1 (SHORT only).
-import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, displayedSignalEntry, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
+import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, displayedSignalEntry, displayedSignalTarget, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
@@ -2083,6 +2083,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
     throw new Error("High-risk signals are disabled; archive publication blocked.");
   }
   if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
+  if (!isValidFuturesSignalLevels(signal)) throw new Error("Invalid signal price levels; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) throw new Error("Archive publishing requires SIGNAL_DELIVERY coordination.");
@@ -2939,9 +2940,9 @@ export function formatPriceActionSignalMessage(signal) {
     "",
     `Entry: <b>${isolate(price(displayedSignalEntry(signal)))}</b>`,
     "",
-    `TP 1: <b>${isolate(price(signal.target1))}</b>`,
-    `TP 2: <b>${isolate(price(signal.target2))}</b>`,
-    `TP 3: <b>${isolate(price(signal.target3))}</b>`,
+    `TP 1: <b>${isolate(price(displayedSignalTarget(signal, signal.target1)))}</b>`,
+    `TP 2: <b>${isolate(price(displayedSignalTarget(signal, signal.target2)))}</b>`,
+    `TP 3: <b>${isolate(price(displayedSignalTarget(signal, signal.target3)))}</b>`,
     "",
     `Stop Loss: <b>${isolate(price(displayedSignalStop(signal)))}</b>`
   ].join("\n");
@@ -3151,17 +3152,8 @@ async function runPriceActionEngineScan(env) {
       if (!item?.analysis) continue;
       analyzed++;
       const signal = item.analysis.signals?.[0];
-      // Temporary hard block: do not publish Price Action LONG signals until their setup is repaired.
-      // BTC trend alerts are informational only and never gate eligible SHORT signals.
-      if (!signal || signal.side !== "SHORT") {
-        if (signal?.side === "LONG") {
-          console.log("PRICE_ACTION_LONG_SUPPRESSED", JSON.stringify({
-            symbol: signal.symbol, strategyId: signal.strategyId, score: signal.score
-          }));
-        }
-        continue;
-      }
-      generated++;
+      // LONG and SHORT are both eligible; malformed price geometry is never published.
+      if (!signal || !["LONG", "SHORT"].includes(signal.side)) continue;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
         ...signal,
@@ -3172,6 +3164,16 @@ async function runPriceActionEngineScan(env) {
         strategyId: `price-action-${signal.strategyId}`,
         strategyName: signal.strategyName || "Price Action"
       };
+      if (!isValidFuturesSignalLevels(publishable)) {
+        failed++;
+        console.error("PRICE_ACTION_INVALID_LEVELS", JSON.stringify({
+          symbol: publishable.symbol, side: publishable.side,
+          entry: publishable.entry, stop: publishable.stop,
+          target1: publishable.target1, target2: publishable.target2, target3: publishable.target3
+        }));
+        continue;
+      }
+      generated++;
       try {
         const delivery = await publishSignalToArchive(
           env, publishable, formatPriceActionSignalMessage(publishable), "HTML"
