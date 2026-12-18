@@ -17,12 +17,12 @@ test("signal direction policy rejects malformed or unsupported directions", () =
   assert.equal(isAllowedSignalDirection({ side: "" }), false);
 });
 
-test("filter preserves SHORT objects and suppresses LONG and malformed candidates", () => {
+test("filter preserves valid LONG and SHORT objects and rejects malformed candidates", () => {
   const standardLong = make("LONG");
   const riskyLong = make("LONG", "HIGH_RISK");
   const standardShort = make("SHORT");
   const riskyShort = make("SHORT", "HIGH_RISK");
   const result = filterAllowedSignals([standardLong, riskyLong, standardShort, riskyShort, make("BUY"), null]);
-  assert.deepEqual(result, [standardShort, riskyShort]);
+  assert.deepEqual(result, [standardLong, riskyLong, standardShort, riskyShort]);
   assert.equal(filterAllowedSignals(null).length, 0);
 });
