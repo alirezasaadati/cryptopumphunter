@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getLbankFuturesUniverse } from "../src/lbank-futures-market-data.js";
+import { getLbankFuturesUniverse, isCryptoPerpetualSymbol } from "../src/lbank-futures-market-data.js";
 import { analyzeSmartMoneyLong, classifySmartMoneyTrend } from "../src/smart-money-long.js";
 
 const BASE="https://openapi.lbank.com";
@@ -102,7 +102,7 @@ const now=Date.now(),endTime=Math.floor(now/INTERVALS["15m"])*INTERVALS["15m"]-1
 const windowStart=endTime-DAYS*86400000,historyStart=endTime-WARMUP_DAYS*86400000;
 console.log("Loading current top-10 crypto perpetual universe from LBank...");
 const universe=await getLbankFuturesUniverse();
-const symbols=universe.filter(x=>/^[A-Z0-9]+USDT$/.test(x.symbol)).slice(0,10).map(x=>x.symbol);
+const symbols=universe.filter(x=>isCryptoPerpetualSymbol(x.symbol)).slice(0,10).map(x=>x.symbol);
 if(!symbols.length) throw new Error("No eligible top-volume USDT perpetual symbols.");
 const all=[...new Set([...symbols,"BTCUSDT"])];
 const results=[];
