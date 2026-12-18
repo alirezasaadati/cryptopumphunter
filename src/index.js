@@ -2083,7 +2083,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
     throw new Error("High-risk signals are disabled; archive publication blocked.");
   }
   if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
-  if (!isValidFuturesSignalLevels(signal)) throw new Error("Invalid signal price levels; archive publication blocked.");
+  if (String(signal?.strategyId || "").startsWith("price-action-") && !isValidFuturesSignalLevels(signal)) throw new Error("Invalid Price Action signal price levels; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) throw new Error("Archive publishing requires SIGNAL_DELIVERY coordination.");
