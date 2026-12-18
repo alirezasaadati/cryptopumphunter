@@ -128,7 +128,7 @@ test("all signal engines display stop 2% above the actual stop without mutating 
   assert.ok(paLong.includes("حد ضرر: <b>65,280</b>"));
   assert.ok(paShort.includes("حد ضرر: <b>65,280</b>"));
   assert.ok(otherLong.includes("حد ضرر: <b>65,280</b>"));
-  assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
+  assert.ok(paLong.includes("تارگت اول (1.5R): <b>67,320</b>"));
 });
 
 test("every strategy stop is displayed 2% above the actual stop", () => {
@@ -155,18 +155,18 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action LONG signals are suppressed while SHORT signals remain eligible", async () => {
+test("Price Action scan allows both directions but rejects malformed levels", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/signal-direction-policy.js", import.meta.url), "utf8");
   const scanStart = source.indexOf("async function runPriceActionEngineScan");
   const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
   assert.ok(scanStart >= 0 && scanEnd > scanStart, "Price Action scan function must exist");
   const scan = source.slice(scanStart, scanEnd);
-  assert.match(scan, /if \(!signal \|\| signal\.side !== "SHORT"\)/);\n  assert.match(scan, /PRICE_ACTION_LONG_SUPPRESSED/);
-  assert.doesNotMatch(scan, /btcSignalDirection/);
-  assert.doesNotMatch(scan, /signal\.side !== btcSignalDirection/);
-  assert.match(source, /filterAllowedSignals/);
-  assert.match(policy, /signal\?\.side === "SHORT"/);
+  assert.match(scan, /\["LONG", "SHORT"\]\.includes\(signal\.side\)/);
+  assert.match(scan, /isValidFuturesSignalLevels\(publishable\)/);
+  assert.doesNotMatch(scan, /PRICE_ACTION_LONG_SUPPRESSED/);
+  assert.doesNotMatch(scan, /signal\.side !== "SHORT"/);
+  assert.match(policy, /signal\?\.side === "LONG" \|\| signal\?\.side === "SHORT"/);
 });
 
 test("Price Action LONG display adjustment keeps targets above the displayed entry", async () => {
