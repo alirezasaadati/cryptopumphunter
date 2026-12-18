@@ -100,7 +100,7 @@ function runSymbol(symbol,data,windowStart,windowEnd) {
 
 const now=Date.now(),endTime=Math.floor(now/INTERVALS["15m"])*INTERVALS["15m"]-1;
 const windowStart=endTime-DAYS*86400000,historyStart=endTime-WARMUP_DAYS*86400000;
-console.log("Loading current top-10 crypto perpetual universe from LBank...");
+console.log("Loading all eligible crypto perpetuals from LBank...");
 const [tickerPayload,symbolPayload]=await Promise.all([
   post("/api/v3/market/tickers-full",{}),
   post("/api/v3/market/symbols",{})
@@ -112,7 +112,7 @@ const active=new Set(contracts.filter(x=>String(x?.category||"linear").toLowerCa
 const symbols=[...new Set(tickers.map(x=>String(x?.s??x?.symbol??"").toUpperCase()).filter(s=>active.has(s)&&isCryptoPerpetualSymbol(s)))].sort();
 if(!symbols.length) throw new Error("No eligible active crypto USDT perpetual symbols.");
 const all=[...new Set([...symbols,"BTCUSDT"])];
-const results=[];
+const results=[],skipped=[];
 for(const symbol of all) {
   console.log(`Downloading ${symbol} candles...`);
   try {
