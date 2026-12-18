@@ -105,7 +105,8 @@ test("manual Futures signal formatter matches the approved plain-text layout", a
 
 test("signal prices use fixed precision tiers and truncate without rounding", () => {
   const render = value => formatFuturesSignalAlert({
-    ...base, side:"LONG", entry:value, stop:value, target1:value, target2:value, target3:value
+    ...base, strategyId:"other_engine", side:"LONG",
+    entry:value, stop:value, target1:value, target2:value, target3:value
   });
   assert.ok(render(0.935678).includes("<b>0.9356</b>"));
   assert.ok(render(0.0035784).includes("<b>0.00357</b>"));
