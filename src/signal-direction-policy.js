@@ -1,7 +1,7 @@
-// Temporary safety gate: suppress all LONG signal issuance until the Long setup is repaired.
-// SHORT signals remain eligible; Gold HTF is SHORT-only already.
+// Price Action supports both LONG and SHORT; engine-level checks validate each setup.
+// Gold HTF direction is independently restricted to SHORT by its own signal builder.
 export function isAllowedSignalDirection(signal) {
-  return signal?.side === "SHORT";
+  return signal?.side === "LONG" || signal?.side === "SHORT";
 }
 
 export function filterAllowedSignals(signals) {
