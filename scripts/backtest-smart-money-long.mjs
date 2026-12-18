@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { getLbankFuturesUniverse, isCryptoPerpetualSymbol } from "../src/lbank-futures-market-data.js";
+import { isCryptoPerpetualSymbol } from "../src/lbank-futures-market-data.js";
 import { analyzeSmartMoneyLong, classifySmartMoneyTrend } from "../src/smart-money-long.js";
 
 const BASE="https://openapi.lbank.com";
@@ -72,7 +72,7 @@ function runSymbol(symbol,data,windowStart,windowEnd) {
     diagnostics.barsChecked++;
     const btcTrend=classifySmartMoneyTrend(closedBtc);
     if(btcTrend==="BEARISH") diagnostics.blockedByBtc++;
-    const result=analyzeSmartMoneyLong({symbol,fourHour:closed4h,daily:closed1d,fifteenMin:m15.slice(0,i+1),bitcoinTrend:btcTrend});
+    const result=analyzeSmartMoneyLong({symbol,fourHour:closed4h,daily:closed1d,fifteenMin:m15.slice(Math.max(0,i-159),i+1),bitcoinTrend:btcTrend});
     if(!result.signal) continue;
     const next=m15[i+1], entry=next.open, stop=result.signal.stop, risk=entry-stop, riskPct=risk/entry;
     if(!(risk>0)||riskPct<0.0015||riskPct>0.06){diagnostics.skippedOpen++;continue;}
@@ -101,27 +101,40 @@ function runSymbol(symbol,data,windowStart,windowEnd) {
 const now=Date.now(),endTime=Math.floor(now/INTERVALS["15m"])*INTERVALS["15m"]-1;
 const windowStart=endTime-DAYS*86400000,historyStart=endTime-WARMUP_DAYS*86400000;
 console.log("Loading current top-10 crypto perpetual universe from LBank...");
-const universe=await getLbankFuturesUniverse();
-const symbols=universe.filter(x=>isCryptoPerpetualSymbol(x.symbol)).slice(0,10).map(x=>x.symbol);
-if(!symbols.length) throw new Error("No eligible top-volume USDT perpetual symbols.");
+const [tickerPayload,symbolPayload]=await Promise.all([
+  post("/api/v3/market/tickers-full",{}),
+  post("/api/v3/market/symbols",{})
+]);
+const tickers=tickerPayload?.data?.list, contracts=symbolPayload?.data?.list;
+if(!Array.isArray(tickers)||!Array.isArray(contracts)) throw new Error("LBank returned an invalid futures universe.");
+const active=new Set(contracts.filter(x=>String(x?.category||"linear").toLowerCase()==="linear"&&Number(x?.state)===1&&String(x?.status||"online").toLowerCase()==="online").map(x=>String(x?.symbol||"").toUpperCase()));
+// Backtest all currently listed crypto perpetuals; deliberately no turnover/liquidity cutoff.
+const symbols=[...new Set(tickers.map(x=>String(x?.s??x?.symbol??"").toUpperCase()).filter(s=>active.has(s)&&isCryptoPerpetualSymbol(s)))].sort();
+if(!symbols.length) throw new Error("No eligible active crypto USDT perpetual symbols.");
 const all=[...new Set([...symbols,"BTCUSDT"])];
 const results=[];
 for(const symbol of all) {
   console.log(`Downloading ${symbol} candles...`);
-  const [m15,h4,d1]=await Promise.all([
-    fetchCandles(symbol,"15m",historyStart,endTime),
-    fetchCandles(symbol,"4h",historyStart,endTime),
-    fetchCandles(symbol,"1d",historyStart,endTime)
-  ]);
-  if(m15.length<80||h4.length<30||d1.length<20)
-    throw new Error(`Insufficient history for ${symbol}: 15m=${m15.length}, 4h=${h4.length}, 1d=${d1.length}`);
-  await fs.mkdir(path.join(OUT,"data"),{recursive:true});
-  await fs.writeFile(path.join(OUT,"data",`${symbol}.json`),JSON.stringify({m15,h4,d1},null,2)+"\n");
-  results.push({symbol,m15,h4,d1});
+  try {
+    const [m15,h4,d1]=await Promise.all([
+      fetchCandles(symbol,"15m",historyStart,endTime),
+      fetchCandles(symbol,"4h",historyStart,endTime),
+      fetchCandles(symbol,"1d",historyStart,endTime)
+    ]);
+    if(m15.length<80||h4.length<30||d1.length<20) {
+      skipped.push({symbol,reason:"insufficient_history",counts:{m15:m15.length,h4:h4.length,d1:d1.length}});
+      continue;
+    }
+    await fs.mkdir(path.join(OUT,"data"),{recursive:true});
+    await fs.writeFile(path.join(OUT,"data",`${symbol}.json`),JSON.stringify({m15,h4,d1})+"\n");
+    results.push({symbol,m15,h4,d1});
+  } catch(error) {
+    skipped.push({symbol,reason:String(error?.message||error)});
+  }
 }
 const btc=results.find(x=>x.symbol==="BTCUSDT");
 if(!btc) throw new Error("BTCUSDT history is required for market-risk filtering.");
-const reports=[],allTrades=[];
+const reports=[],allTrades=[],skipped=[];
 for(const symbol of symbols) {
   const d=results.find(x=>x.symbol===symbol);
   const result=runSymbol(symbol,{...d,btc4h:btc.h4},windowStart,endTime);
@@ -131,7 +144,7 @@ for(const symbol of symbols) {
 const report={
   strategy:"Smart Money Long experimental",
   source:"LBank linear perpetual Mark Price candles",
-  universe:{selection:"Top 10 eligible crypto USDT perpetuals by 24h quote turnover at test time",symbols},
+  universe:{selection:"All active eligible crypto USDT perpetuals; no 24h turnover/liquidity filter",symbols:results.filter(x=>x.symbol!=="BTCUSDT").map(x=>x.symbol),skipped},
   window:{start:new Date(windowStart).toISOString(),end:new Date(endTime).toISOString(),days:DAYS},
   assumptions:{execution:"next 15m candle open after fully closed retest candle",stop:"below liquidity-sweep low plus 0.2 ATR buffer",
     target:"2R full exit",sameBar:"stop first",btcFilter:"block if confirmed BTC 4H structure is bearish",
@@ -139,14 +152,14 @@ const report={
     derivatives:"Historical open-interest series is not available from the public LBank endpoints used; OI confirmation excluded from scoring. Funding history is also excluded from scoring until aligned historical OI is available.",
     overlap:"one open trade per symbol; next setup only after prior trade closes",
     note:"Only closed candles are used. Higher-timeframe candles are included only after their close. This is a historical simulation, not an execution guarantee."},
-  aggregate:tradeSummary(allTrades),perSymbol:reports,trades:allTrades
+  aggregate:tradeSummary(allTrades.sort((a,b)=>a.exitTime.localeCompare(b.exitTime))),perSymbol:reports,skipped,trades:allTrades
 };
 await fs.mkdir(OUT,{recursive:true});
 await fs.writeFile(path.join(OUT,"report.json"),JSON.stringify(report,null,2)+"\n");
 await fs.writeFile(path.join(OUT,"report.md"),[
  "# Smart Money Long — 30-day backtest","",
  `Window: ${report.window.start} → ${report.window.end}`,"",
- `Symbols: ${symbols.join(", ")}`,"",
+ `Symbols tested: ${symbols.length} | ${symbols.join(", ")}`,"",
  `Signals: ${report.aggregate.signals} | Closed: ${report.aggregate.closed} | Win rate: ${report.aggregate.winRatePct??"n/a"}% | Net R: ${report.aggregate.netR} | PF: ${report.aggregate.profitFactor??"n/a"} | Max DD: ${report.aggregate.maxDrawdownR}R`,"",
  "| Symbol | Trades | Win rate | Net R | PF | Max DD R |","|---|---:|---:|---:|---:|---:|",
  ...reports.map(r=>`| ${r.symbol} | ${r.closed} | ${r.winRatePct??"n/a"}% | ${r.netR} | ${r.profitFactor??"n/a"} | ${r.maxDrawdownR} |`),"",
