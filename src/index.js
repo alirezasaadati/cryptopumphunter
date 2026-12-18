@@ -3151,8 +3151,16 @@ async function runPriceActionEngineScan(env) {
       if (!item?.analysis) continue;
       analyzed++;
       const signal = item.analysis.signals?.[0];
-      // BTC trend alerts are informational only and never gate Price Action signals.
-      if (!signal) continue;
+      // Temporary hard block: do not publish Price Action LONG signals until their setup is repaired.
+      // BTC trend alerts are informational only and never gate eligible SHORT signals.
+      if (!signal || signal.side !== "SHORT") {
+        if (signal?.side === "LONG") {
+          console.log("PRICE_ACTION_LONG_SUPPRESSED", JSON.stringify({
+            symbol: signal.symbol, strategyId: signal.strategyId, score: signal.score
+          }));
+        }
+        continue;
+      }
       generated++;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
