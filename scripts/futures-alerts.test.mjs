@@ -156,18 +156,14 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("Price Action scan allows both directions but rejects malformed levels", async () => {
+test("global signal policy blocks all LONG publication while preserving SHORT", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/signal-direction-policy.js", import.meta.url), "utf8");
-  const scanStart = source.indexOf("async function runPriceActionEngineScan");
-  const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
-  assert.ok(scanStart >= 0 && scanEnd > scanStart, "Price Action scan function must exist");
-  const scan = source.slice(scanStart, scanEnd);
-  assert.match(scan, /\["LONG", "SHORT"\]\.includes\(signal\.side\)/);
-  assert.match(scan, /isValidFuturesSignalLevels\(publishable\)/);
-  assert.doesNotMatch(scan, /PRICE_ACTION_LONG_SUPPRESSED/);
-  assert.doesNotMatch(scan, /signal\.side !== "SHORT"/);
-  assert.match(policy, /signal\?\.side === "LONG" \|\| signal\?\.side === "SHORT"/);
+  assert.match(policy, /return signal\?\.side === "SHORT"/);
+  assert.doesNotMatch(policy, /side === "LONG"/);
+  assert.match(source, /candidates = filterAllowedSignals\(candidates\)/);
+  assert.match(source, /signals = filterAllowedSignals\(signals\)/);
+  assert.match(source, /if \(!isAllowedSignalDirection\(signal\)\) throw new Error/);
 });
 
 test("Price Action LONG display adjustment keeps targets above the displayed entry", async () => {
