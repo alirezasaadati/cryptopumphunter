@@ -99,13 +99,14 @@ function findBullishFvg(candles, afterIndex) {
 }
 
 function findFvgRetest(candles, fvg) {
-  for(let i=fvg.index+1;i<candles.length;i++) {
-    const c=candles[i];
-    const touched=c.low<=fvg.high && c.high>=fvg.low;
-    if(touched && isBull(c) && c.close>fvg.low)
-      return {index:i,time:c.time,entry:c.close,low:c.low,volume:c.volume};
-  }
-  return null;
+  // Emit only on the currently closed candle; old retests must not be replayed.
+  const i=candles.length-1;
+  if(i<=fvg.index) return null;
+  const c=candles[i];
+  const touched=c.low<=fvg.high && c.high>=fvg.low;
+  return touched && isBull(c) && c.close>fvg.low
+    ? {index:i,time:c.time,entry:c.close,low:c.low,volume:c.volume}
+    : null;
 }
 
 function averageVolume(candles, endIndex, count=20) {
