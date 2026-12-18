@@ -39,6 +39,8 @@ test("BTC trend monitoring is isolated from signal eligibility and both engines"
   assert.doesNotMatch(alertFunction, /btc-4h-signal-direction|allowedSide|previousAllowedSide|LOCKED/);
   assert.match(dispatcher, /Trend alerts run independently and concurrently/);
   assert.match(dispatcher, /runPriceActionEngineScan\(env\)[\s\S]*runGoldEngineScan\(env\)/);
-  assert.match(paScan, /if \(!signal \|\| signal\.side !== "SHORT"\)/);\n  assert.match(paScan, /PRICE_ACTION_LONG_SUPPRESSED/);
+  assert.match(paScan, /\["LONG", "SHORT"\]\.includes\(signal\.side\)/);
+  assert.match(paScan, /isValidFuturesSignalLevels\(publishable\)/);
+  assert.doesNotMatch(paScan, /PRICE_ACTION_LONG_SUPPRESSED/);
   assert.doesNotMatch(paScan, /notifyBitcoinTrendChange|getBitcoinSignalDirection|btcSignalDirection/);
 });
