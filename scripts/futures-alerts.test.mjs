@@ -8,6 +8,7 @@ import {
   formatFuturesSignalAlert,
   displayEntryPrice,
   displayedSignalEntry,
+  displayedSignalTarget,
   displayedSignalStop
 } from "../src/futures-alerts.js";
 
@@ -168,14 +169,18 @@ test("Price Action LONG signals are suppressed while SHORT signals remain eligib
   assert.match(policy, /signal\?\.side === "SHORT"/);
 });
 
-test("Price Action published formatter applies LONG and SHORT display adjustments", async () => {
+test("Price Action LONG display adjustment keeps targets above the displayed entry", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.ok(source.includes("price(displayedSignalEntry(signal))"));
+  assert.ok(source.includes("price(displayedSignalTarget(signal, signal.target1))"));
   assert.ok(source.includes("price(displayedSignalStop(signal))"));
   const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
   assert.equal(displayedSignalEntry(long), 102);
+  assert.equal(displayedSignalTarget(long, 110), 112.2);
   assert.equal(displayedSignalStop(long), 96.9);
   assert.equal(displayedSignalEntry(short), 100);
+  assert.equal(displayedSignalTarget(short, 90), 90);
   assert.equal(displayedSignalStop(short), 107.1);
+  assert.ok(displayedSignalTarget(long, 110) > displayedSignalEntry(long));
 });
