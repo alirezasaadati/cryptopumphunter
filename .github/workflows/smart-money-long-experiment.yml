@@ -1,0 +1,29 @@
+name: Smart Money Long experiment checks
+
+on:
+  push:
+    branches: [experiment/smart-money-long]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  isolated-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/smart-money-long
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install --no-audit --no-fund
+      - name: Run isolated Smart Money Long tests
+        run: node --test scripts/smart-money-long.test.mjs
+      - name: Run complete regression suite
+        run: npm test
+      - name: Worker dry-run build only
+        run: npx wrangler deploy --dry-run --outdir /tmp/smart-money-long-dry-run
