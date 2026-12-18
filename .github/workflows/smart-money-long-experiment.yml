@@ -27,3 +27,10 @@ jobs:
         run: npm test
       - name: Worker dry-run build only
         run: npx wrangler deploy --dry-run --outdir /tmp/smart-money-long-dry-run
+      - name: Run 30-day historical backtest
+        run: node scripts/backtest-smart-money-long.mjs
+      - name: Upload backtest report and raw data
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-money-long-30d-backtest
+          path: artifacts/smart-money-long-backtest/
