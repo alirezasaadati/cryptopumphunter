@@ -62,15 +62,14 @@ const isBull = c => c.close>c.open;
 
 function findLiquiditySweep(candles) {
   const start=Math.max(5,candles.length-SMART_MONEY_LONG_CONFIG.SWEEP_LOOKBACK);
+  // Calculate confirmed pivots once, then use only levels known before each sweep.
+  const confirmedLows=findConfirmedPivots(candles).lows;
   for(let i=candles.length-3;i>=start;i--) {
-    // Only pivots confirmed before the sweep candle are eligible.
-    const prior=findConfirmedPivots(candles.slice(0,i-SMART_MONEY_LONG_CONFIG.PIVOT_RIGHT));
-    const support=prior.lows.at(-1);
-    if(!support || support.index>=i-2) continue;
+    const support=[...confirmedLows].reverse().find(p=>p.confirmedAt<i);
+    if(!support) continue;
     const c=candles[i];
-    if(c.low<support.price && c.close>support.price) {
+    if(c.low<support.price && c.close>support.price)
       return {index:i,level:support.price,low:c.low,time:c.time};
-    }
   }
   return null;
 }
