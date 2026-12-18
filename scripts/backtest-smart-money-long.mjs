@@ -60,7 +60,7 @@ function tradeSummary(trades) {
 }
 
 function runSymbol(symbol,data,windowStart,windowEnd) {
-  const {m15,h4,d1,btc4h}=data, trades=[], diagnostics={barsChecked:0,signals:0,blockedByBtc:0,skippedOpen:0};
+  const {m15,h4,d1,btc4h}=data, trades=[], diagnostics={barsChecked:0,signals:0,blockedByBtc:0,skippedOpen:0, rejectionReasons:{}};
   let nextAllowedTime=0;
   for(let i=0;i<m15.length-1;i++) {
     const bar=m15[i], closedAt=bar.time+INTERVALS["15m"];
@@ -73,7 +73,7 @@ function runSymbol(symbol,data,windowStart,windowEnd) {
     const btcTrend=classifySmartMoneyTrend(closedBtc);
     if(btcTrend==="BEARISH") diagnostics.blockedByBtc++;
     const result=analyzeSmartMoneyLong({symbol,fourHour:closed4h,daily:closed1d,fifteenMin:m15.slice(Math.max(0,i-159),i+1),bitcoinTrend:btcTrend});
-    if(!result.signal) continue;
+    if(!result.signal) { const reason=result.diagnostics?.[0]||"unknown"; diagnostics.rejectionReasons[reason]=(diagnostics.rejectionReasons[reason]||0)+1; continue; }
     const next=m15[i+1], entry=next.open, stop=result.signal.stop, risk=entry-stop, riskPct=risk/entry;
     if(!(risk>0)||riskPct<0.0015||riskPct>0.06){diagnostics.skippedOpen++;continue;}
     const target=entry+2*risk;
