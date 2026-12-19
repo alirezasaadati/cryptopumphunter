@@ -64,21 +64,6 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
       return { action: "EXPIRE", movement: activeMovement };
     }
 
-    const currentChange = (latest5.close - activeMovement.startPrice) / activeMovement.startPrice * 100;
-    const oppositeChange = activeMovement.direction === "UP" ? -currentChange : currentChange;
-    const reversalThreshold = Math.max(
-      BTC_ABNORMAL_MOVE_CONFIG.reversal.minPercent,
-      atr5 * BTC_ABNORMAL_MOVE_CONFIG.reversal.atrMultiplier
-    );
-    const lastBarChange = (latest5.close - previous5.close) / previous5.close * 100;
-    const oppositeBar = activeMovement.direction === "UP" ? -lastBarChange : lastBarChange;
-    if (oppositeChange >= reversalThreshold || oppositeBar >= reversalThreshold) {
-      return {
-        action: "REVERSED", movement: activeMovement, changePercent: currentChange,
-        currentPrice: latest5.close, windowMinutes: 5, timestamp: latest5.time + INTERVAL_MS["5m"]
-      };
-    }
-
     const confirmationDueAt = Number(activeMovement.startedAt) + 15 * 60_000;
     if (activeMovement.stage < 2 && now >= confirmationDueAt) {
       if (fifteen.length < 15) return { action: "NONE", reason: "awaiting_closed_15m_candle", movement: activeMovement };
