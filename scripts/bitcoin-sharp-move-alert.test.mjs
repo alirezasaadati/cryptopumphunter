@@ -5,80 +5,159 @@ import {
   formatBitcoinAbnormalMovementAlert
 } from "../src/bitcoin-sharp-move-alert.js";
 
-const interval = 5 * 60_000;
+const fiveMs = 5 * 60_000;
+const fifteenMs = 15 * 60_000;
 const now = 1_800_000_000_000;
 
-function makeCandles(count = 300, start = now - count * interval, closeAt = 100) {
+function makeCandles(count, interval, start, price = 100) {
   return Array.from({ length: count }, (_, i) => ({
     time: start + i * interval,
-    open: closeAt,
-    high: closeAt + 0.05,
-    low: closeAt - 0.05,
-    close: closeAt,
+    open: price,
+    high: price + 0.05,
+    low: price - 0.05,
+    close: price,
     volume: 10
   }));
 }
 
-test("detects an abnormal initial 5-minute move using a minimum and ATR threshold", () => {
-  const candles = makeCandles();
+function abnormalFiveMinuteSet() {
+  const candles = makeCandles(30, fiveMs, now - 30 * fiveMs);
   const last = candles.at(-1);
   last.open = 100;
   last.high = 101.05;
   last.low = 99.95;
   last.close = 100.9;
-  const event = evaluateBitcoinAbnormalMovement(candles, null, now);
+  return candles;
+}
+
+function activeMovement(startedAt = now - 20 * 60_000) {
+  return { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt, stage: 1 };
+}
+
+function abnormalFifteenMinuteSet(endAt = now) {
+  const candles = makeCandles(30, fifteenMs, endAt - 30 * fifteenMs);
+  const last = candles.at(-1);
+  last.open = 100;
+  last.high = 102.2;
+  last.low = 99.95;
+  last.close = 102.0;
+  return candles;
+}
+
+test("detects initial abnormality from a closed 5m LBank candle", () => {
+  const event = evaluateBitcoinAbnormalMovement(abnormalFiveMinuteSet(), [], null, now);
   assert.equal(event.action, "INITIAL");
   assert.equal(event.windowMinutes, 5);
   assert.equal(event.movement.direction, "UP");
-  assert.match(formatBitcoinAbnormalMovementAlert(event), /هشدار اولیه/);
-  assert.match(formatBitcoinAbnormalMovementAlert(event), /هنوز تأیید نشده/);
+  const message = formatBitcoinAbnormalMovementAlert(event);
+  assert.match(message, /هشدار اولیه/);
+  assert.match(message, /۵ دقیقه/);
 });
 
-test("confirms the same movement after 15 minutes of continuation", () => {
-  const candles = makeCandles();
-  for (const candle of candles.slice(-3)) {
-    candle.open = 100;
-    candle.high = 102.25;
-    candle.low = 99.95;
-    candle.close = 102.2;
-  }
-  const startedAt = now - 20 * 60_000;
-  const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt, stage: 1 };
-  const event = evaluateBitcoinAbnormalMovement(candles, active, now + 20 * 60_000);
+test("final alert requires an independently abnormal closed 15m candle after 15 minutes", () => {
+  const fifteen = abnormalFifteenMinuteSet(now);
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs), fifteen, activeMovement(), now
+  );
   assert.equal(event.action, "CONFIRMED");
   assert.equal(event.windowMinutes, 15);
-  assert.match(formatBitcoinAbnormalMovementAlert(event), /حرکت تأییدشده/);
+  assert.match(formatBitcoinAbnormalMovementAlert(event), /هشدار نهایی/);
+});
+ 
+test("15m confirmation does not depend on the 5m feed after the initial alert", () => {
+  const event = evaluateBitcoinAbnormalMovement(
+    [], abnormalFifteenMinuteSet(now), activeMovement(), now
+  );
+  assert.equal(event.action, "CONFIRMED");
 });
 
-test("critical alert requires an already confirmed movement and one-hour continuation", () => {
-  const candles = makeCandles();
-  for (const candle of candles.slice(-12)) {
+test("does not reject an active movement using stale 15m candles", () => {
+  const startedAt = now - 90 * 60_000;
+  const stale15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 45 * 60_000);
+  const event = evaluateBitcoinAbnormalMovement(
+    [], stale15, activeMovement(startedAt), now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "stale_15m_data");
+});
+
+test("does not issue an initial alert from stale 5m candles", () => {
+  const staleFive = abnormalFiveMinuteSet().map(c => ({ ...c, time: c.time - 30 * 60_000 }));
+  const event = evaluateBitcoinAbnormalMovement(staleFive, [], null, now);
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "stale_5m_data");
+});
+
+test("does not confirm merely because three 5m candles aggregate into a large move", () => {
+  const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
+  for (const candle of five.slice(-3)) {
     candle.open = 100;
-    candle.high = 103.25;
+    candle.high = 102.1;
     candle.low = 99.95;
-    candle.close = 103.2;
+    candle.close = 102;
   }
-  const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt: now - 90 * 60_000, stage: 2 };
-  const event = evaluateBitcoinAbnormalMovement(candles, active, now);
-  assert.equal(event.action, "CRITICAL");
-  assert.equal(event.windowMinutes, 60);
-  assert.match(formatBitcoinAbnormalMovementAlert(event), /هشدار بحرانی/);
+  const normal15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs);
+  const event = evaluateBitcoinAbnormalMovement(five, normal15, activeMovement(), now);
+  assert.equal(event.action, "NO_CONFIRMATION");
+  assert.equal(event.reason, "independent_15m_abnormality_not_detected");
 });
 
-test("invalidates the prior movement when price reverses materially", () => {
-  const candles = makeCandles();
-  const last = candles.at(-1);
+test("does not confirm before the 15-minute delay has elapsed", () => {
+  const startedAt = now - 10 * 60_000;
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs),
+    abnormalFifteenMinuteSet(now),
+    activeMovement(startedAt),
+    now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "movement_active");
+});
+
+test("does not reuse a 15m candle that closed before the confirmation deadline", () => {
+  const startedAt = now - 20 * 60_000;
+  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 10 * 60_000);
+  const latest = fifteen.at(-1);
+  assert.ok(latest.time + fifteenMs < startedAt + 15 * 60_000);
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs), fifteen,
+    activeMovement(startedAt), now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "awaiting_15m_candle_after_15m_delay");
+});
+
+test("waits for a closed 15m candle whose close is at or after the confirmation deadline", () => {
+  const startedAt = now - 20 * 60_000;
+  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 10 * 60_000);
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs), fifteen,
+    activeMovement(startedAt), now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "awaiting_15m_candle_after_15m_delay");
+});
+
+test("a 5m reversal does not create an extra alert stage; 15m confirmation remains independent", () => {
+  const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
+  const last = five.at(-1);
   last.open = 100;
   last.high = 100.05;
   last.low = 99.0;
   last.close = 99.1;
-  const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100, startedAt: now - 20 * 60_000, stage: 1 };
-  const event = evaluateBitcoinAbnormalMovement(candles, active, now);
-  assert.equal(event.action, "REVERSED");
-  assert.match(formatBitcoinAbnormalMovementAlert({ ...event, action: "REVERSED" }), /دیگر معتبر نیست/);
+  const event = evaluateBitcoinAbnormalMovement(
+    five, makeCandles(30, fifteenMs, now - 30 * fifteenMs), activeMovement(), now
+  );
+  assert.equal(event.action, "NO_CONFIRMATION");
+  assert.equal(event.reason, "independent_15m_abnormality_not_detected");
 });
 
-test("does not trigger on ordinary low-volatility candles", () => {
-  const event = evaluateBitcoinAbnormalMovement(makeCandles(), null, now);
+test("does not trigger on ordinary 5m candles", () => {
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs),
+    makeCandles(30, fifteenMs, now - 30 * fifteenMs),
+    null, now
+  );
   assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "normal_volatility");
 });

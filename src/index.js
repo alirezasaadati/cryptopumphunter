@@ -12,7 +12,7 @@ import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.6.0",
+  VERSION: "11.6.1",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -3209,7 +3209,10 @@ async function runBitcoinTrendAlertScan(env) {
   const stateKey = "btc-abnormal-movement:active";
   try {
     // This independent monitor only detects abnormal BTC movement; it never creates trade signals.
-    const candles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 });
+    const [fiveMinuteCandles, fifteenMinuteCandles] = await Promise.all([
+      getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 }),
+      getLbankFuturesCandles("BTCUSDT", "15m", { limit: 100 })
+    ]);
     const vipChannelId = archiveChannelId(env);
     if (!vipChannelId) {
       console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
@@ -3227,17 +3230,21 @@ async function runBitcoinTrendAlertScan(env) {
       }
     }
 
-    const event = evaluateBitcoinAbnormalMovement(candles, activeMovement, Date.now());
+    const event = evaluateBitcoinAbnormalMovement(
+      fiveMinuteCandles, fifteenMinuteCandles, activeMovement, Date.now()
+    );
     if (event.action === "NONE") {
       console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({ action: "NONE", reason: event.reason || "no_threshold" }));
       return { scanned: true, action: "NONE" };
     }
 
-    if (event.action === "EXPIRE") {
+    if (event.action === "EXPIRE" || event.action === "NO_CONFIRMATION") {
       bitcoinAbnormalMovementFallbackState = null;
       if (env.APP_KV) await env.APP_KV.delete(stateKey);
-      console.log("BTC_ABNORMAL_MOVE_STATE_EXPIRED");
-      return { scanned: true, action: "EXPIRE" };
+      console.log(event.action === "EXPIRE"
+        ? "BTC_ABNORMAL_MOVE_STATE_EXPIRED"
+        : "BTC_ABNORMAL_MOVE_NOT_CONFIRMED_ON_15M");
+      return { scanned: true, action: event.action, reason: event.reason || null };
     }
 
     const message = formatBitcoinAbnormalMovementAlert(event);
@@ -3251,14 +3258,14 @@ async function runBitcoinTrendAlertScan(env) {
       return { scanned: false, action: event.action, deliveryFailed: true };
     }
 
-    if (event.action === "REVERSED") {
+    // This flow has exactly two user-facing stages. Once the independent
+    // 15m confirmation is delivered, close the movement state so later scans
+    // cannot emit a third "reversal/status" message for the same event.
+    if (event.action === "REVERSED" || event.action === "NO_CONFIRMATION" || event.action === "CONFIRMED") {
       bitcoinAbnormalMovementFallbackState = null;
       if (env.APP_KV) await env.APP_KV.delete(stateKey);
     } else {
-      const nextState = {
-        ...event.movement,
-        stage: event.action === "INITIAL" ? 1 : event.action === "CONFIRMED" ? 2 : 3
-      };
+      const nextState = { ...event.movement, stage: 1 };
       bitcoinAbnormalMovementFallbackState = nextState;
       if (env.APP_KV) {
         await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });

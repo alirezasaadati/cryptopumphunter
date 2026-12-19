@@ -1,0 +1,33 @@
+name: BTC 5m to 15m alert regression
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "src/bitcoin-sharp-move-alert.js"
+      - "src/index.js"
+      - "scripts/bitcoin-sharp-move-alert.test.mjs"
+      - ".github/workflows/btc-alert-regression.yml"
+  push:
+    branches:
+      - experiment/btc-5m-to-15m-independent-confirmation
+    paths:
+      - "src/bitcoin-sharp-move-alert.js"
+      - "src/index.js"
+      - "scripts/bitcoin-sharp-move-alert.test.mjs"
+      - ".github/workflows/btc-alert-regression.yml"
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Check Worker syntax
+        run: npm run check
+      - name: Test BTC abnormal movement alerts
+        run: node --test scripts/bitcoin-sharp-move-alert.test.mjs
