@@ -93,6 +93,17 @@ function bearishHtfAt(executionCandle, higherCandles, htfDurationMs) {
   return index >= 0 && Number.isFinite(ema[index]) && higherCandles[index].close < ema[index];
 }
 
+function bullishHtfAt(executionCandle, higherCandles, htfDurationMs) {
+  if (higherCandles.length < EMA_PERIOD) return false;
+  const ema = calculateEma(higherCandles.map(c => c.close), EMA_PERIOD);
+  let index = -1;
+  for (let i = 0; i < higherCandles.length; i++) {
+    if (higherCandles[i].time + htfDurationMs <= executionCandle.time) index = i;
+    else break;
+  }
+  return index >= 0 && Number.isFinite(ema[index]) && higherCandles[index].close > ema[index];
+}
+
 export function findLatestGoldShortSignal({ candles, liveCandle, timeframe, now = Date.now() }) {
   const executionMinutes = INTERVAL_MINUTES[timeframe];
   if (!executionMinutes || !Array.isArray(candles) || candles.length < 220 || !liveCandle) return null;
@@ -146,6 +157,64 @@ export function findLatestGoldShortSignal({ candles, liveCandle, timeframe, now 
       candleTime: candles[confirmationIndex].time,
       patternTime: candles[first.i].time,
       reason: "HTF bearish EMA50; H-L-lower-H structure; Point-3 close break; retest rejection; entry at next candle open."
+    });
+  }
+  candidates.sort((a, b) => b.candleTime - a.candleTime);
+  return candidates[0] || null;
+}
+
+export function findLatestGoldLongSignal({ candles, liveCandle, timeframe, now = Date.now() }) {
+  const executionMinutes = INTERVAL_MINUTES[timeframe];
+  if (!executionMinutes || !Array.isArray(candles) || candles.length < 220 || !liveCandle) return null;
+  const htf = resampleHigherTimeframe(candles, executionMinutes, now);
+  if (htf.length < EMA_PERIOD) return null;
+
+  const pivots = confirmedPivots(candles);
+  const lastClosedIndex = candles.length - 1;
+  const candidates = [];
+
+  for (let k = 0; k + 2 < pivots.length; k++) {
+    const first = pivots[k], middle = pivots[k + 1], third = pivots[k + 2];
+    if (!(first.type === "L" && middle.type === "H" && third.type === "L" &&
+      third.price > first.price)) continue;
+    const knownAt = third.i + PIVOT_WIDTH;
+    if (knownAt > lastClosedIndex || !bullishHtfAt(candles[first.i], htf, executionMinutes * 4 * 60_000)) continue;
+
+    let breakIndex = -1;
+    for (let i = knownAt; i <= lastClosedIndex; i++) {
+      if (candles[i].close > middle.price) { breakIndex = i; break; }
+    }
+    if (breakIndex < 0) continue;
+
+    let confirmationIndex = -1;
+    for (let i = breakIndex + 1; i <= lastClosedIndex; i++) {
+      const candle = candles[i];
+      const touched = candle.high >= middle.price && candle.low <= middle.price;
+      const bullishClose = candle.close > candle.open && candle.close > middle.price;
+      if (touched && bullishClose) { confirmationIndex = i; break; }
+    }
+    if (confirmationIndex !== lastClosedIndex) continue;
+
+    const entry = liveCandle.open;
+    const stop = first.price;
+    const risk = entry - stop;
+    if (!(Number.isFinite(entry) && entry > 0 && Number.isFinite(risk) && risk > 0)) continue;
+    const target = entry + TARGET_R * risk;
+    candidates.push({
+      id: `gold-xaut-${timeframe}-long-${candles[confirmationIndex].time}`,
+      symbol: SYMBOL,
+      side: "LONG",
+      exchange: "LBank",
+      strategyId: "gold-htf-point1-long",
+      strategyName: "Gold HTF Point-1 Long",
+      timeframe,
+      entry,
+      stop,
+      target,
+      targetR: TARGET_R,
+      candleTime: candles[confirmationIndex].time,
+      patternTime: candles[first.i].time,
+      reason: "HTF bullish EMA50; L-H-higher-L structure; Point-3 close break; retest support; entry at next candle open."
     });
   }
   candidates.sort((a, b) => b.candleTime - a.candleTime);
@@ -221,6 +290,16 @@ export async function fetchGoldShortSignal(timeframe, options = {}) {
   const rows = await fetchLbankHistory(timeframe, now, options.fetchImpl || fetch);
   const normalized = normalizeLbankKlines(rows, timeframe, now);
   return findLatestGoldShortSignal({
+    candles: normalized.closed, liveCandle: normalized.live, timeframe, now
+  });
+}
+
+export async function fetchGoldLongSignal(timeframe, options = {}) {
+  const now = options.now ?? Date.now();
+  if (!INTERVAL_MINUTES[timeframe]) throw new Error(`Unsupported gold timeframe: ${timeframe}`);
+  const rows = await fetchLbankHistory(timeframe, now, options.fetchImpl || fetch);
+  const normalized = normalizeLbankKlines(rows, timeframe, now);
+  return findLatestGoldLongSignal({
     candles: normalized.closed, liveCandle: normalized.live, timeframe, now
   });
 }
