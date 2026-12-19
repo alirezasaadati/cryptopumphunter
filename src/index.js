@@ -6,7 +6,7 @@ import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, fetchGoldLongSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { SIGNAL_REGIME_STATE_KEY, createInitialSignalRegime, beginSignalRegimeTransition, resolveFifteenMinuteTransition, confirmHourlySignalRegime, isSignalRegimePaused } from "./signal-regime-controller.js";
-import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
+import { analyzePriceAction, getBitcoin1HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
 import { evaluateBitcoinAbnormalMovement, formatBitcoinAbnormalMovementAlert } from "./bitcoin-sharp-move-alert.js";
 import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
@@ -3246,7 +3246,7 @@ async function runBitcoinTrendAlertScan(env) {
     const now = Date.now();
     const latestClosedHour = oneHourCandles.at(-1);
     const latestHourIsFresh = latestClosedHour && now - (Number(latestClosedHour.time) + 60 * 60_000) <= 2 * 60 * 60_000;
-    const hourlyTrend = latestHourIsFresh ? getBitcoin4HTrend(oneHourCandles) : "NEUTRAL";
+    const hourlyTrend = latestHourIsFresh ? getBitcoin1HTrend(oneHourCandles) : "NEUTRAL";
 
     let regime = await readPersistedSignalRegime(env);
     if (!regime || regime.phase === "AWAITING_BASELINE") {
