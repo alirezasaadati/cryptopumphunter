@@ -7,6 +7,7 @@ import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
+import { detectBitcoinSharpMoves, formatBitcoinSharpMoveAlert } from "./bitcoin-sharp-move-alert.js";
 import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
@@ -3217,6 +3218,37 @@ async function runBitcoinTrendAlertScan(env) {
     const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
     const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
     await notifyBitcoinTrendChange(env, overallMarketTrend);
+
+    // Independent BTC volatility/risk monitor. This is a risk alert only, never a trade signal.
+    const btcFiveMinuteCandles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 160 });
+    const sharpMoves = detectBitcoinSharpMoves(btcFiveMinuteCandles);
+    const riskChatId = env.OWNER_TELEGRAM_ID;
+    for (const move of sharpMoves) {
+      const alertKey = "btc-sharp-move:" + move.direction + ":" + move.windowMinutes;
+      let alreadyAlerted = false;
+      if (env.APP_KV && riskChatId) {
+        try { alreadyAlerted = Boolean(await env.APP_KV.get(alertKey)); }
+        catch (error) { console.warn("BTC sharp-move alert dedupe read failed:", String(error?.message || error)); }
+      }
+      if (alreadyAlerted) continue;
+      if (!riskChatId) {
+        console.warn("BTC_SHARP_MOVE_ALERT_SKIPPED: OWNER_TELEGRAM_ID is not configured.");
+        continue;
+      }
+      try {
+        await sendMessage(env, riskChatId, formatBitcoinSharpMoveAlert(move), null, "HTML");
+        if (env.APP_KV) {
+          try { await env.APP_KV.put(alertKey, String(Date.now()), { expirationTtl: 900 }); }
+          catch (error) { console.warn("BTC sharp-move alert dedupe write failed:", String(error?.message || error)); }
+        }
+        console.log("BTC_SHARP_MOVE_ALERT_SENT", JSON.stringify({
+          direction: move.direction, windowMinutes: move.windowMinutes,
+          changePercent: Number(move.changePercent.toFixed(2))
+        }));
+      } catch (error) {
+        console.error("BTC_SHARP_MOVE_ALERT_DELIVERY_FAILED", String(error?.message || error).slice(0, 300));
+      }
+    }
     console.log("BTC_TREND_MONITOR", JSON.stringify({
       reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
     }));
