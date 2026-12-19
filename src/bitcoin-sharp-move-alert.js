@@ -69,7 +69,7 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
   if (data.length < 20) return { action: "NONE", reason: "insufficient_history" };
   const latest = data.at(-1);
   const previous = data.at(-2);
-  const initialAtr = atrPercent(data, 14);
+  const initialAtr = atrPercent(data.slice(0, -1), 14);
   if (!Number.isFinite(initialAtr)) return { action: "NONE", reason: "insufficient_atr" };
 
   if (activeMovement) {
@@ -97,7 +97,7 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
     if (activeMovement.stage < 2) {
       const bars15 = aggregateCandles(data, 15);
       const last15 = bars15.at(-1);
-      const atr15 = atrPercent(bars15);
+      const atr15 = atrPercent(bars15.slice(0, -1), 14);
       if (last15 && atr15 !== null && last15.endTime - activeMovement.startedAt >= 15 * 60_000) {
         const change15 = (last15.close - activeMovement.startPrice) / activeMovement.startPrice * 100;
         if (directionOf(change15) === activeMovement.direction &&
@@ -113,7 +113,7 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
     if (activeMovement.stage >= 2 && activeMovement.stage < 3) {
       const bars60 = aggregateCandles(data, 60);
       const last60 = bars60.at(-1);
-      const atr60 = atrPercent(bars60);
+      const atr60 = atrPercent(bars60.slice(0, -1), 14);
       if (last60 && atr60 !== null && last60.endTime - activeMovement.startedAt >= 60 * 60_000) {
         const change60 = (last60.close - activeMovement.startPrice) / activeMovement.startPrice * 100;
         if (directionOf(change60) === activeMovement.direction &&
@@ -149,14 +149,15 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
 }
 
 export function formatBitcoinAbnormalMovementAlert(event) {
-  const up = event.movement.direction === "UP";
+  const up = event.action === "REVERSED" ? event.changePercent > 0 : event.movement.direction === "UP";
   const arrow = up ? "▲" : "▼";
   const direction = up ? "صعودی" : "نزولی";
   const pct = (event.changePercent > 0 ? "+" : "") + event.changePercent.toFixed(2) + "%";
   const stage = event.action === "INITIAL" ? "هشدار اولیه" :
     event.action === "CONFIRMED" ? "حرکت تأییدشده" :
     event.action === "CRITICAL" ? "هشدار بحرانی" : "تغییر وضعیت";
-  const title = event.action === "INITIAL" ? "حرکت غیرعادی " + direction + " بیت‌کوین شناسایی شد" :
+  const title = event.action === "REVERSED" ? "جهت حرکت تغییر کرده؛ هشدار قبلی دیگر معتبر نیست" :
+    event.action === "INITIAL" ? "حرکت غیرعادی " + direction + " بیت‌کوین شناسایی شد" :
     event.action === "CONFIRMED" ? "حرکت " + direction + " بیت‌کوین ادامه یافته و تأیید شد" :
     event.action === "CRITICAL" ? "حرکت شدید " + direction + " بیت‌کوین تأیید شد" :
     "هشدار قبلی بیت‌کوین دیگر معتبر نیست";
@@ -180,8 +181,8 @@ export function formatBitcoinAbnormalMovementAlert(event) {
   } else if (event.action === "CRITICAL") {
     lines.push("وضعیت: حرکت شدید در بازه یک‌ساعته تأیید شده است.");
     lines.push("اقدام: مدیریت ریسک معاملات باز را در اولویت قرار دهید.");
-  } else {
-    lines.push("وضعیت: جهت بازار تغییر کرده و زنجیره هشدار قبلی متوقف شده است.");
+  } else if (event.action === "REVERSED") {
+    lines.push("وضعیت: حرکت قبلی متوقف شده و جهت قیمت نسبت به شروع آن معکوس شده است.");
     lines.push("توجه: هشدار قبلی را مبنای وضعیت فعلی بازار قرار ندهید. حرکت جدید هنوز نیازمند تأیید است.");
   }
   lines.push("", "این پیام فقط هشدار مدیریت ریسک است و سیگنال ورود به معامله نیست.");
