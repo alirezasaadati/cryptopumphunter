@@ -67,7 +67,11 @@ test("critical alert requires an already confirmed movement and one-hour continu
 
 test("invalidates the prior movement when price reverses materially", () => {
   const candles = makeCandles();
-  candles.at(-1).close = 99.1;
+  const last = candles.at(-1);
+  last.open = 100;
+  last.high = 100.05;
+  last.low = 99.0;
+  last.close = 99.1;
   const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100, startedAt: now - 20 * 60_000, stage: 1 };
   const event = evaluateBitcoinAbnormalMovement(candles, active, now);
   assert.equal(event.action, "REVERSED");
