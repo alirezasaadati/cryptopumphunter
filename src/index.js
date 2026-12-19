@@ -3244,9 +3244,9 @@ async function runBitcoinTrendAlertScan(env) {
       getLbankFuturesCandles("BTCUSDT", "1h", { limit: 100 })
     ]);
     const now = Date.now();
+    const latestClosedHour = oneHourCandles.at(-1);
     const latestHourIsFresh = latestClosedHour && now - (Number(latestClosedHour.time) + 60 * 60_000) <= 2 * 60 * 60_000;
     const hourlyTrend = latestHourIsFresh ? getBitcoin4HTrend(oneHourCandles) : "NEUTRAL";
-    const latestClosedHour = oneHourCandles.at(-1);
 
     let regime = await readPersistedSignalRegime(env);
     if (!regime || regime.phase === "AWAITING_BASELINE") {
