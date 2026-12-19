@@ -55,3 +55,18 @@ test("Gold signal uses the approved Gold HTF mixed-language layout", () => {
   assert.match(message, /TP 1: <b>.*4198\.45/);
   assert.doesNotMatch(message, /TradeYar \| تریدیار|سوئینگ ترید|اسکلپ|TP 2|TP 3|LBank/);
 });
+
+
+test("Price Action preserves distinct precision for tiny-priced assets", () => {
+  const message = formatPriceActionSignalMessage({
+    symbol: "PEPEUSDT", side: "LONG", score: 90,
+    strategyId: "price-action-candlestick",
+    entry: 0.00000412, stop: 0.00000391,
+    target1: 0.00000456, target2: 0.00000483, target3: 0.00000517
+  });
+  assert.match(message, /Entry: <b>.*0\.00000412/);
+  assert.match(message, /TP 1: <b>.*0\.00000456/);
+  assert.match(message, /TP 2: <b>.*0\.00000483/);
+  assert.match(message, /TP 3: <b>.*0\.00000517/);
+  assert.match(message, /🔴 LONG|🟢 LONG/);
+});
