@@ -1,0 +1,38 @@
+name: Generate baseline snapshots
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - baseline/price-action-fixtures
+    paths:
+      - ".github/workflows/baseline-snapshots.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: baseline/price-action-fixtures
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: npm install
+      - name: Generate snapshots and run the complete test suite
+        run: UPDATE_SNAPSHOTS=1 npm test
+      - name: Upload generated snapshots
+        uses: actions/upload-artifact@v4
+        with:
+          name: baseline-snapshots
+          path: scripts/fixtures/snapshots/
+      - name: Commit snapshots to baseline branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add scripts/fixtures/snapshots/
+          git diff --cached --quiet || git commit -m "chore: generate baseline snapshots from current engine"
+          git push
