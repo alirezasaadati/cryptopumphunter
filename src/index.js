@@ -3237,77 +3237,112 @@ let bitcoinAbnormalMovementFallbackState = null;
 async function runBitcoinTrendAlertScan(env) {
   const stateKey = "btc-abnormal-movement:active";
   try {
-    // This independent monitor only detects abnormal BTC movement; it never creates trade signals.
-    const [fiveMinuteCandles, fifteenMinuteCandles] = await Promise.all([
+    if (!env.APP_KV) throw new Error("APP_KV is required for persistent signal-regime safety.");
+    const [fiveMinuteCandles, fifteenMinuteCandles, oneHourCandles] = await Promise.all([
       getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 }),
-      getLbankFuturesCandles("BTCUSDT", "15m", { limit: 100 })
+      getLbankFuturesCandles("BTCUSDT", "15m", { limit: 100 }),
+      getLbankFuturesCandles("BTCUSDT", "1h", { limit: 100 })
     ]);
-    const vipChannelId = archiveChannelId(env);
-    if (!vipChannelId) {
-      console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
-      return { scanned: true, skipped: true, reason: "VIP channel is not configured" };
-    }
+    const now = Date.now();
+    const hourlyTrend = getBitcoin4HTrend(oneHourCandles);
+    const latestClosedHour = oneHourCandles.at(-1);
 
-    let activeMovement = bitcoinAbnormalMovementFallbackState;
-    if (env.APP_KV) {
-      try {
-        const stored = await env.APP_KV.get(stateKey);
-        activeMovement = stored ? JSON.parse(stored) : null;
-      } catch (error) {
-        console.error("BTC_ABNORMAL_MOVE_STATE_READ_FAILED", String(error?.message || error).slice(0, 250));
-        return { scanned: false, error: "Could not read BTC movement state; scan skipped to avoid duplicate alerts." };
+    let regime = await readPersistedSignalRegime(env);
+    if (!regime || regime.phase === "AWAITING_BASELINE") {
+      regime = createInitialSignalRegime(hourlyTrend, now);
+      await writePersistedSignalRegime(env, regime);
+    } else if (regime.phase === "AWAITING_1H") {
+      const confirmed = confirmHourlySignalRegime(regime, hourlyTrend, latestClosedHour, now);
+      if (confirmed !== regime) {
+        regime = confirmed;
+        await writePersistedSignalRegime(env, regime);
+        console.log("SIGNAL_REGIME_DIRECTION_SWITCHED", JSON.stringify({
+          previousSide: regime.previousSide, activeSide: regime.activeSide,
+          hourlyTrend, confirmedAt: regime.confirmedAt
+        }));
       }
     }
 
+    const storedMovement = await env.APP_KV.get(stateKey);
+    const activeMovement = storedMovement ? JSON.parse(storedMovement) : null;
     const event = evaluateBitcoinAbnormalMovement(
-      fiveMinuteCandles, fifteenMinuteCandles, activeMovement, Date.now()
+      fiveMinuteCandles, fifteenMinuteCandles, activeMovement, now
     );
     if (event.action === "NONE") {
-      console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({ action: "NONE", reason: event.reason || "no_threshold" }));
-      return { scanned: true, action: "NONE" };
-    }
-
-    if (event.action === "EXPIRE" || event.action === "NO_CONFIRMATION") {
-      bitcoinAbnormalMovementFallbackState = null;
-      if (env.APP_KV) await env.APP_KV.delete(stateKey);
-      console.log(event.action === "EXPIRE"
-        ? "BTC_ABNORMAL_MOVE_STATE_EXPIRED"
-        : "BTC_ABNORMAL_MOVE_NOT_CONFIRMED_ON_15M");
-      return { scanned: true, action: event.action, reason: event.reason || null };
-    }
-
-    const message = formatBitcoinAbnormalMovementAlert(event);
-    try {
-      await sendMessage(env, vipChannelId, message, null, "HTML");
-    } catch (error) {
-      console.error("BTC_ABNORMAL_MOVE_DELIVERY_FAILED", JSON.stringify({
-        action: event.action, movementId: event.movement?.id,
-        error: String(error?.message || error).slice(0, 300)
+      console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({
+        action: "NONE", reason: event.reason || "no_threshold",
+        regimePhase: regime.phase, activeSide: regime.activeSide
       }));
-      return { scanned: false, action: event.action, deliveryFailed: true };
+      return { scanned: true, action: "NONE", regime };
     }
 
-    // This flow has exactly two user-facing stages. Once the independent
-    // 15m confirmation is delivered, close the movement state so later scans
-    // cannot emit a third "reversal/status" message for the same event.
-    if (event.action === "REVERSED" || event.action === "NO_CONFIRMATION" || event.action === "CONFIRMED") {
+    if (event.action === "INITIAL") {
+      const nextRegime = beginSignalRegimeTransition(regime, event.movement, now);
+      if (nextRegime !== regime) {
+        regime = nextRegime;
+        await writePersistedSignalRegime(env, regime);
+        console.log("SIGNAL_REGIME_PAUSED_FOR_15M", JSON.stringify({
+          previousSide: regime.previousSide, targetSide: regime.targetSide,
+          movementId: regime.movementId
+        }));
+      }
+    } else if (event.action === "NO_CONFIRMATION" || event.action === "EXPIRE") {
+      const nextRegime = resolveFifteenMinuteTransition(regime, event, now);
+      if (nextRegime !== regime) {
+        regime = nextRegime;
+        await writePersistedSignalRegime(env, regime);
+        console.log("SIGNAL_REGIME_PREVIOUS_DIRECTION_RESTORED", JSON.stringify({
+          activeSide: regime.activeSide, result: regime.lastTransitionResult
+        }));
+      }
       bitcoinAbnormalMovementFallbackState = null;
-      if (env.APP_KV) await env.APP_KV.delete(stateKey);
+      await env.APP_KV.delete(stateKey);
+      console.log(event.action === "EXPIRE" ? "BTC_ABNORMAL_MOVE_STATE_EXPIRED" : "BTC_ABNORMAL_MOVE_NOT_CONFIRMED_ON_15M");
+      return { scanned: true, action: event.action, regime };
+    }
+
+    const vipChannelId = archiveChannelId(env);
+    if (vipChannelId) {
+      const message = formatBitcoinAbnormalMovementAlert(event);
+      try {
+        await sendMessage(env, vipChannelId, message, null, "HTML");
+      } catch (error) {
+        console.error("BTC_ABNORMAL_MOVE_DELIVERY_FAILED", JSON.stringify({
+          action: event.action, movementId: event.movement?.id,
+          error: String(error?.message || error).slice(0, 300)
+        }));
+        return { scanned: false, action: event.action, deliveryFailed: true, regime };
+      }
+    } else {
+      console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
+    }
+
+    if (event.action === "CONFIRMED") {
+      const nextRegime = resolveFifteenMinuteTransition(regime, event, now);
+      if (nextRegime !== regime) {
+        regime = nextRegime;
+        await writePersistedSignalRegime(env, regime);
+        console.log("SIGNAL_REGIME_WAITING_FOR_1H_CONFIRMATION", JSON.stringify({
+          previousSide: regime.previousSide, targetSide: regime.targetSide,
+          confirmedAt: regime.confirmedAt
+        }));
+      }
+      bitcoinAbnormalMovementFallbackState = null;
+      await env.APP_KV.delete(stateKey);
     } else {
       const nextState = { ...event.movement, stage: 1 };
       bitcoinAbnormalMovementFallbackState = nextState;
-      if (env.APP_KV) {
-        await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });
-      }
+      await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });
     }
 
     console.log("BTC_ABNORMAL_MOVE_ALERT_SENT", JSON.stringify({
       action: event.action, movementId: event.movement?.id,
       direction: event.movement?.direction,
       windowMinutes: event.windowMinutes,
-      changePercent: Number(event.changePercent.toFixed(2))
+      changePercent: Number(event.changePercent.toFixed(2)),
+      regimePhase: regime.phase, activeSide: regime.activeSide
     }));
-    return { scanned: true, action: event.action, movementId: event.movement?.id };
+    return { scanned: true, action: event.action, movementId: event.movement?.id, regime };
   } catch (error) {
     const diagnostic = String(error?.message || error).slice(0, 300);
     console.error("BTC_ABNORMAL_MOVE_SCAN_FAILED", diagnostic);
@@ -3316,21 +3351,35 @@ async function runBitcoinTrendAlertScan(env) {
 }
 
 async function runAutomaticFuturesAlertScan(env) {
-  // BTC abnormal-movement monitoring runs independently and never gates either signal engine.
-  const trendAlertTask = runBitcoinTrendAlertScan(env);
-  if (SIGNAL_ISSUANCE_PAUSED) {
-    console.log("SIGNAL_ISSUANCE_PAUSED: signal engines skipped; BTC trend monitoring remains active.");
-    await trendAlertTask;
-    return { scanned: false, paused: true };
+  const trendAlert = await runBitcoinTrendAlertScan(env);
+  if (!trendAlert?.scanned) {
+    console.error("SIGNAL_ENGINES_SKIPPED: BTC regime state could not be safely updated.", trendAlert?.error || "unknown error");
+    return {
+      BTC_ABNORMAL_MOVE: trendAlert,
+      PRICE_ACTION: { scanned: false, paused: true, reason: "BTC regime controller unavailable" },
+      GOLD_ENGINE: { scanned: false, paused: true, reason: "BTC regime controller unavailable" }
+    };
+  }
+
+  const regime = await readPersistedSignalRegime(env);
+  if (isSignalRegimePaused(regime)) {
+    console.log("SIGNAL_ENGINES_PAUSED_BY_BTC_REGIME", JSON.stringify({
+      phase: regime?.phase || "MISSING", activeSide: regime?.activeSide || null,
+      targetSide: regime?.targetSide || null
+    }));
+    return {
+      BTC_ABNORMAL_MOVE: trendAlert,
+      PRICE_ACTION: { scanned: false, paused: true, reason: regime?.phase || "regime unavailable" },
+      GOLD_ENGINE: { scanned: false, paused: true, reason: regime?.phase || "regime unavailable" }
+    };
   }
 
   const results = await Promise.allSettled([
-    trendAlertTask,
-    runPriceActionEngineScan(env),
-    runGoldEngineScan(env)
+    runPriceActionEngineScan(env, regime.activeSide),
+    runGoldEngineScan(env, regime.activeSide)
   ]);
-  const labels = ["BTC_ABNORMAL_MOVE", "PRICE_ACTION", "GOLD_ENGINE"];
-  const summary = {};
+  const labels = ["PRICE_ACTION", "GOLD_ENGINE"];
+  const summary = { BTC_ABNORMAL_MOVE: trendAlert };
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
     if (result.status === "fulfilled") summary[labels[i]] = result.value;
@@ -3340,15 +3389,12 @@ async function runAutomaticFuturesAlertScan(env) {
       console.error(labels[i] + "_SCAN_FATAL", JSON.stringify({
         timestamp: new Date().toISOString(), version: CONFIG.VERSION, error: diagnostic
       }));
-      if (labels[i] !== "BTC_TREND_ALERT") {
-        await notifyOwnerScanDiagnostics(env, "🚨 " + labels[i] + " SCAN ERROR\\n\\n" + diagnostic,
-          labels[i].toLowerCase() + ":scan-diagnostic:fatal", 15 * 60);
-      }
+      await notifyOwnerScanDiagnostics(env, "🚨 " + labels[i] + " SCAN ERROR\\n\\n" + diagnostic,
+        labels[i].toLowerCase() + ":scan-diagnostic:fatal", 15 * 60);
     }
   }
   return summary;
 }
-
 async function deliverFuturesSignalAlerts(env, signals, excludeChatId = null) {
   const regime = await readPersistedSignalRegime(env);
   signals = filterAllowedSignals(signals, isSignalRegimePaused(regime) ? null : regime.activeSide);
