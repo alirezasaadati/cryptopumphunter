@@ -1,0 +1,96 @@
+{
+  "signals": [
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "SHORT",
+      "strategyId": "breakout_retest",
+      "strategyName": "شکست و پولبک",
+      "score": 90,
+      "entry": 98.6,
+      "stop": 99.072,
+      "target1": 97.89199999999998,
+      "target2": 97.56159999999997,
+      "target3": 97.18399999999997,
+      "rewardRisk": 1.5,
+      "reason": "شکست تثبیت‌شده سطح 1H طی چهار کندل اخیر، بازآزمایی بعدی سطح و بسته‌شدن 15M در جهت شکست",
+      "context": {
+        "level": 98.8,
+        "breakoutTime": 140400000,
+        "triggerTime": 179100000,
+        "oneHourStructure": "BEARISH",
+        "fourHourStructure": "UNKNOWN"
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    },
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "SHORT",
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "score": 80,
+      "entry": 98.6,
+      "stop": 100.672,
+      "target1": 95.49199999999999,
+      "target2": 94.04159999999999,
+      "target3": 92.38399999999999,
+      "rewardRisk": 1.5,
+      "reason": "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M",
+      "context": {
+        "oneHourStructure": "BEARISH",
+        "fourHourStructure": "UNKNOWN",
+        "breakoutTime": 140400000,
+        "triggerTime": 179100000
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    }
+  ],
+  "conflict": false,
+  "diagnostics": [
+    {
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 80,
+      "side": "SHORT",
+      "reason": "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
+    },
+    {
+      "strategyId": "sr_rejection",
+      "strategyName": "برگشت از حمایت/مقاومت",
+      "status": "no_setup",
+      "statusLabel": "ستاپی پیدا نشد",
+      "score": null,
+      "side": null,
+      "reason": "آخرین کندل 15M سطح حمایت/مقاومت را لمس نکرده و با بسته‌شدن از آن برگشت نکرده است."
+    },
+    {
+      "strategyId": "breakout_retest",
+      "strategyName": "شکست و پولبک",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 90,
+      "side": "SHORT",
+      "reason": "شکست تثبیت‌شده سطح 1H طی چهار کندل اخیر، بازآزمایی بعدی سطح و بسته‌شدن 15M در جهت شکست"
+    },
+    {
+      "strategyId": "candlestick",
+      "strategyName": "الگوهای کندلی",
+      "status": "no_setup",
+      "statusLabel": "ستاپی پیدا نشد",
+      "score": null,
+      "side": null,
+      "reason": "آخرین کندل 15M الگوی پوشای صعودی/نزولی یا پین‌بار معتبر ندارد."
+    }
+  ]
+}

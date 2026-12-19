@@ -1,0 +1,122 @@
+{
+  "signals": [
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "LONG",
+      "strategyId": "candlestick",
+      "strategyName": "الگوهای کندلی",
+      "score": 90,
+      "entry": 99.9,
+      "stop": 99.328,
+      "target1": 100.75800000000001,
+      "target2": 101.15840000000001,
+      "target3": 101.61600000000001,
+      "rewardRisk": 1.5,
+      "reason": "Bullish Pin Bar در مجاورت سطح ساختاری 1H",
+      "context": {
+        "pattern": "Bullish Pin Bar",
+        "level": 99.4,
+        "triggerTime": 179100000,
+        "oneHourStructure": "BULLISH",
+        "fourHourStructure": "UNKNOWN"
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    },
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "LONG",
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "score": 80,
+      "entry": 99.9,
+      "stop": 99.328,
+      "target1": 100.75800000000001,
+      "target2": 101.15840000000001,
+      "target3": 101.61600000000001,
+      "rewardRisk": 1.5,
+      "reason": "شکست صعودی تازه سقف نوسانی در 1H طی سه کندل اخیر و تأیید 15M",
+      "context": {
+        "oneHourStructure": "BULLISH",
+        "fourHourStructure": "UNKNOWN",
+        "breakoutTime": 140400000,
+        "triggerTime": 179100000
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    },
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "LONG",
+      "strategyId": "sr_rejection",
+      "strategyName": "برگشت از حمایت/مقاومت",
+      "score": 80,
+      "entry": 99.9,
+      "stop": 99.328,
+      "target1": 100.75800000000001,
+      "target2": 101.15840000000001,
+      "target3": 101.61600000000001,
+      "rewardRisk": 1.5,
+      "reason": "واکنش و سایه رد قیمت در سطح ساختاری 1H همراه با بسته‌شدن تأییدی 15M",
+      "context": {
+        "level": 99.4,
+        "triggerTime": 179100000,
+        "oneHourStructure": "BULLISH",
+        "fourHourStructure": "UNKNOWN"
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    }
+  ],
+  "conflict": false,
+  "diagnostics": [
+    {
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 80,
+      "side": "LONG",
+      "reason": "شکست صعودی تازه سقف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
+    },
+    {
+      "strategyId": "sr_rejection",
+      "strategyName": "برگشت از حمایت/مقاومت",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 80,
+      "side": "LONG",
+      "reason": "واکنش و سایه رد قیمت در سطح ساختاری 1H همراه با بسته‌شدن تأییدی 15M"
+    },
+    {
+      "strategyId": "breakout_retest",
+      "strategyName": "شکست و پولبک",
+      "status": "no_setup",
+      "statusLabel": "ستاپی پیدا نشد",
+      "score": null,
+      "side": null,
+      "reason": "شکست 1H رخ داده، اما در هشت کندل بسته‌شده 15M پس از شکست، پولبک معتبر همراه با بسته‌شدن هم‌جهت پیدا نشد."
+    },
+    {
+      "strategyId": "candlestick",
+      "strategyName": "الگوهای کندلی",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 90,
+      "side": "LONG",
+      "reason": "Bullish Pin Bar در مجاورت سطح ساختاری 1H"
+    }
+  ]
+}

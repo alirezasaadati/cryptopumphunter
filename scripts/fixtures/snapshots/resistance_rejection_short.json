@@ -1,0 +1,95 @@
+{
+  "signals": [
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "SHORT",
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "score": 80,
+      "entry": 100.1,
+      "stop": 100.672,
+      "target1": 99.24199999999999,
+      "target2": 98.84159999999999,
+      "target3": 98.38399999999999,
+      "rewardRisk": 1.5,
+      "reason": "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M",
+      "context": {
+        "oneHourStructure": "BEARISH",
+        "fourHourStructure": "UNKNOWN",
+        "breakoutTime": 140400000,
+        "triggerTime": 179100000
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    },
+    {
+      "symbol": "PF_TESTUSD",
+      "side": "SHORT",
+      "strategyId": "sr_rejection",
+      "strategyName": "برگشت از حمایت/مقاومت",
+      "score": 80,
+      "entry": 100.1,
+      "stop": 100.672,
+      "target1": 99.24199999999999,
+      "target2": 98.84159999999999,
+      "target3": 98.38399999999999,
+      "rewardRisk": 1.5,
+      "reason": "واکنش و سایه رد قیمت در سطح ساختاری 1H همراه با بسته‌شدن تأییدی 15M",
+      "context": {
+        "level": 100.6,
+        "triggerTime": 179100000,
+        "oneHourStructure": "BEARISH",
+        "fourHourStructure": "UNKNOWN"
+      },
+      "timeframes": [
+        "4h",
+        "1h",
+        "15m"
+      ],
+      "setupTime": 179100000
+    }
+  ],
+  "conflict": false,
+  "diagnostics": [
+    {
+      "strategyId": "market_structure",
+      "strategyName": "ساختار بازار",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 80,
+      "side": "SHORT",
+      "reason": "شکست نزولی تازه کف نوسانی در 1H طی سه کندل اخیر و تأیید 15M"
+    },
+    {
+      "strategyId": "sr_rejection",
+      "strategyName": "برگشت از حمایت/مقاومت",
+      "status": "accepted",
+      "statusLabel": "تأیید نهایی",
+      "score": 80,
+      "side": "SHORT",
+      "reason": "واکنش و سایه رد قیمت در سطح ساختاری 1H همراه با بسته‌شدن تأییدی 15M"
+    },
+    {
+      "strategyId": "breakout_retest",
+      "strategyName": "شکست و پولبک",
+      "status": "no_setup",
+      "statusLabel": "ستاپی پیدا نشد",
+      "score": null,
+      "side": null,
+      "reason": "شکست 1H رخ داده، اما در هشت کندل بسته‌شده 15M پس از شکست، پولبک معتبر همراه با بسته‌شدن هم‌جهت پیدا نشد."
+    },
+    {
+      "strategyId": "candlestick",
+      "strategyName": "الگوهای کندلی",
+      "status": "no_setup",
+      "statusLabel": "ستاپی پیدا نشد",
+      "score": null,
+      "side": null,
+      "reason": "آخرین کندل 15M الگوی پوشای صعودی/نزولی یا پین‌بار معتبر ندارد."
+    }
+  ]
+}
