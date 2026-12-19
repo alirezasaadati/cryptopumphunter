@@ -319,7 +319,7 @@ export function formatGoldSignalMessage(signal) {
     `تایم‌فریم: <b>${String(signal.timeframe || "—").toUpperCase()}</b>`,
     "",
     "<b>XAUT / USDT</b>",
-    "<b>🔴 SHORT</b>",
+    signal.side === "LONG" ? "<b>🟢 LONG</b>" : "<b>🔴 SHORT</b>",
     "━━━━━━━━━━━━━━━━━━",
     "",
     `Entry: <b>${isolate(price(signal.entry))}</b>`,
