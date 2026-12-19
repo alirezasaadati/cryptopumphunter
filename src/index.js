@@ -7,7 +7,7 @@ import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
 import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
 import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
-import { detectBitcoinSharpMoves, formatBitcoinSharpMoveAlert } from "./bitcoin-sharp-move-alert.js";
+import { evaluateBitcoinAbnormalMovement, formatBitcoinAbnormalMovementAlert } from "./bitcoin-sharp-move-alert.js";
 import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
@@ -3203,50 +3203,78 @@ async function runPriceActionEngineScan(env) {
   }
 }
 
-async function runBitcoinTrendAlertScan(env) {
-  try {
-    const bitcoinFourHour = await getLbankFuturesCandles("BTCUSDT", "4h");
-    const overallMarketTrend = getBitcoin4HTrend(bitcoinFourHour);
-    await notifyBitcoinTrendChange(env, overallMarketTrend);
+let bitcoinAbnormalMovementFallbackState = null;
 
-    // Independent BTC volatility/risk monitor. This is a risk alert only, never a trade signal.
-    const btcFiveMinuteCandles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 160 });
-    const sharpMoves = detectBitcoinSharpMoves(btcFiveMinuteCandles);
-    // Sharp-move risk alerts are public VIP-channel announcements, not owner DMs.
+async function runBitcoinTrendAlertScan(env) {
+  const stateKey = "btc-abnormal-movement:active";
+  try {
+    // This independent monitor only detects abnormal BTC movement; it never creates trade signals.
+    const candles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 });
     const vipChannelId = archiveChannelId(env);
-    for (const move of sharpMoves) {
-      const alertKey = "btc-sharp-move:" + move.direction + ":" + move.windowMinutes;
-      let alreadyAlerted = false;
-      if (env.APP_KV && vipChannelId) {
-        try { alreadyAlerted = Boolean(await env.APP_KV.get(alertKey)); }
-        catch (error) { console.warn("BTC sharp-move alert dedupe read failed:", String(error?.message || error)); }
-      }
-      if (alreadyAlerted) continue;
-      if (!vipChannelId) {
-        console.warn("BTC_SHARP_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
-        continue;
-      }
+    if (!vipChannelId) {
+      console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
+      return { scanned: true, skipped: true, reason: "VIP channel is not configured" };
+    }
+
+    let activeMovement = bitcoinAbnormalMovementFallbackState;
+    if (env.APP_KV) {
       try {
-        await sendMessage(env, vipChannelId, formatBitcoinSharpMoveAlert(move), null, "HTML");
-        if (env.APP_KV) {
-          try { await env.APP_KV.put(alertKey, String(Date.now()), { expirationTtl: 900 }); }
-          catch (error) { console.warn("BTC sharp-move alert dedupe write failed:", String(error?.message || error)); }
-        }
-        console.log("BTC_SHARP_MOVE_ALERT_SENT", JSON.stringify({
-          direction: move.direction, windowMinutes: move.windowMinutes,
-          changePercent: Number(move.changePercent.toFixed(2))
-        }));
+        const stored = await env.APP_KV.get(stateKey);
+        activeMovement = stored ? JSON.parse(stored) : null;
       } catch (error) {
-        console.error("BTC_SHARP_MOVE_ALERT_DELIVERY_FAILED", String(error?.message || error).slice(0, 300));
+        console.error("BTC_ABNORMAL_MOVE_STATE_READ_FAILED", String(error?.message || error).slice(0, 250));
+        return { scanned: false, error: "Could not read BTC movement state; scan skipped to avoid duplicate alerts." };
       }
     }
-    console.log("BTC_TREND_MONITOR", JSON.stringify({
-      reference: "BTCUSDT", timeframe: "4h", overallMarketTrend
+
+    const event = evaluateBitcoinAbnormalMovement(candles, activeMovement, Date.now());
+    if (event.action === "NONE") {
+      console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({ action: "NONE", reason: event.reason || "no_threshold" }));
+      return { scanned: true, action: "NONE" };
+    }
+
+    if (event.action === "EXPIRE") {
+      bitcoinAbnormalMovementFallbackState = null;
+      if (env.APP_KV) await env.APP_KV.delete(stateKey);
+      console.log("BTC_ABNORMAL_MOVE_STATE_EXPIRED");
+      return { scanned: true, action: "EXPIRE" };
+    }
+
+    const message = formatBitcoinAbnormalMovementAlert(event);
+    try {
+      await sendMessage(env, vipChannelId, message, null, "HTML");
+    } catch (error) {
+      console.error("BTC_ABNORMAL_MOVE_DELIVERY_FAILED", JSON.stringify({
+        action: event.action, movementId: event.movement?.id,
+        error: String(error?.message || error).slice(0, 300)
+      }));
+      return { scanned: false, action: event.action, deliveryFailed: true };
+    }
+
+    if (event.action === "REVERSED") {
+      bitcoinAbnormalMovementFallbackState = null;
+      if (env.APP_KV) await env.APP_KV.delete(stateKey);
+    } else {
+      const nextState = {
+        ...event.movement,
+        stage: event.action === "INITIAL" ? 1 : event.action === "CONFIRMED" ? 2 : 3
+      };
+      bitcoinAbnormalMovementFallbackState = nextState;
+      if (env.APP_KV) {
+        await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });
+      }
+    }
+
+    console.log("BTC_ABNORMAL_MOVE_ALERT_SENT", JSON.stringify({
+      action: event.action, movementId: event.movement?.id,
+      direction: event.movement?.direction,
+      windowMinutes: event.windowMinutes,
+      changePercent: Number(event.changePercent.toFixed(2))
     }));
-    return { scanned: true, overallMarketTrend };
+    return { scanned: true, action: event.action, movementId: event.movement?.id };
   } catch (error) {
     const diagnostic = String(error?.message || error).slice(0, 300);
-    console.error("BTC_TREND_ALERT_SCAN_FAILED", diagnostic);
+    console.error("BTC_ABNORMAL_MOVE_SCAN_FAILED", diagnostic);
     return { scanned: false, error: diagnostic };
   }
 }
