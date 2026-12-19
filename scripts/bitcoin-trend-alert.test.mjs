@@ -25,23 +25,23 @@ test("no alert is generated without a confirmed direction change", () => {
 
 test("BTC abnormal-move controller gates both signal engines by the persisted regime", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
-  const alertStart = source.indexOf("async function notifyBitcoinTrendChange");
-  const alertEnd = source.indexOf("\nasync function runPriceActionEngineScan", alertStart);
   const dispatcherStart = source.indexOf("async function runAutomaticFuturesAlertScan");
   const dispatcherEnd = source.indexOf("\nasync function deliverFuturesSignalAlerts", dispatcherStart);
-  const scanStart = source.indexOf("async function runPriceActionEngineScan");
-  const scanEnd = source.indexOf("async function runBitcoinTrendAlertScan", scanStart);
-  assert.ok(alertStart >= 0 && alertEnd > alertStart);
+  const scanStart = source.indexOf("async function runBitcoinTrendAlertScan");
+  const scanEnd = source.indexOf("async function runAutomaticFuturesAlertScan", scanStart);
   assert.ok(dispatcherStart >= 0 && dispatcherEnd > dispatcherStart);
-  const alertFunction = source.slice(alertStart, alertEnd);
+  assert.ok(scanStart >= 0 && scanEnd > scanStart);
   const dispatcher = source.slice(dispatcherStart, dispatcherEnd);
-  const paScan = source.slice(scanStart, scanEnd);
-  assert.doesNotMatch(alertFunction, /previousAllowedSide|LOCKED/);
+  const scan = source.slice(scanStart, scanEnd);
   assert.match(dispatcher, /runBitcoinTrendAlertScan\(env\)/);
-  assert.match(dispatcher, /Promise\.allSettled/);
-  assert.match(dispatcher, /runPriceActionEngineScan\(env\)[\s\S]*runGoldEngineScan\(env\)/);
-  assert.match(paScan, /\["LONG", "SHORT"\]\.includes\(signal\.side\)/);
-  assert.match(paScan, /isValidFuturesSignalLevels\(publishable\)/);
-  assert.doesNotMatch(paScan, /PRICE_ACTION_LONG_SUPPRESSED/);
-  assert.doesNotMatch(paScan, /notifyBitcoinTrendChange|getBitcoinSignalDirection|btcSignalDirection/);
+  assert.match(dispatcher, /isSignalRegimePaused\(regime\)/);
+  assert.match(dispatcher, /runPriceActionEngineScan\(env, regime.activeSide\)/);
+  assert.match(dispatcher, /runGoldEngineScan\(env, regime.activeSide\)/);
+  assert.match(scan, /getLbankFuturesCandles\("BTCUSDT", "5m"/);
+  assert.match(scan, /getLbankFuturesCandles\("BTCUSDT", "15m"/);
+  assert.match(scan, /getLbankFuturesCandles\("BTCUSDT", "1h"/);
+  assert.match(scan, /beginSignalRegimeTransition/);
+  assert.match(scan, /resolveFifteenMinuteTransition/);
+  assert.match(scan, /confirmHourlySignalRegime/);
+  assert.match(scan, /writePersistedSignalRegime/);
 });
