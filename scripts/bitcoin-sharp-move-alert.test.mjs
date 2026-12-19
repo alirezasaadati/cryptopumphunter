@@ -35,7 +35,13 @@ test("detects an abnormal initial 5-minute move using a minimum and ATR threshol
 });
 
 test("confirms the same movement after 15 minutes of continuation", () => {
-  const candles = makeCandles(300, now - 300 * interval, 102.2);
+  const candles = makeCandles();
+  for (const candle of candles.slice(-3)) {
+    candle.open = 100;
+    candle.high = 102.25;
+    candle.low = 99.95;
+    candle.close = 102.2;
+  }
   const startedAt = now - 20 * 60_000;
   const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt, stage: 1 };
   const event = evaluateBitcoinAbnormalMovement(candles, active, now + 20 * 60_000);
@@ -45,7 +51,13 @@ test("confirms the same movement after 15 minutes of continuation", () => {
 });
 
 test("critical alert requires an already confirmed movement and one-hour continuation", () => {
-  const candles = makeCandles(300, now - 300 * interval, 103.2);
+  const candles = makeCandles();
+  for (const candle of candles.slice(-12)) {
+    candle.open = 100;
+    candle.high = 103.25;
+    candle.low = 99.95;
+    candle.close = 103.2;
+  }
   const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt: now - 90 * 60_000, stage: 2 };
   const event = evaluateBitcoinAbnormalMovement(candles, active, now);
   assert.equal(event.action, "CRITICAL");
