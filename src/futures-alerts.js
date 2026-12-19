@@ -166,15 +166,26 @@ function formatSignalPrice(value) {
   const price = Number(value);
   if (!Number.isFinite(price)) return "—";
 
-  // Truncate the display string only; never round or alter the underlying price.
-  const decimals = price > 1000 ? 0 : price >= 1 ? 2 : price >= 0.01 ? 4 : 5;
   const expanded = expandPriceExponent(value);
   const negative = expanded.startsWith("-");
   const unsigned = negative ? expanded.slice(1) : expanded;
   const [wholePart, fractionPart = ""] = unsigned.split(".");
-  const truncated = decimals === 0 ? "" : fractionPart.slice(0, decimals).padEnd(decimals, "0");
+  let fraction = "";
+
+  if (price > 1000) {
+    fraction = "";
+  } else if (price >= 1) {
+    fraction = fractionPart.slice(0, 2).padEnd(2, "0");
+  } else if (price >= 0.01) {
+    fraction = fractionPart.slice(0, 4).padEnd(4, "0");
+  } else {
+    // Tiny-priced assets need enough precision to keep distinct levels distinct.
+    // Preserve up to 12 meaningful decimal places and remove only trailing zeroes.
+    fraction = fractionPart.slice(0, 12).replace(/0+$/, "");
+  }
+
   const whole = wholePart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return (negative ? "-" : "") + whole + (decimals ? "." + truncated : "");
+  return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 
 export { ALERT_TTL_SECONDS, formatSignalPrice as formatSignalDisplayPrice };
