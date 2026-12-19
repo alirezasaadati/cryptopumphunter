@@ -3171,7 +3171,7 @@ async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
       }
       if (!item?.analysis) continue;
       analyzed++;
-      const signal = item.analysis.signals?.[0];
+      const signal = item.analysis.signals?.find(candidate => candidate?.side === allowedSide);
       // LONG and SHORT are both eligible; malformed price geometry is never published.
       if (!signal || signal.side !== allowedSide) continue;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
@@ -3244,7 +3244,8 @@ async function runBitcoinTrendAlertScan(env) {
       getLbankFuturesCandles("BTCUSDT", "1h", { limit: 100 })
     ]);
     const now = Date.now();
-    const hourlyTrend = getBitcoin4HTrend(oneHourCandles);
+    const latestHourIsFresh = latestClosedHour && now - (Number(latestClosedHour.time) + 60 * 60_000) <= 2 * 60 * 60_000;
+    const hourlyTrend = latestHourIsFresh ? getBitcoin4HTrend(oneHourCandles) : "NEUTRAL";
     const latestClosedHour = oneHourCandles.at(-1);
 
     let regime = await readPersistedSignalRegime(env);
