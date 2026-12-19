@@ -53,12 +53,6 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
   const five = validCandles(fiveMinuteCandles, INTERVAL_MS["5m"], now);
   const fifteen = validCandles(fifteenMinuteCandles, INTERVAL_MS["15m"], now);
 
-  if (five.length < 20) return { action: "NONE", reason: "insufficient_5m_history" };
-  const latest5 = five.at(-1);
-  const previous5 = five.at(-2);
-  const atr5 = atrPercent(five.slice(0, -1), 14);
-  if (!Number.isFinite(atr5)) return { action: "NONE", reason: "insufficient_5m_atr" };
-
   if (activeMovement) {
     if (now - Number(activeMovement.startedAt || 0) > BTC_ABNORMAL_MOVE_CONFIG.maxMovementAgeMs) {
       return { action: "EXPIRE", movement: activeMovement };
@@ -66,15 +60,19 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
 
     const confirmationDueAt = Number(activeMovement.startedAt) + 15 * 60_000;
     if (activeMovement.stage < 2 && now >= confirmationDueAt) {
-      if (fifteen.length < 15) return { action: "NONE", reason: "awaiting_closed_15m_candle", movement: activeMovement };
+      // Confirmation is independent of the 5m feed: once stage 1 exists,
+      // only the closed 15m LBank series is needed for stage 2.
+      if (fifteen.length < 16) return { action: "NONE", reason: "awaiting_closed_15m_candle", movement: activeMovement };
       const latest15 = fifteen.at(-1);
       const latest15End = latest15.time + INTERVAL_MS["15m"];
-      // The confirmation candle must begin at or after the initial 5m alert.
-      // A 15m candle that was already in progress when the initial alert fired
-      // cannot independently confirm that later movement, even if it closes
-      // after the 15-minute waiting period.
+      // Require a fully post-alert 15m candle so pre-alert movement cannot
+      // be mistaken for continuation. This can add up to one extra 15m candle.
       if (latest15.time < Number(activeMovement.startedAt) || latest15End < confirmationDueAt) {
         return { action: "NONE", reason: "awaiting_15m_candle_after_15m_delay", movement: activeMovement };
+      }
+      // Never confirm or reject from an old candle after an LBank data gap.
+      if (now - latest15End > 2 * INTERVAL_MS["15m"]) {
+        return { action: "NONE", reason: "stale_15m_data", movement: activeMovement };
       }
 
       const atr15 = atrPercent(fifteen.slice(0, -1), 14);
@@ -96,6 +94,16 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
       };
     }
     return { action: "NONE", reason: "movement_active", movement: activeMovement };
+  }
+
+  if (five.length < 20) return { action: "NONE", reason: "insufficient_5m_history" };
+  const latest5 = five.at(-1);
+  const previous5 = five.at(-2);
+  const atr5 = atrPercent(five.slice(0, -1), 14);
+  if (!Number.isFinite(atr5)) return { action: "NONE", reason: "insufficient_5m_atr" };
+  // Stage 1 must be based on recent closed 5m data, not a stale API response.
+  if (now - (latest5.time + INTERVAL_MS["5m"]) > 2 * INTERVAL_MS["5m"]) {
+    return { action: "NONE", reason: "stale_5m_data" };
   }
 
   const oneBarChange = (latest5.close - previous5.close) / previous5.close * 100;
