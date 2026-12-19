@@ -35,7 +35,7 @@ test("detects an abnormal initial 5-minute move using a minimum and ATR threshol
 });
 
 test("confirms the same movement after 15 minutes of continuation", () => {
-  const candles = makeCandles(300, now - 300 * interval, 101.7);
+  const candles = makeCandles(300, now - 300 * interval, 102.2);
   const startedAt = now - 20 * 60_000;
   const active = { id: "BTC-test-UP", direction: "UP", startPrice: 100.9, startedAt, stage: 1 };
   const event = evaluateBitcoinAbnormalMovement(candles, active, now + 20 * 60_000);
