@@ -63,6 +63,30 @@ test("final alert requires an independently abnormal closed 15m candle after 15 
   assert.equal(event.windowMinutes, 15);
   assert.match(formatBitcoinAbnormalMovementAlert(event), /هشدار نهایی/);
 });
+ 
+test("15m confirmation does not depend on the 5m feed after the initial alert", () => {
+  const event = evaluateBitcoinAbnormalMovement(
+    [], abnormalFifteenMinuteSet(now), activeMovement(), now
+  );
+  assert.equal(event.action, "CONFIRMED");
+});
+
+test("does not reject an active movement using stale 15m candles", () => {
+  const startedAt = now - 90 * 60_000;
+  const stale15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 45 * 60_000);
+  const event = evaluateBitcoinAbnormalMovement(
+    [], stale15, activeMovement(startedAt), now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "stale_15m_data");
+});
+
+test("does not issue an initial alert from stale 5m candles", () => {
+  const staleFive = abnormalFiveMinuteSet().map(c => ({ ...c, time: c.time - 30 * 60_000 }));
+  const event = evaluateBitcoinAbnormalMovement(staleFive, [], null, now);
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "stale_5m_data");
+});
 
 test("does not confirm merely because three 5m candles aggregate into a large move", () => {
   const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
