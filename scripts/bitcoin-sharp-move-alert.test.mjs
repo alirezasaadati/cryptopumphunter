@@ -90,6 +90,19 @@ test("does not confirm before the 15-minute delay has elapsed", () => {
   assert.equal(event.reason, "movement_active");
 });
 
+test("does not reuse a 15m candle that closed before the confirmation deadline", () => {
+  const startedAt = now - 20 * 60_000;
+  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 10 * 60_000);
+  const latest = fifteen.at(-1);
+  assert.ok(latest.time + fifteenMs < startedAt + 15 * 60_000);
+  const event = evaluateBitcoinAbnormalMovement(
+    makeCandles(30, fiveMs, now - 30 * fiveMs), fifteen,
+    activeMovement(startedAt), now
+  );
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "awaiting_15m_candle_after_15m_delay");
+});
+
 test("waits for a closed 15m candle whose close is at or after the confirmation deadline", () => {
   const startedAt = now - 20 * 60_000;
   const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 10 * 60_000);
