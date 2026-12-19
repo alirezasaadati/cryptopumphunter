@@ -69,6 +69,14 @@ export function getBitcoin4HTrend(candles) {
   return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
 }
 
+// BTC regime switching uses independently fetched, closed 1h candles.
+// Keep the same confirmed swing-structure definition, with the 1h history requirement.
+export function getBitcoin1HTrend(candles) {
+  if (!validateCandles(candles, PA_CONFIG.MIN_CANDLES_1H)) return "NEUTRAL";
+  const direction = describeStructure(candles).direction;
+  return direction === "BULLISH" || direction === "BEARISH" ? direction : "NEUTRAL";
+}
+
 function candleDirection(c) { return c.close > c.open ? "LONG" : c.close < c.open ? "SHORT" : null; }
 function body(c) { return Math.abs(c.close-c.open); }
 function range(c) { return c.high-c.low; }
