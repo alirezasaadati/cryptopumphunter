@@ -9,10 +9,10 @@ test("Price Action and Gold are the only active signal engines", () => {
   assert.ok(source.includes('from "./gold-engine.js"'));
   assert.ok(source.includes('from "./price-action-engine.js"'));
   assert.ok(source.includes("analyzePriceAction"));
-  assert.ok(source.includes("async function runPriceActionEngineScan(env)"));
-  assert.ok(source.includes("async function runGoldEngineScan(env)"));
-  assert.ok(source.includes("runPriceActionEngineScan(env),"));
-  assert.ok(source.includes("runGoldEngineScan(env)"));
+  assert.ok(source.includes("async function runPriceActionEngineScan(env, allowedSide = "SHORT")"));
+  assert.ok(source.includes("async function runGoldEngineScan(env, allowedSide = "SHORT")"));
+  assert.ok(source.includes("runPriceActionEngineScan(env, regime.activeSide),"));
+  assert.ok(source.includes("runGoldEngineScan(env, regime.activeSide)"));
   for (const removed of ["kst-ema200", "createKstEma200Signal", "KST_EMA200_SCAN_DIAGNOSTICS",
     "runFuturesSignalScan", "runFuturesSignalsForChat", "runFuturesEntryDiagnostics"]) {
     assert.equal(source.includes(removed), false, "removed engine reference remains: " + removed);
@@ -36,10 +36,10 @@ test("Price Action uses LBank candles and has an independent scan lock", () => {
 
 test("Gold engine retains its existing source and independent publication path", () => {
   assert.ok(source.includes("global:gold-engine-scan-lock"));
-  assert.ok(source.includes("fetchGoldShortSignal(timeframe)"));
+  assert.ok(source.includes("fetchGoldSignal(timeframe)"));
   assert.ok(source.includes("formatGoldSignalMessage(signal)"));
   assert.match(gold, /TARGET_R = 2/);
-  assert.match(gold, /export async function fetchGoldShortSignal/);
+  assert.match(gold, /export async function fetchGoldShortSignal/);\n  assert.match(gold, /export async function fetchGoldLongSignal/);
   assert.match(gold, /Gold HTF Point-1 Short/);
   assert.equal(gold.includes("price-action"), false);
 });
