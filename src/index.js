@@ -2922,12 +2922,7 @@ async function runGoldEngineScan(env, allowedSide = "SHORT") {
 }
 
 export function formatPriceActionSignalMessage(signal) {
-  const price = value => {
-    const number = Number(value);
-    if (!Number.isFinite(number)) return "—";
-    const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
-    return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
-  };
+  const price = value => formatSignalDisplayPrice(value);
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
     .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
