@@ -1,5 +1,5 @@
-import { isAllowedSignalDirection, filterAllowedSignals } from "./signal-direction-policy.js";
-// Active signal engines: Price Action and Gold HTF Point-1; global delivery policy is SHORT-only.
+import { filterAllowedSignals } from "./signal-direction-policy.js";
+// Active signal engines: Price Action and Gold HTF Point-1; direction follows the persisted BTC regime.
 import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, displayedSignalEntry, displayedSignalTarget, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
