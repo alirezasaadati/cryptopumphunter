@@ -101,7 +101,8 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
       const atr15 = atrPercent(bars15.slice(0, -1), 14);
       if (last15 && atr15 !== null && last15.endTime - activeMovement.startedAt >= 15 * 60_000) {
         const change15 = (last15.close - activeMovement.startPrice) / activeMovement.startPrice * 100;
-        if (directionOf(change15) === activeMovement.direction &&
+        const candleContinues = activeMovement.direction === "UP" ? last15.close > last15.open : last15.close < last15.open;
+        if (directionOf(change15) === activeMovement.direction && candleContinues &&
             meetsMove(change15, atr15, BTC_ABNORMAL_MOVE_CONFIG.confirmed)) {
           return {
             action: "CONFIRMED", movement: activeMovement, changePercent: change15,
@@ -117,7 +118,8 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
       const atr60 = atrPercent(bars60.slice(0, -1), 14);
       if (last60 && atr60 !== null && last60.endTime - activeMovement.startedAt >= 60 * 60_000) {
         const change60 = (last60.close - activeMovement.startPrice) / activeMovement.startPrice * 100;
-        if (directionOf(change60) === activeMovement.direction &&
+        const candleContinues = activeMovement.direction === "UP" ? last60.close > last60.open : last60.close < last60.open;
+        if (directionOf(change60) === activeMovement.direction && candleContinues &&
             meetsMove(change60, atr60, BTC_ABNORMAL_MOVE_CONFIG.critical)) {
           return {
             action: "CRITICAL", movement: activeMovement, changePercent: change60,
