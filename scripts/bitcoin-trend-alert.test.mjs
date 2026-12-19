@@ -23,7 +23,7 @@ test("no alert is generated without a confirmed direction change", () => {
   assert.equal(bitcoinTrendChangeAlert(null, "BULLISH"), null);
 });
 
-test("BTC trend monitoring is isolated from signal eligibility and both engines", async () => {
+test("BTC abnormal-move controller gates both signal engines by the persisted regime", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const alertStart = source.indexOf("async function notifyBitcoinTrendChange");
   const alertEnd = source.indexOf("\nasync function runPriceActionEngineScan", alertStart);
@@ -36,7 +36,7 @@ test("BTC trend monitoring is isolated from signal eligibility and both engines"
   const alertFunction = source.slice(alertStart, alertEnd);
   const dispatcher = source.slice(dispatcherStart, dispatcherEnd);
   const paScan = source.slice(scanStart, scanEnd);
-  assert.doesNotMatch(alertFunction, /btc-4h-signal-direction|allowedSide|previousAllowedSide|LOCKED/);
+  assert.doesNotMatch(alertFunction, /previousAllowedSide|LOCKED/);
   assert.match(dispatcher, /runBitcoinTrendAlertScan\(env\)/);
   assert.match(dispatcher, /Promise\.allSettled/);
   assert.match(dispatcher, /runPriceActionEngineScan\(env\)[\s\S]*runGoldEngineScan\(env\)/);
