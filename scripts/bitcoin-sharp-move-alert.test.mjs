@@ -31,7 +31,7 @@ test("does not trigger below thresholds or with insufficient history", () => {
 
 test("alerts include shorter window detections when move is rapid", () => {
   const data = [
-    { time: now - 15 * 60_000, close: 100 },
+    { time: now - 20 * 60_000, close: 100 },
     { time: now - 5 * 60_000, close: 102 }
   ];
   assert.ok(detectBitcoinSharpMoves(data, now).some(m => m.windowMinutes === 15 && m.changePercent >= 1));
