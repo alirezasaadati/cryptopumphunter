@@ -297,8 +297,7 @@ export default {
       }
 
       if (update.callback_query) {
-        ctx.waitUntil(handleCallback(update.callback_query, env));
-        return new Response("OK");
+        ctx.waitUntil(handleCallback(update.callback_query, env));        return new Response("OK");
       }
 
       const message = update.message || update.edited_message;
@@ -597,8 +596,7 @@ async function restoreArchiveMemberEligibility(env,userId) {
     const message=String(error?.message||error);
     console.error("Archive unban failed:",message);
     return {ok:false,error:message};
-  }
-}
+  }}
 
 const LBANK_REFERRAL_URL = "https://www.lbk.pub/ref/67XF8";
 
@@ -897,8 +895,7 @@ async function showMemberList(env, ownerId, page = 0) {
     keyboard.push([{ text: "صفحه بعد ➡️", callback_data: `members:${page+1}` }]);
   }
   if (page > 0) keyboard.push([{ text: "⬅️ صفحه قبل", callback_data: `members:${page-1}` }]);
-  keyboard.push([{ text: "🏠 منوی اصلی", callback_data: "menu" }]);
-  const faDigits = value => String(value).replace(/\\d/g, digit => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
+  keyboard.push([{ text: "🏠 منوی اصلی", callback_data: "menu" }]);  const faDigits = value => String(value).replace(/\\d/g, digit => "۰۱۲۳۴۵۶۷۸۹"[Number(digit)]);
   await sendMessage(env, ownerId,
     `<b>مدیریت اعضا</b>\n\n- مدیریت اعضا | صفحه ${faDigits(page+1)}\n- اعضای فعال در این صفحه: ${faDigits(active)}\n- دسترسی لغوشده در این صفحه: ${faDigits(revoked)}`,
     { inline_keyboard: keyboard }, "HTML");
@@ -1197,8 +1194,7 @@ async function handleTelegramCommand(command, chatId, env, message) {
         "/futures - دریافت سیگنال‌های فیوچرز\n" +
         "/diagfutures - گزارش عیب‌یابی فقط‌خواندنی (مالک)\n" +
         "/close_trade <ID> - بستن رکورد پیگیری داخلی (مالک؛ پوزیشن صرافی را نمی‌بندد)\n" +
-        "/scan - اجرای اسکن دستی بازار اسپات\n" +
-        "/status - بررسی وضعیت ربات\n" +
+        "/scan - اجرای اسکن دستی بازار اسپات\n" +        "/status - بررسی وضعیت ربات\n" +
         "/help - نمایش این راهنما\n\n" +
         "اسکن‌ها فقط با درخواست دستی شما اجرا می‌شوند.",
         menuForChat(env, chatId)
@@ -1497,7 +1493,6 @@ function rsi(values, period = 14) {
   const result = 100 - 100 / (1 + avgGain / avgLoss);
   return Number.isFinite(result) ? result : null;
 }
-
 function average(values) {
   if (!values.length) return 0;
   return values.reduce((a, b) => a + b, 0) / values.length;
@@ -1797,8 +1792,7 @@ function evaluateHighRiskFuturesEntryFilters({ ticker, candles1h, candles15m, si
       closeLocation >= 0.65 && reclaimExtensionAtr <= 1.5
       ? "RECLAIM_CONFIRMED" : "TOUCHED_ZONE")
     : "NONE";
-  // Momentum and pullback are confirmations for ranking, never hard eligibility gates.
-  // Drift and EMA/ATR distance remain hard safety limits.
+  // Momentum and pullback are confirmations for ranking, never hard eligibility gates.  // Drift and EMA/ATR distance remain hard safety limits.
   return { ok: true, driftPct, emaDistanceAtr, reclaimExtensionAtr, ema9_15m, ema21_15m, atr15m,
     momentumConfirmed, pullbackConfirmed: touchedPullbackZone, fourHourOpposes,
     eqsMomentumState, eqsPullbackState, eqsMomentumStateV2, eqsPullbackStateV2 };
@@ -2098,7 +2092,6 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
     if (reservation.uncertain) throw new Error("Archive delivery is uncertain; inspect the archive before retrying.");
     return { published: reservation.published === true, duplicate: true, messageId: reservation.messageId ?? null };
   }
-
   let sent;
   try {
     sent = await sendSignalCardOrText(env, channelId, signal, messageText, null, parseMode || "HTML");
@@ -2397,8 +2390,7 @@ export class SignalDeliveryCoordinator {
             .filter(t=>t?.status==="OPEN"&&t?.symbol&&["LONG","SHORT"].includes(t?.side))
             .map(t=>[String(t.symbol).trim().toUpperCase(),t.side]));
           const seen=new Set();
-          const fresh=[];
-          const newTrades=[];
+          const fresh=[];          const newTrades=[];
           for(const signal of Array.isArray(payload.signals)?payload.signals:[]){
             if(!signal?.id||!signal?.symbol||!["LONG","SHORT"].includes(signal?.side)||!isValidFuturesSignalLevels(signal))continue;
             const symbol=String(signal.symbol).trim().toUpperCase();
@@ -2697,8 +2689,7 @@ async function reconcileSignalOutbox(env, ownerId, token, action) {
     } catch (error) {
       await sendMessage(env, ownerId, "❌ Manual confirmation failed: " + String(error?.message || error));
       return;
-    }
-  } else if (action === "retry_archive") {
+    }  } else if (action === "retry_archive") {
     if (!["SENT", "ARCHIVE_PENDING"].includes(record.status) || !record.signal || typeof record.messageText !== "string") {
       await sendMessage(env, ownerId, "❌ This record is not eligible for an archive retry.");
       return;
@@ -2997,8 +2988,7 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
     if (previousTrend === currentTrend) return false;
     const alert = bitcoinTrendChangeAlert(previousTrend, currentTrend);
     if (!alert) return false;
-    pending = { from: previousTrend, to: currentTrend, status: "pending" };
-    try {
+    pending = { from: previousTrend, to: currentTrend, status: "pending" };    try {
       await env.APP_KV.put(pendingKey, JSON.stringify(pending), { expirationTtl: 86400 });
     } catch (error) {
       console.error("BTC_TREND_PENDING_STATE_WRITE_FAILED", String(error?.message || error));
@@ -3222,21 +3212,22 @@ async function runBitcoinTrendAlertScan(env) {
     // Independent BTC volatility/risk monitor. This is a risk alert only, never a trade signal.
     const btcFiveMinuteCandles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 160 });
     const sharpMoves = detectBitcoinSharpMoves(btcFiveMinuteCandles);
-    const riskChatId = env.OWNER_TELEGRAM_ID;
+    // Sharp-move risk alerts are public VIP-channel announcements, not owner DMs.
+    const vipChannelId = archiveChannelId(env);
     for (const move of sharpMoves) {
       const alertKey = "btc-sharp-move:" + move.direction + ":" + move.windowMinutes;
       let alreadyAlerted = false;
-      if (env.APP_KV && riskChatId) {
+      if (env.APP_KV && vipChannelId) {
         try { alreadyAlerted = Boolean(await env.APP_KV.get(alertKey)); }
         catch (error) { console.warn("BTC sharp-move alert dedupe read failed:", String(error?.message || error)); }
       }
       if (alreadyAlerted) continue;
-      if (!riskChatId) {
-        console.warn("BTC_SHARP_MOVE_ALERT_SKIPPED: OWNER_TELEGRAM_ID is not configured.");
+      if (!vipChannelId) {
+        console.warn("BTC_SHARP_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
         continue;
       }
       try {
-        await sendMessage(env, riskChatId, formatBitcoinSharpMoveAlert(move), null, "HTML");
+        await sendMessage(env, vipChannelId, formatBitcoinSharpMoveAlert(move), null, "HTML");
         if (env.APP_KV) {
           try { await env.APP_KV.put(alertKey, String(Date.now()), { expirationTtl: 900 }); }
           catch (error) { console.warn("BTC sharp-move alert dedupe write failed:", String(error?.message || error)); }
@@ -3297,8 +3288,7 @@ async function runAutomaticFuturesAlertScan(env) {
 async function deliverFuturesSignalAlerts(env, signals, excludeChatId = null) {
   signals = filterAllowedSignals(signals);
   if (!Array.isArray(signals) || !signals.length) {
-    return { newSignals: 0, recipients: 0, delivered: 0, failed: 0 };
-  }
+    return { newSignals: 0, recipients: 0, delivered: 0, failed: 0 };  }
 
   // Publish each signal once, directly to the archive channel. Signal content
   // is never fanned out to private bot chats or copied from private messages.
