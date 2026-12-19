@@ -156,7 +156,7 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("global signal policy blocks all LONG publication while preserving SHORT", async () => {
+test("signal direction policy defaults to SHORT but follows an explicitly confirmed regime", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/signal-direction-policy.js", import.meta.url), "utf8");
   assert.match(policy, /return signal\?\.side === "SHORT"/);
