@@ -1,0 +1,28 @@
+name: BTC Early Warning Backtest (LBank only)
+on:
+  push:
+    branches:
+      - experiment/btc-1m-early-risk-warning
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "Historical backtest window in days"
+        required: false
+        default: "90"
+permissions:
+  contents: read
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out experimental branch
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Run isolated LBank BTC 1m backtest
+        env:
+          BTC_EARLY_BACKTEST_DAYS: ${{ github.event.inputs.days || '90' }}
+        run: node scripts/backtest-btc-early-short-risk.mjs
