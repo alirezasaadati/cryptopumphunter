@@ -3238,11 +3238,13 @@ async function runBitcoinTrendAlertScan(env) {
       return { scanned: true, action: "NONE" };
     }
 
-    if (event.action === "EXPIRE") {
+    if (event.action === "EXPIRE" || event.action === "NO_CONFIRMATION") {
       bitcoinAbnormalMovementFallbackState = null;
       if (env.APP_KV) await env.APP_KV.delete(stateKey);
-      console.log("BTC_ABNORMAL_MOVE_STATE_EXPIRED");
-      return { scanned: true, action: "EXPIRE" };
+      console.log(event.action === "EXPIRE"
+        ? "BTC_ABNORMAL_MOVE_STATE_EXPIRED"
+        : "BTC_ABNORMAL_MOVE_NOT_CONFIRMED_ON_15M");
+      return { scanned: true, action: event.action, reason: event.reason || null };
     }
 
     const message = formatBitcoinAbnormalMovementAlert(event);
