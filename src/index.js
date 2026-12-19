@@ -3258,14 +3258,14 @@ async function runBitcoinTrendAlertScan(env) {
       return { scanned: false, action: event.action, deliveryFailed: true };
     }
 
-    if (event.action === "REVERSED" || event.action === "NO_CONFIRMATION") {
+    // This flow has exactly two user-facing stages. Once the independent
+    // 15m confirmation is delivered, close the movement state so later scans
+    // cannot emit a third "reversal/status" message for the same event.
+    if (event.action === "REVERSED" || event.action === "NO_CONFIRMATION" || event.action === "CONFIRMED") {
       bitcoinAbnormalMovementFallbackState = null;
       if (env.APP_KV) await env.APP_KV.delete(stateKey);
     } else {
-      const nextState = {
-        ...event.movement,
-        stage: event.action === "INITIAL" ? 1 : event.action === "CONFIRMED" ? 2 : 3
-      };
+      const nextState = { ...event.movement, stage: 1 };
       bitcoinAbnormalMovementFallbackState = nextState;
       if (env.APP_KV) {
         await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });
