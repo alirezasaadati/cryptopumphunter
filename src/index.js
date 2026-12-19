@@ -4,7 +4,8 @@ import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertS
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
-import { fetchGoldShortSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
+import { fetchGoldShortSignal, fetchGoldLongSignal, formatGoldSignalMessage, getGoldTimeframesDue } from "./gold-engine.js";
+import { SIGNAL_REGIME_STATE_KEY, createInitialSignalRegime, beginSignalRegimeTransition, resolveFifteenMinuteTransition, confirmHourlySignalRegime, isSignalRegimePaused } from "./signal-regime-controller.js";
 import { analyzePriceAction, getBitcoin4HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
 import { evaluateBitcoinAbnormalMovement, formatBitcoinAbnormalMovementAlert } from "./bitcoin-sharp-move-alert.js";
@@ -12,7 +13,7 @@ import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.6.1",
+  VERSION: "11.7.0",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -23,7 +24,7 @@ const TELEGRAM_API = "https://api.telegram.org";
 // Signal-only operation; no exchange order endpoints or order execution.
 const SIGNAL_ISSUANCE_PAUSED = false;
 
-const ALLOWED_SIGNAL_ENGINE_IDS = new Set(["gold-htf-point1-short"]);
+const ALLOWED_SIGNAL_ENGINE_IDS = new Set(["gold-htf-point1-short", "gold-htf-point1-long"]);
 function isAuthorizedSignalEngine(signal) {
   const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
   return strategyId.startsWith("price-action-") || ALLOWED_SIGNAL_ENGINE_IDS.has(strategyId);
@@ -403,7 +404,7 @@ async function sendMessage(env, chatId, text, replyMarkup = null, parseMode = nu
 }
 
 async function sendSignalCardOrText(env, chatId, signal, messageText, replyMarkup, parseMode) {
-  if (signal && !isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction.");
+  if (signal && !["LONG", "SHORT"].includes(signal.side)) throw new Error("Unsupported signal direction.");
   // Signal alerts are intentionally delivered as text for readability and easy copying.
   return sendMessage(env, chatId, messageText, replyMarkup, parseMode);
 }
@@ -2022,7 +2023,8 @@ async function monitorOpenFuturesTrades(env, now = Date.now()) {
 }
 
 async function registerPendingFuturesSignals(env, candidates) {
-  candidates = filterAllowedSignals(candidates);
+  const regime = await readPersistedSignalRegime(env);
+  candidates = filterAllowedSignals(candidates, isSignalRegimePaused(regime) ? null : regime.activeSide);
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) throw new Error("Durable signal storage is required.");
   const stub = env.SIGNAL_DELIVERY.get(env.SIGNAL_DELIVERY.idFromName("global:active-futures-signals"));
   const response = await stub.fetch("https://signal-delivery.internal/signals/register", {
@@ -2070,6 +2072,32 @@ async function signalDeliveryRequest(env, stub, path, body) {
   return payload.result;
 }
 
+async function readPersistedSignalRegime(env) {
+  if (!env.APP_KV) return null;
+  const raw = await env.APP_KV.get(SIGNAL_REGIME_STATE_KEY);
+  if (!raw) return null;
+  try {
+    const state = JSON.parse(raw);
+    if (!state || !["ACTIVE", "AWAITING_15M", "AWAITING_1H", "AWAITING_BASELINE"].includes(state.phase)) return null;
+    return state;
+  } catch {
+    return null;
+  }
+}
+
+async function writePersistedSignalRegime(env, regime) {
+  if (!env.APP_KV) throw new Error("APP_KV is required for persistent signal-regime safety.");
+  await env.APP_KV.put(SIGNAL_REGIME_STATE_KEY, JSON.stringify(regime), { expirationTtl: 365 * 86400 });
+}
+
+async function assertSignalMatchesActiveRegime(env, signal) {
+  const regime = await readPersistedSignalRegime(env);
+  if (isSignalRegimePaused(regime)) throw new Error("Signal issuance is paused while the BTC trend regime is unresolved.");
+  if (signal?.side !== regime.activeSide) {
+    throw new Error("Signal direction does not match the confirmed BTC market regime.");
+  }
+}
+
 async function publishSignalToArchive(env, signal, messageText, parseMode = "HTML", options = {}) {
   if (SIGNAL_ISSUANCE_PAUSED) throw new Error("Signal issuance is temporarily paused by the owner.");
   if (!isAuthorizedSignalEngine(signal)) throw new Error("Unauthorized signal engine; only Price Action and Gold HTF may publish.");
@@ -2077,7 +2105,7 @@ async function publishSignalToArchive(env, signal, messageText, parseMode = "HTM
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; archive publication blocked.");
   }
-  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; archive publication blocked.");
+  await assertSignalMatchesActiveRegime(env, signal);
   if (String(signal?.strategyId || "").startsWith("price-action-") && !isValidFuturesSignalLevels(signal)) throw new Error("Invalid Price Action signal price levels; archive publication blocked.");
   const channelId = archiveChannelId(env);
   if (!channelId) throw new Error("SIGNAL_ARCHIVE_CHANNEL_ID is missing or invalid; signal was not published.");
@@ -2128,7 +2156,7 @@ async function sendAndArchiveFuturesSignal(env, chatId, signal, messageText, rep
   if (riskLabel === "HIGH_RISK" || signal?.highRisk === true || signal?.isHighRisk === true) {
     throw new Error("High-risk signals are disabled; signal delivery blocked.");
   }
-  if (!isAllowedSignalDirection(signal)) throw new Error("Unsupported signal direction; signal delivery blocked.");
+  await assertSignalMatchesActiveRegime(env, signal);
   if (!signal?.id || !signal?.symbol || !["LONG", "SHORT"].includes(signal?.side)) {
     throw new Error("Signal is missing a valid id, symbol, or direction.");
   }
@@ -2814,7 +2842,7 @@ async function notifyOwnerScanDiagnostics(env, message, throttleKey, ttlSeconds)
   }
 }
 
-async function runGoldEngineScan(env) {
+async function runGoldEngineScan(env, allowedSide = "SHORT") {
   if (SIGNAL_ISSUANCE_PAUSED) {
     console.log("GOLD_ENGINE_SKIPPED: signal issuance is paused.");
     return { scanned: false, paused: true };
@@ -2842,8 +2870,9 @@ async function runGoldEngineScan(env) {
   if (!acquire.acquired) return { scanned: false, skipped: true, reason: "gold scan already running" };
 
   try {
+    const fetchGoldSignal = allowedSide === "LONG" ? fetchGoldLongSignal : fetchGoldShortSignal;
     const results = await Promise.allSettled(timeframes.map(timeframe =>
-      fetchGoldShortSignal(timeframe)
+      fetchGoldSignal(timeframe)
     ));
     let published = 0, duplicates = 0, failed = 0;
     for (let i = 0; i < results.length; i++) {
@@ -3046,7 +3075,7 @@ async function notifyBitcoinTrendChange(env, currentTrend) {
   }
 }
 
-async function runPriceActionEngineScan(env) {
+async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
   if (SIGNAL_ISSUANCE_PAUSED) return { scanned: false, paused: true };
   const now = Date.now();
   if (!env.SIGNAL_DELIVERY || !getSignalDeliverySecret(env)) {
@@ -3144,7 +3173,7 @@ async function runPriceActionEngineScan(env) {
       analyzed++;
       const signal = item.analysis.signals?.[0];
       // LONG and SHORT are both eligible; malformed price geometry is never published.
-      if (!signal || !["LONG", "SHORT"].includes(signal.side)) continue;
+      if (!signal || signal.side !== allowedSide) continue;
       const setupTime = Number(signal.setupTime || signal.context?.triggerTime || 0);
       const publishable = {
         ...signal,
@@ -3321,7 +3350,8 @@ async function runAutomaticFuturesAlertScan(env) {
 }
 
 async function deliverFuturesSignalAlerts(env, signals, excludeChatId = null) {
-  signals = filterAllowedSignals(signals);
+  const regime = await readPersistedSignalRegime(env);
+  signals = filterAllowedSignals(signals, isSignalRegimePaused(regime) ? null : regime.activeSide);
   if (!Array.isArray(signals) || !signals.length) {
     return { newSignals: 0, recipients: 0, delivered: 0, failed: 0 };  }
 
