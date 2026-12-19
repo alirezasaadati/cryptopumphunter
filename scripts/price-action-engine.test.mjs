@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  PA_CONFIG, validateCandles, findSwings, describeStructure, analyzePriceAction, resolvePriceActionSignals
+  PA_CONFIG, validateCandles, findSwings, describeStructure, getBitcoin1HTrend, analyzePriceAction, resolvePriceActionSignals
 } from "../src/price-action-engine.js";
 
 function flatCandles(n=100, price=100, step=900000) {
@@ -287,4 +287,11 @@ test("breakout retest uses a valid recent retest even when the latest 15m candle
   ).map(c=>({...c,time:c.time+40*3600000}));
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:101.4});
   assert.ok(result.signals.some(s=>s.strategyId==="breakout_retest"&&s.side==="LONG"),JSON.stringify(result));
+});
+
+
+test("BTC regime trend is derived from independent 1h candles, not the 4h helper",()=>{
+  assert.equal(getBitcoin1HTrend(structuralCandles()),"BULLISH");
+  assert.equal(getBitcoin1HTrend(mirrorCandles(structuralCandles())),"BEARISH");
+  assert.equal(getBitcoin1HTrend(flatCandles(39,100,3600000)),"NEUTRAL");
 });

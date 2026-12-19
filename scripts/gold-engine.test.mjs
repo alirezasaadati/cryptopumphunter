@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  normalizeLbankKlines, resampleHigherTimeframe, findLatestGoldShortSignal,
+  normalizeLbankKlines, resampleHigherTimeframe, findLatestGoldShortSignal, findLatestGoldLongSignal,
   formatGoldSignalMessage, getGoldTimeframesDue
 } from "../src/gold-engine.js";
 
@@ -46,6 +46,8 @@ test("gold signal formatter uses the approved Gold HTF template and display-only
   assert.match(message, /تایم‌فریم: <b>2H<\/b>/);
   assert.match(message, /XAUT \/ USDT/);
   assert.match(message, /🔴 SHORT/);
+  const longMessage = formatGoldSignalMessage({ timeframe: "2h", side: "LONG", entry: 3500, stop: 3480, target: 3540 });
+  assert.match(longMessage, /🟢 LONG/);
   assert.match(message, /Entry: <b>.*3500\.00/);
   assert.match(message, /TP 1: <b>.*3460\.00/);
   assert.match(message, /Stop Loss: <b>.*3590\.40/);
@@ -83,6 +85,36 @@ for (const timeframe of ["2h", "4h"]) {
   });
 }
 
+function syntheticLongSetup(timeframe) {
+  const bearish = syntheticShortSetup(timeframe);
+  const mirror = candle => ({
+    ...candle,
+    open: 250 - candle.open,
+    high: 250 - candle.low,
+    low: 250 - candle.high,
+    close: 250 - candle.close
+  });
+  return {
+    candles: bearish.candles.map(mirror),
+    liveCandle: mirror(bearish.liveCandle),
+    now: bearish.now
+  };
+}
+
+for (const timeframe of ["2h", "4h"]) {
+  test(`emits the mirrored XAUT LONG setup on ${timeframe}`, () => {
+    const setup = syntheticLongSetup(timeframe);
+    const signal = findLatestGoldLongSignal({ ...setup, timeframe });
+    assert.ok(signal, "expected a confirmed Point-1 retest long signal");
+    assert.equal(signal.symbol, "XAUTUSDT");
+    assert.equal(signal.side, "LONG");
+    assert.equal(signal.strategyId, "gold-htf-point1-long");
+    assert.equal(signal.timeframe, timeframe);
+    assert.equal(signal.entry, setup.liveCandle.open);
+    assert.ok(signal.stop < signal.entry);
+    assert.equal(signal.target, signal.entry + 2 * (signal.entry - signal.stop));
+  });
+}
 test("gold engine scans only after a newly closed UTC 2H or 4H candle", () => {
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:00:00Z")), []);
   assert.deepEqual(getGoldTimeframesDue(Date.parse("2026-12-05T12:05:00Z")), ["2h", "4h"]);

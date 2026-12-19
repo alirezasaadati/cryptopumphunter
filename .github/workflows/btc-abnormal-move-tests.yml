@@ -1,4 +1,4 @@
-name: BTC abnormal-move regression tests
+name: BTC trend-regime regression tests
 
 on:
   pull_request:
@@ -6,10 +6,18 @@ on:
     paths:
       - "src/bitcoin-sharp-move-alert.js"
       - "src/index.js"
+      - "src/signal-regime-controller.js"
+      - "src/signal-direction-policy.js"
+      - "src/gold-engine.js"
       - "scripts/bitcoin-sharp-move-alert.test.mjs"
+      - "scripts/signal-regime-controller.test.mjs"
+      - "scripts/signal-direction-policy.test.mjs"
+      - "scripts/gold-engine.test.mjs"
       - ".github/workflows/btc-abnormal-move-tests.yml"
   push:
-    branches: ["experiment/btc-5m-to-15m-independent-confirmation"]
+    branches:
+      - "experiment/btc-5m-to-15m-independent-confirmation"
+      - "feature/trend-regime-signal-direction-switch"
   workflow_dispatch:
 
 jobs:

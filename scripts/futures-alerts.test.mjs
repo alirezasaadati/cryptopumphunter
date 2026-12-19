@@ -156,14 +156,14 @@ test("high-risk signals are blocked in both publication paths", async () => {
   assert.match(directPublisher, /signal\?\.isHighRisk === true/);
 });
 
-test("global signal policy blocks all LONG publication while preserving SHORT", async () => {
+test("signal direction policy defaults to SHORT but follows an explicitly confirmed regime", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   const policy = await readFile(new URL("../src/signal-direction-policy.js", import.meta.url), "utf8");
-  assert.match(policy, /return signal\?\.side === "SHORT"/);
-  assert.doesNotMatch(policy, /side === "LONG"/);
-  assert.match(source, /candidates = filterAllowedSignals\(candidates\)/);
-  assert.match(source, /signals = filterAllowedSignals\(signals\)/);
-  assert.match(source, /if \(!isAllowedSignalDirection\(signal\)\) throw new Error/);
+  assert.match(policy, /allowedSide = "SHORT"/);
+  assert.match(policy, /signal\?\.side === allowedSide/);
+  assert.match(source, /candidates = filterAllowedSignals\(candidates, isSignalRegimePaused\(regime\) \? null : regime\.activeSide\)/);
+  assert.match(source, /signals = filterAllowedSignals\(signals, isSignalRegimePaused\(regime\) \? null : regime\.activeSide\)/);
+  assert.match(source, /assertSignalMatchesActiveRegime\(env, signal\)/);
 });
 
 test("Price Action LONG display adjustment keeps targets above the displayed entry", async () => {
