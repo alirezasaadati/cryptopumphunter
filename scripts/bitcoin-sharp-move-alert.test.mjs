@@ -114,15 +114,18 @@ test("waits for a closed 15m candle whose close is at or after the confirmation 
   assert.equal(event.reason, "awaiting_15m_candle_after_15m_delay");
 });
 
-test("reverses an active movement when a closed 5m candle moves materially against it", () => {
+test("a 5m reversal does not create an extra alert stage; 15m confirmation remains independent", () => {
   const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
   const last = five.at(-1);
   last.open = 100;
   last.high = 100.05;
   last.low = 99.0;
   last.close = 99.1;
-  const event = evaluateBitcoinAbnormalMovement(five, makeCandles(30, fifteenMs, now - 30 * fifteenMs), activeMovement(), now);
-  assert.equal(event.action, "REVERSED");
+  const event = evaluateBitcoinAbnormalMovement(
+    five, makeCandles(30, fifteenMs, now - 30 * fifteenMs), activeMovement(), now
+  );
+  assert.equal(event.action, "NO_CONFIRMATION");
+  assert.equal(event.reason, "independent_15m_abnormality_not_detected");
 });
 
 test("does not trigger on ordinary 5m candles", () => {
