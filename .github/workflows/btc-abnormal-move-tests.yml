@@ -1,0 +1,28 @@
+name: BTC abnormal-move regression tests
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "src/bitcoin-sharp-move-alert.js"
+      - "src/index.js"
+      - "scripts/bitcoin-sharp-move-alert.test.mjs"
+      - ".github/workflows/btc-abnormal-move-tests.yml"
+  push:
+    branches: ["experiment/btc-5m-to-15m-independent-confirmation"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Run full test suite
+        run: npm test
