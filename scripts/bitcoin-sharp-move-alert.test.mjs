@@ -92,7 +92,7 @@ test("does not confirm before the 15-minute delay has elapsed", () => {
 
 test("waits for a closed 15m candle whose close is at or after the confirmation deadline", () => {
   const startedAt = now - 20 * 60_000;
-  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs);
+  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 10 * 60_000);
   const event = evaluateBitcoinAbnormalMovement(
     makeCandles(30, fiveMs, now - 30 * fiveMs), fifteen,
     activeMovement(startedAt), now
