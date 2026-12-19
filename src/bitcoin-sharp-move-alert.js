@@ -90,6 +90,7 @@ export function evaluateBitcoinAbnormalMovement(candles, activeMovement = null, 
         movement: activeMovement,
         changePercent: currentChange,
         currentPrice: latest.close,
+        windowMinutes: 5,
         timestamp: latest.time + 300_000
       };
     }
