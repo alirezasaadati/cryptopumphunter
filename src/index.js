@@ -12,7 +12,7 @@ import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
-  VERSION: "11.5.2",
+  VERSION: "11.6.0",
   PENDING_TTL: 604800,
   TRADE_MONITOR_STUCK_AFTER_MS: 2 * 60 * 60 * 1000
 };
@@ -3280,7 +3280,7 @@ async function runBitcoinTrendAlertScan(env) {
 }
 
 async function runAutomaticFuturesAlertScan(env) {
-  // Trend alerts run independently and concurrently; they never gate either engine.
+  // BTC abnormal-movement monitoring runs independently and never gates either signal engine.
   const trendAlertTask = runBitcoinTrendAlertScan(env);
   if (SIGNAL_ISSUANCE_PAUSED) {
     console.log("SIGNAL_ISSUANCE_PAUSED: signal engines skipped; BTC trend monitoring remains active.");
@@ -3293,7 +3293,7 @@ async function runAutomaticFuturesAlertScan(env) {
     runPriceActionEngineScan(env),
     runGoldEngineScan(env)
   ]);
-  const labels = ["BTC_TREND_ALERT", "PRICE_ACTION", "GOLD_ENGINE"];
+  const labels = ["BTC_ABNORMAL_MOVE", "PRICE_ACTION", "GOLD_ENGINE"];
   const summary = {};
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
