@@ -84,7 +84,11 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
       if (fifteen.length < 15) return { action: "NONE", reason: "awaiting_closed_15m_candle", movement: activeMovement };
       const latest15 = fifteen.at(-1);
       const latest15End = latest15.time + INTERVAL_MS["15m"];
-      if (latest15End < confirmationDueAt) {
+      // The confirmation candle must begin at or after the initial 5m alert.
+      // A 15m candle that was already in progress when the initial alert fired
+      // cannot independently confirm that later movement, even if it closes
+      // after the 15-minute waiting period.
+      if (latest15.time < Number(activeMovement.startedAt) || latest15End < confirmationDueAt) {
         return { action: "NONE", reason: "awaiting_15m_candle_after_15m_delay", movement: activeMovement };
       }
 
