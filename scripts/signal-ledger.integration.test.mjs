@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { saveIssuedSignal, updateIssuedSignal, listIssuedSignals } from "../src/signal-ledger.js";
 import { signalOutboxAction } from "../src/signal-outbox.js";
 import { createSerialExecutor } from "../src/serial-executor.js";
+import { SIGNAL_REGIME_STATE_KEY } from "../src/signal-regime-controller.js";
 import { SignalDeliveryCoordinator, sendAndArchiveFuturesSignal, deliverFuturesSignalAlerts, canManuallyConfirmOutboxDelivery } from "../src/index.js";
 
 const TEST_DELIVERY_SECRET = "unit-test-delivery-secret";
@@ -232,12 +233,16 @@ function deliveryEnvironment({ failComplete = 0, archive = false, kv = null } = 
       };
     }
   };
+  const appKv = kv || memoryKV();
+  if (!kv && appKv.data instanceof Map) {
+    appKv.data.set(SIGNAL_REGIME_STATE_KEY, JSON.stringify({ version: 1, phase: "ACTIVE", activeSide: "SHORT" }));
+  }
   return {
     env: {
       BOT_TOKEN: "test-token",
       SIGNAL_DELIVERY_AUTH_SECRET: TEST_DELIVERY_SECRET,
       SIGNAL_DELIVERY: namespace,
-      APP_KV: kv || memoryKV(),
+      APP_KV: appKv,
       ...(archive ? { SIGNAL_ARCHIVE_CHANNEL_ID: "-1001234567890" } : {})
     },
     storages
@@ -357,7 +362,12 @@ test("Worker interruption after Telegram acceptance leaves a durable SENDING rec
 
 test("KV write quota exhaustion does not block validated Worker delivery", async () => {
   const kv = {
-    async get() { throw new Error("KV daily write quota is paused"); },
+    async get(key) {
+      if (key === SIGNAL_REGIME_STATE_KEY) {
+        return JSON.stringify({ version: 1, phase: "ACTIVE", activeSide: "SHORT" });
+      }
+      throw new Error("KV daily write quota is paused");
+    },
     async put() { throw new Error("KV daily write quota is paused"); },
     async delete() { throw new Error("KV daily write quota is paused"); },
     async list() { throw new Error("KV daily write quota is paused"); }
