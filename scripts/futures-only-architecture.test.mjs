@@ -39,7 +39,8 @@ test("Gold engine retains its existing source and independent publication path",
   assert.ok(source.includes("fetchGoldSignal(timeframe)"));
   assert.ok(source.includes("formatGoldSignalMessage(signal)"));
   assert.match(gold, /TARGET_R = 2/);
-  assert.match(gold, /export async function fetchGoldShortSignal/);\n  assert.match(gold, /export async function fetchGoldLongSignal/);
+  assert.match(gold, /export async function fetchGoldShortSignal/);
+  assert.match(gold, /export async function fetchGoldLongSignal/);
   assert.match(gold, /Gold HTF Point-1/);
   assert.equal(gold.includes("price-action"), false);
 });
