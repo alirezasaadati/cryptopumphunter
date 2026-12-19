@@ -3209,7 +3209,10 @@ async function runBitcoinTrendAlertScan(env) {
   const stateKey = "btc-abnormal-movement:active";
   try {
     // This independent monitor only detects abnormal BTC movement; it never creates trade signals.
-    const candles = await getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 });
+    const [fiveMinuteCandles, fifteenMinuteCandles] = await Promise.all([
+      getLbankFuturesCandles("BTCUSDT", "5m", { limit: 300 }),
+      getLbankFuturesCandles("BTCUSDT", "15m", { limit: 100 })
+    ]);
     const vipChannelId = archiveChannelId(env);
     if (!vipChannelId) {
       console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
@@ -3227,7 +3230,9 @@ async function runBitcoinTrendAlertScan(env) {
       }
     }
 
-    const event = evaluateBitcoinAbnormalMovement(candles, activeMovement, Date.now());
+    const event = evaluateBitcoinAbnormalMovement(
+      fiveMinuteCandles, fifteenMinuteCandles, activeMovement, Date.now()
+    );
     if (event.action === "NONE") {
       console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({ action: "NONE", reason: event.reason || "no_threshold" }));
       return { scanned: true, action: "NONE" };
@@ -3251,7 +3256,7 @@ async function runBitcoinTrendAlertScan(env) {
       return { scanned: false, action: event.action, deliveryFailed: true };
     }
 
-    if (event.action === "REVERSED") {
+    if (event.action === "REVERSED" || event.action === "NO_CONFIRMATION") {
       bitcoinAbnormalMovementFallbackState = null;
       if (env.APP_KV) await env.APP_KV.delete(stateKey);
     } else {
