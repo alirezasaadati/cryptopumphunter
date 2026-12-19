@@ -44,8 +44,8 @@ test("LBank market-data adapter enforces USDT linear symbols and supported inter
 });
 
 test("scheduled signal scan runs Price Action and Gold independently", () => {
-  assert.ok(source.includes("async function runPriceActionEngineScan(env, allowedSide = "SHORT")"));
-  assert.ok(source.includes("async function runGoldEngineScan(env, allowedSide = "SHORT")"));
+  assert.ok(source.includes('async function runPriceActionEngineScan(env, allowedSide = "SHORT")'));
+  assert.ok(source.includes('async function runGoldEngineScan(env, allowedSide = "SHORT")'));
   assert.ok(source.includes("Promise.allSettled(["));
   assert.ok(source.includes("runPriceActionEngineScan(env, regime.activeSide),"));
   assert.ok(source.includes("runGoldEngineScan(env, regime.activeSide)"));
