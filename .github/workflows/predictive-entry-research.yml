@@ -20,3 +20,14 @@ jobs:
       - run: npm install
       - name: Run full test suite
         run: npm test
+      - name: Fetch 30-day 5m history for top 10 eligible futures symbols
+        run: node scripts/fetch-predictive-history.mjs --days 30 --top 10 --out /tmp/predictive-history.json
+      - name: Run predictive replay
+        run: node scripts/predictive-entry-backtest.mjs /tmp/predictive-history.json > /tmp/predictive-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: predictive-entry-backtest-results
+          path: |
+            /tmp/predictive-history.json
+            /tmp/predictive-report.json
+          if-no-files-found: error
