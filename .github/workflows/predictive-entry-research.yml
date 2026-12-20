@@ -9,9 +9,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: predictive-entry-research
+  cancel-in-progress: true
+
 jobs:
   predictive-entry-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,6 +26,7 @@ jobs:
       - name: Run full test suite
         run: npm test
       - name: Fetch 30-day 5m history for top 10 eligible futures symbols
+        timeout-minutes: 12
         run: node scripts/fetch-predictive-history.mjs --days 30 --top 10 --out /tmp/predictive-history.json
       - name: Run predictive replay
         run: node scripts/predictive-entry-backtest.mjs /tmp/predictive-history.json > /tmp/predictive-report.json
