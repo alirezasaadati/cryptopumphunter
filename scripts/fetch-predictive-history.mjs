@@ -44,6 +44,25 @@ async function getCandles(symbol, fromSeconds, toSeconds) {
   return payload.candles.map(normalizeCandle).filter(Boolean);
 }
 
+
+async function getTopKrakenPerpetualSymbols(top) {
+  const response = await fetch(`${BASE}/derivatives/api/v3/tickers`, {
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+    headers: { accept: "application/json" }
+  });
+  const body = await response.text();
+  if (!response.ok) throw new Error(`Kraken tickers HTTP ${response.status}: ${body.slice(0, 240)}`);
+  const payload = JSON.parse(body);
+  if (payload?.result !== "success" || !Array.isArray(payload?.tickers)) {
+    throw new Error("Kraken tickers endpoint returned an invalid payload");
+  }
+  return payload.tickers
+    .filter(t => t?.tag === "perpetual" && /^(PF|PI)_[A-Z0-9]+USD$/.test(String(t.symbol || "")) && t.suspended !== true)
+    .sort((a, b) => Number(b.volumeQuote ?? b.vol24h ?? 0) - Number(a.volumeQuote ?? a.vol24h ?? 0))
+    .slice(0, top)
+    .map(t => t.symbol);
+}
+
 export async function fetchSymbolHistory(symbol, { days = 30, now = Date.now() } = {}) {
   const end = Math.floor(now / INTERVAL_MS) * INTERVAL_MS - INTERVAL_MS;
   const start = Math.floor((now - days * 86_400_000) / INTERVAL_MS) * INTERVAL_MS;
@@ -100,9 +119,19 @@ const fallback = [
   "PF_XBTUSD", "PF_ETHUSD", "PF_SOLUSD", "PF_XRPUSD", "PF_DOGEUSD",
   "PF_ADAUSD", "PF_LINKUSD", "PF_AVAXUSD", "PF_LTCUSD", "PF_BCHUSD"
 ];
-const symbols = (requested
-  ? requested.split(",").map(s => s.trim().toUpperCase()).filter(Boolean)
-  : fallback).slice(0, top);
+let symbols;
+if (requested) {
+  symbols = requested.split(",").map(s => s.trim().toUpperCase()).filter(Boolean).slice(0, top);
+} else {
+  try {
+    symbols = await getTopKrakenPerpetualSymbols(top);
+    if (!symbols.length) throw new Error("Kraken returned no eligible perpetual contracts");
+    console.log(JSON.stringify({ source: "kraken-futures", selection: "top-perpetuals-by-24h-quote-volume", symbols }));
+  } catch (error) {
+    console.error("KRAKEN_UNIVERSE_FALLBACK", String(error?.message || error));
+    symbols = fallback.slice(0, top);
+  }
+}
 
 const datasets = [];
 const failures = [];
