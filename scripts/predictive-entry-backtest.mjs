@@ -3,6 +3,7 @@
 // at or before bars5m[i].time. The replay passes only bars up to index i.
 import { readFile } from "node:fs/promises";
 import { analyzePredictiveEntry } from "../src/predictive-entry-engine.js";
+import { buildPredictiveDataset } from "./build-predictive-context.mjs";
 
 function exitTrade(trade, futureBars, maxHoldingBars) {
   const side=trade.side;
@@ -31,7 +32,7 @@ export function runPredictiveBacktest({datasets,maxHoldingBars=72}) {
   const trades=[];
   for (const dataset of datasets) {
     const bars=dataset.bars5m||[];
-    const contexts=dataset.contextByBar||[];
+    const contexts=dataset.contextByBar||buildPredictiveDataset(dataset.symbol,bars).contextByBar;
     let busyUntil=-1;
     for (let i=1;i<bars.length-1;i++) {
       if (i<=busyUntil) continue;
