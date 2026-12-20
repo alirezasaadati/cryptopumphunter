@@ -44,9 +44,11 @@ function evaluateSide({side, oneHourStructure, fourHourStructure, level, fiveMin
   const touched=side==="LONG"
     ? current.low<=level*(1+tolerance)
     : current.high>=level*(1-tolerance);
-  const reclaimed=side==="LONG"
+  // A reclaim/rejection is valid only if this closed candle actually tested
+  // the decision level. A directional close alone is not a level reaction.
+  const reclaimed=touched && (side==="LONG"
     ? current.close>level && current.close>current.open && current.close>previous.high
-    : current.close<level && current.close<current.open && current.close<previous.low;
+    : current.close<level && current.close<current.open && current.close<previous.low);
   const direction=side==="LONG" ? 1 : -1;
   const buffer=Number(level)*PREDICTIVE_CONFIG.STOP_BUFFER_PCT;
   const stop=side==="LONG"
