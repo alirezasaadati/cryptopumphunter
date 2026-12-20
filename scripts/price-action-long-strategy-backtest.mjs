@@ -118,3 +118,5 @@ console.log(JSON.stringify({
   symbols: datasets.map(dataset => dataset.symbol),
   strategies: report
 }, null, 2));
+
+// Syntax-validated rerun trigger.
