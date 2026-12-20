@@ -4,11 +4,11 @@ import { analyzePredictiveEntry } from "../src/predictive-entry-engine.js";
 
 const candle=(time,open,high,low,close)=>({time,open,high,low,close});
 const longBars=[
-  candle(1,100.2,100.5,100.1,100.3),
+  candle(1,99.9,100.1,99.8,100.0),
   candle(2,100.0,100.3,99.9,100.2)
 ];
 const shortBars=[
-  candle(1,99.8,99.9,99.5,99.7),
+  candle(1,99.8,100.0,99.7,99.9),
   candle(2,100.0,100.1,99.7,99.8)
 ];
 
