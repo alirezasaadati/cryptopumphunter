@@ -66,7 +66,7 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
     if(!Number.isFinite(maxTime)||maxTime<cursor)
       throw new Error(symbol+" historical pagination did not move forward.");
     if(maxTime>=end) break;
-    cursor=maxTime+INTERVAL_MS;
+    // The endpoint caps each response at 1000 rows but keeps the newest end\n    // of the requested range. Advancing from maxTime therefore shifts the\n    // window by only one candle and repeats almost the entire page. Advance\n    // from the page minimum by the number of returned intervals instead.\n    const nextCursor=minTime+rows.length*INTERVAL_MS;\n    if(nextCursor<=cursor) throw new Error(symbol+" historical pagination cursor stalled.");\n    cursor=nextCursor;
     await sleep(150);
     if(pages>Math.ceil(days*24*60/5/1000)+2)
       throw new Error(symbol+" exceeded expected historical page count.");
