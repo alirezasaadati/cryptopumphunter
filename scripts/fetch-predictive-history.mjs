@@ -42,28 +42,32 @@ async function postKlines(symbol,startTime,limit=1000,endTime) {
 }
 
 export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
-  const end=Math.floor(now/INTERVAL_MS)*INTERVAL_MS;
+  const end=Math.floor(now/INTERVAL_MS)*INTERVAL_MS-INTERVAL_MS;
   const start=Math.floor((now-days*86_400_000)/INTERVAL_MS)*INTERVAL_MS;
-  let cursor=start;
+  let cursor=end;
   const all=new Map();
   let pages=0;
-  // Request explicit bounded time windows. This avoids relying on the exchange's
-  // implicit pagination behavior and makes each response independently verifiable.
-  while(cursor<end) {
-    const windowEnd=Math.min(end-INTERVAL_MS,cursor+(1000-1)*INTERVAL_MS);
-    const rows=await postKlines(symbol,cursor,1000,windowEnd);
+  // LBank documents endTime-only queries as backward historical pagination.
+  // Walk backward from the latest closed candle; do not rely on bounded
+  // startTime/endTime windows, which returned empty pages in the live run.
+  while(cursor>=start) {
+    const rows=await postKlines(symbol,undefined,1000,cursor);
     pages++;
-    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,from:cursor,to:windowEnd}));
-    if(!rows.length) {
-      cursor=windowEnd+INTERVAL_MS;
-      continue;
-    }
+    if(!rows.length) throw new Error(symbol+" returned an empty historical page at "+cursor+".");
+    const pageTimes=rows.map(c=>c.time).filter(t=>t>=start&&t<=end);
+    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,minTime:Math.min(...rows.map(c=>c.time)),maxTime:Math.max(...rows.map(c=>c.time)),cursor}));
     for(const candle of rows) {
-      if(candle.time>=cursor&&candle.time<=windowEnd&&candle.time+INTERVAL_MS<=now)
+      if(candle.time>=start&&candle.time<=end&&candle.time+INTERVAL_MS<=now)
         all.set(candle.time,candle);
     }
-    cursor=windowEnd+INTERVAL_MS;
+    const oldest=Math.min(...rows.map(c=>c.time));
+    if(!Number.isFinite(oldest)||oldest>=cursor+INTERVAL_MS)
+      throw new Error(symbol+" historical pagination did not move backward.");
+    if(oldest<=start) break;
+    cursor=oldest-1;
     await sleep(150);
+    if(pages>Math.ceil(days*24*60/5/1000)+2)
+      throw new Error(symbol+" exceeded expected historical page count.");
   }
   const bars5m=[...all.values()].sort((a,b)=>a.time-b.time);
   const minimumBars=Math.floor(days*24*60/5*0.9);
