@@ -57,7 +57,11 @@ function evaluateSide({side, oneHourStructure, fourHourStructure, level, fiveMin
   const provisionalEntry=Number(level);
   const risk=side==="LONG" ? provisionalEntry-stop : stop-provisionalEntry;
   const riskPct=risk/provisionalEntry;
-  if (!(risk>0) || riskPct<PREDICTIVE_CONFIG.MIN_RISK_PCT || riskPct>PREDICTIVE_CONFIG.MAX_RISK_PCT) return null;
+  const riskValid=risk>0 && riskPct>=PREDICTIVE_CONFIG.MIN_RISK_PCT &&
+    riskPct<=PREDICTIVE_CONFIG.MAX_RISK_PCT;
+  // WATCH scenarios can exist before a tradable stop is established.
+  // Risk constraints remain mandatory for confirmed entries.
+  if (!riskValid && reclaimed) return null;
 
   const score=60+(aligned(fourHourStructure,side)?10:0)+(touched?10:0)+(reclaimed?15:0)+
     (distance<=tolerance?5:0);
@@ -65,8 +69,9 @@ function evaluateSide({side, oneHourStructure, fourHourStructure, level, fiveMin
   const scenario={
     symbol,side,status:reclaimed?"CONFIRMED_5M":"WATCH",
     score,level:Number(level),entryZone:{low:Number(level)*(1-tolerance),high:Number(level)*(1+tolerance)},
-    plannedEntry:provisionalEntry,stop,target1:targets[0],target2:targets[1],target3:targets[2],
-    invalidation:stop,oneHourStructure,fourHourStructure,
+    plannedEntry:provisionalEntry,stop:riskValid?stop:null,
+    target1:riskValid?targets[0]:null,target2:riskValid?targets[1]:null,target3:riskValid?targets[2]:null,
+    invalidation:riskValid?stop:null,oneHourStructure,fourHourStructure,
     evidence:{levelProximityPct:distance*100,touched,reclaimed,confirmationTime:current.time},
     reason:reclaimed
       ? "ساختار 1H هم‌جهت است و کندل بسته‌شده 5M سطح را با قدرت بازپس‌گرفته است."
