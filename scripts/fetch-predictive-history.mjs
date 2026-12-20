@@ -16,7 +16,7 @@ function arg(name,fallback) {
   return index>=0?process.argv[index+1]:fallback;
 }
 
-async function postKlines(symbol,startTime,limit=1000) {
+async function postKlines(symbol,startTime,limit=1000,endTime) {
   const response=await fetch(BASE+"/api/v3/market/kline",{signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     method:"POST",
     headers:{
@@ -26,7 +26,7 @@ async function postKlines(symbol,startTime,limit=1000) {
     },
     body:JSON.stringify({
       category:"linear",symbol,interval:INTERVAL,
-      startTime,limit,type:"mark"
+      startTime,...(endTime?{endTime}:{}),limit,type:"mark"
     })
   });
   const body=await response.text();
@@ -48,26 +48,26 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
   let cursor=start;
   const all=new Map();
   let pages=0;
+  // Request explicit bounded time windows. This avoids relying on the exchange's
+  // implicit pagination behavior and makes each response independently verifiable.
   while(cursor<end) {
-    const rows=await postKlines(symbol,cursor,1000);
+    const windowEnd=Math.min(end-INTERVAL_MS,cursor+(1000-1)*INTERVAL_MS);
+    const rows=await postKlines(symbol,cursor,1000,windowEnd);
     pages++;
-    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,cursor}));
-    if(pages>MAX_PAGES_PER_SYMBOL) throw new Error(symbol+" exceeded maximum history pages.");
-    if(!rows.length) break;
+    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,from:cursor,to:windowEnd}));
+    if(!rows.length) {
+      cursor=windowEnd+INTERVAL_MS;
+      continue;
+    }
     for(const candle of rows) {
-      if(candle.time>=start&&candle.time<end&&candle.time+INTERVAL_MS<=now)
+      if(candle.time>=cursor&&candle.time<=windowEnd&&candle.time+INTERVAL_MS<=now)
         all.set(candle.time,candle);
     }
-    const latest=Math.max(...rows.map(c=>c.time));
-    if(latest<cursor) throw new Error(symbol+" history pagination moved backwards.");
-    const next=latest+INTERVAL_MS;
-    if(next<=cursor) throw new Error(symbol+" history pagination did not advance.");
-    cursor=next;
-    if(rows.length<1000) break;
-    await sleep(150); // Stay below the documented 10 requests/second/IP limit.
+    cursor=windowEnd+INTERVAL_MS;
+    await sleep(150);
   }
   const bars5m=[...all.values()].sort((a,b)=>a.time-b.time);
-  if(!bars5m.length) throw new Error(symbol+" returned no closed 5m history.");
+  if(bars5m.length<1000) throw new Error(symbol+" returned only "+bars5m.length+" valid closed 5m bars; refusing an under-sized backtest dataset.");
   return {symbol,bars5m,pages,firstTime:bars5m[0].time,lastTime:bars5m.at(-1).time};
 }
 
@@ -95,7 +95,7 @@ for(const symbol of symbols) {
     console.error("HISTORY_FETCH_FAILED",symbol,String(error?.message||error));
   }
 }
-if(!datasets.length) throw new Error("History collection failed for every selected symbol.");
+if(datasets.length<Math.min(5,symbols.length)) throw new Error("Insufficient valid history: only "+datasets.length+"/"+symbols.length+" symbols passed validation; minimum required is "+Math.min(5,symbols.length)+".");
 await writeFile(out,JSON.stringify({
   metadata:{interval:INTERVAL,daysRequested:days,selectedSymbols:symbols,
     successfulSymbols:datasets.map(d=>d.symbol),failures,fetchedAt:Date.now()},
