@@ -25,7 +25,8 @@ async function postKlines(symbol,startTime,limit=1000,endTime) {
     },
     body:JSON.stringify({
       category:"linear",symbol,interval:INTERVAL,
-      startTime,...(endTime?{endTime}:{}),limit,type:"market"
+      ...(Number.isFinite(startTime)?{startTime}:{}),
+      ...(Number.isFinite(endTime)?{endTime}:{}),limit,type:"market"
     })
   });
   const body=await response.text();
@@ -54,14 +55,16 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
     const rows=await postKlines(symbol,undefined,1000,cursor);
     pages++;
     if(!rows.length) throw new Error(symbol+" returned an empty historical page at "+cursor+".");
-    const pageTimes=rows.map(c=>c.time).filter(t=>t>=start&&t<=end);
-    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,minTime:Math.min(...rows.map(c=>c.time)),maxTime:Math.max(...rows.map(c=>c.time)),cursor}));
+    const minTime=Math.min(...rows.map(c=>c.time));
+    const maxTime=Math.max(...rows.map(c=>c.time));
+    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,minTime,maxTime,cursor,
+      inRequestedRange:rows.filter(c=>c.time>=start&&c.time<=end).length}));
     for(const candle of rows) {
       if(candle.time>=start&&candle.time<=end&&candle.time+INTERVAL_MS<=now)
         all.set(candle.time,candle);
     }
     const oldest=Math.min(...rows.map(c=>c.time));
-    if(!Number.isFinite(oldest)||oldest>=cursor+INTERVAL_MS)
+    if(!Number.isFinite(oldest)||oldest>cursor)
       throw new Error(symbol+" historical pagination did not move backward.");
     if(oldest<=start) break;
     cursor=oldest-1;
