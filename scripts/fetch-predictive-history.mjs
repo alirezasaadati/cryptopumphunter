@@ -9,7 +9,6 @@ const INTERVAL="5m";
 const INTERVAL_MS=300_000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const REQUEST_TIMEOUT_MS=20_000;
-const MAX_PAGES_PER_SYMBOL=20;
 
 function arg(name,fallback) {
   const index=process.argv.indexOf(name);
@@ -67,7 +66,7 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
     await sleep(150);
   }
   const bars5m=[...all.values()].sort((a,b)=>a.time-b.time);
-  if(bars5m.length<1000) throw new Error(symbol+" returned only "+bars5m.length+" valid closed 5m bars; refusing an under-sized backtest dataset.");
+  const minimumBars=Math.floor(days*24*60/5*0.9);\n  if(bars5m.length<minimumBars) throw new Error(symbol+" returned only "+bars5m.length+" valid closed 5m bars; minimum for "+days+" days is "+minimumBars+".");
   return {symbol,bars5m,pages,firstTime:bars5m[0].time,lastTime:bars5m.at(-1).time};
 }
 
