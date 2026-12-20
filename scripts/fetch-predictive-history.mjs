@@ -8,6 +8,8 @@ const BASE="https://openapi.lbank.com";
 const INTERVAL="5m";
 const INTERVAL_MS=300_000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const REQUEST_TIMEOUT_MS=20_000;
+const MAX_PAGES_PER_SYMBOL=20;
 
 function arg(name,fallback) {
   const index=process.argv.indexOf(name);
@@ -15,7 +17,7 @@ function arg(name,fallback) {
 }
 
 async function postKlines(symbol,startTime,limit=1000) {
-  const response=await fetch(BASE+"/api/v3/market/kline",{
+  const response=await fetch(BASE+"/api/v3/market/kline",{signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     method:"POST",
     headers:{
       "content-type":"application/json",
@@ -49,6 +51,8 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
   while(cursor<end) {
     const rows=await postKlines(symbol,cursor,1000);
     pages++;
+    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,cursor}));
+    if(pages>MAX_PAGES_PER_SYMBOL) throw new Error(symbol+" exceeded maximum history pages.");
     if(!rows.length) break;
     for(const candle of rows) {
       if(candle.time>=start&&candle.time<end&&candle.time+INTERVAL_MS<=now)
