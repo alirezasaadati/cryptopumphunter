@@ -66,7 +66,7 @@ async function getTopKrakenPerpetualSymbols(top) {
 export async function fetchSymbolHistory(symbol, { days = 30, now = Date.now() } = {}) {
   const end = Math.floor(now / INTERVAL_MS) * INTERVAL_MS - INTERVAL_MS;
   const start = Math.floor((now - days * 86_400_000) / INTERVAL_MS) * INTERVAL_MS;
-  const maxCandlesPerRequest = 4_000; // Kraken Futures charts endpoint supports up to 5,000.
+  const maxCandlesPerRequest = 1_800; // Charts responses are capped at 2,000 rows; stay below the cap to avoid pagination gaps.
   const windowMs = (maxCandlesPerRequest - 1) * INTERVAL_MS;
   const all = new Map();
   let cursor = start;
