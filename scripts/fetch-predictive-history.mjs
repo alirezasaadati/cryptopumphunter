@@ -45,14 +45,14 @@ async function postKlines(symbol,startTime,limit=1000,endTime) {
 export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
   const end=Math.floor(now/INTERVAL_MS)*INTERVAL_MS-INTERVAL_MS;
   const start=Math.floor((now-days*86_400_000)/INTERVAL_MS)*INTERVAL_MS;
-  let cursor=end;
+  let cursor=start;
   const all=new Map();
   let pages=0;
-  // LBank documents endTime-only queries as backward historical pagination.
-  // Walk backward from the latest closed candle; do not rely on bounded
-  // startTime/endTime windows, which returned empty pages in the live run.
-  while(cursor>=start) {
-    const rows=await postKlines(symbol,undefined,1000,cursor);
+  // LBank documents startTime-only queries as forward historical pagination.
+  // Use one-sided startTime requests: the live endTime-only endpoint returned
+  // overlapping latest candles rather than moving its upper bound backward.
+  while(cursor<=end) {
+    const rows=await postKlines(symbol,cursor,1000);
     pages++;
     if(!rows.length) throw new Error(symbol+" returned an empty historical page at "+cursor+".");
     const minTime=Math.min(...rows.map(c=>c.time));
@@ -63,11 +63,10 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
       if(candle.time>=start&&candle.time<=end&&candle.time+INTERVAL_MS<=now)
         all.set(candle.time,candle);
     }
-    const oldest=Math.min(...rows.map(c=>c.time));
-    if(!Number.isFinite(oldest)||oldest>cursor)
-      throw new Error(symbol+" historical pagination did not move backward.");
-    if(oldest<=start) break;
-    cursor=oldest-1;
+    if(!Number.isFinite(maxTime)||maxTime<cursor)
+      throw new Error(symbol+" historical pagination did not move forward.");
+    if(maxTime>=end) break;
+    cursor=maxTime+INTERVAL_MS;
     await sleep(150);
     if(pages>Math.ceil(days*24*60/5/1000)+2)
       throw new Error(symbol+" exceeded expected historical page count.");
