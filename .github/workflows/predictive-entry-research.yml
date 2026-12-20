@@ -30,6 +30,8 @@ jobs:
         run: node scripts/fetch-predictive-history.mjs --days 30 --top 10 --out /tmp/predictive-history.json
       - name: Run predictive replay
         run: node scripts/predictive-entry-backtest.mjs /tmp/predictive-history.json > /tmp/predictive-report.json
+      - name: Backtest current Price Action LONG strategies separately
+        run: node scripts/price-action-long-strategy-backtest.mjs /tmp/predictive-history.json > /tmp/pa-long-strategy-report.json
       - name: Compare current Price Action baseline with Predictive V1
         run: node scripts/predictive-entry-comparison.mjs /tmp/predictive-history.json --fee-bps=5 --slippage-bps=2 > /tmp/predictive-comparison.json
       - uses: actions/upload-artifact@v4
@@ -39,4 +41,5 @@ jobs:
             /tmp/predictive-history.json
             /tmp/predictive-report.json
             /tmp/predictive-comparison.json
+            /tmp/pa-long-strategy-report.json
           if-no-files-found: error
