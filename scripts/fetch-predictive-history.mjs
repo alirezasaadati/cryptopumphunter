@@ -66,7 +66,8 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
     await sleep(150);
   }
   const bars5m=[...all.values()].sort((a,b)=>a.time-b.time);
-  const minimumBars=Math.floor(days*24*60/5*0.9);\n  if(bars5m.length<minimumBars) throw new Error(symbol+" returned only "+bars5m.length+" valid closed 5m bars; minimum for "+days+" days is "+minimumBars+".");
+  const minimumBars=Math.floor(days*24*60/5*0.9);
+  if(bars5m.length<minimumBars) throw new Error(symbol+" returned only "+bars5m.length+" valid closed 5m bars; minimum for "+days+" days is "+minimumBars+".");
   return {symbol,bars5m,pages,firstTime:bars5m[0].time,lastTime:bars5m.at(-1).time};
 }
 
