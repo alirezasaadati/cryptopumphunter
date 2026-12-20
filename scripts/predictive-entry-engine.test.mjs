@@ -78,7 +78,7 @@ test("invalid or insufficient 5m data cannot create a signal",()=>{
 });
 
 test("long directional breakout without touching support remains WATCH, not SIGNAL",()=>{
-  const bars=[candle(1,100.0,100.1,99.95,100.02),candle(2,100.1,100.5,100.3,100.4)];
+  const bars=[candle(1,100.0,100.1,99.95,100.02),candle(2,100.3,100.5,100.28,100.4)];
   const result=analyzePredictiveEntry({
     symbol:"TESTUSDT",oneHourStructure:"BULLISH",fourHourStructure:"BULLISH",
     support:100,resistance:null,fiveMin:bars,livePrice:100.3
@@ -89,7 +89,7 @@ test("long directional breakout without touching support remains WATCH, not SIGN
 });
 
 test("short directional breakdown without touching resistance remains WATCH, not SIGNAL",()=>{
-  const bars=[candle(1,100.0,100.05,99.9,99.98),candle(2,99.9,99.7,99.5,99.6)];
+  const bars=[candle(1,100.0,100.05,99.9,99.98),candle(2,99.7,99.7,99.5,99.6)];
   const result=analyzePredictiveEntry({
     symbol:"TESTUSDT",oneHourStructure:"BEARISH",fourHourStructure:"BEARISH",
     support:null,resistance:100,fiveMin:bars,livePrice:99.7
