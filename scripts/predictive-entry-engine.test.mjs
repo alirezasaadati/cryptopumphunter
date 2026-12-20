@@ -5,11 +5,11 @@ import { analyzePredictiveEntry } from "../src/predictive-entry-engine.js";
 const candle=(time,open,high,low,close)=>({time,open,high,low,close});
 const longBars=[
   candle(1,99.9,100.1,99.8,100.0),
-  candle(2,100.0,100.3,99.9,100.2)
+  candle(2,100.0,100.3,99.85,100.2)
 ];
 const shortBars=[
-  candle(1,99.8,100.0,99.7,99.9),
-  candle(2,100.0,100.1,99.7,99.8)
+  candle(1,99.95,100.0,99.9,99.92),
+  candle(2,100.0,100.15,99.7,99.8)
 ];
 
 test("predictive engine emits a long after a closed 5m reclaim, before any 15m close dependency",()=>{
@@ -38,7 +38,7 @@ test("predictive engine emits a short after a closed 5m rejection",()=>{
 test("near-level scenario is watch-only until 5m confirmation",()=>{
   const bars=[
     candle(1,100.0,100.15,99.9,100.02),
-    candle(2,100.01,100.12,99.95,100.03)
+    candle(2,100.01,100.12,99.8,100.03)
   ];
   const result=analyzePredictiveEntry({
     symbol:"TESTUSDT",oneHourStructure:"BULLISH",fourHourStructure:"NEUTRAL",
