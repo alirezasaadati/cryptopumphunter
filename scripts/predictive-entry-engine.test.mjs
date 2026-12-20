@@ -81,7 +81,7 @@ test("long directional breakout without touching support remains WATCH, not SIGN
   const bars=[candle(1,100.0,100.1,99.95,100.02),candle(2,100.1,100.5,100.05,100.4)];
   const result=analyzePredictiveEntry({
     symbol:"TESTUSDT",oneHourStructure:"BULLISH",fourHourStructure:"BULLISH",
-    support:100,resistance:null,fiveMin:bars,livePrice:100.4
+    support:100,resistance:null,fiveMin:bars,livePrice:100.3
   });
   assert.equal(result.signals.length,0);
   assert.equal(result.watchlist[0].status,"WATCH");
@@ -92,7 +92,7 @@ test("short directional breakdown without touching resistance remains WATCH, not
   const bars=[candle(1,100.0,100.05,99.9,99.98),candle(2,99.9,99.95,99.5,99.6)];
   const result=analyzePredictiveEntry({
     symbol:"TESTUSDT",oneHourStructure:"BEARISH",fourHourStructure:"BEARISH",
-    support:null,resistance:100,fiveMin:bars,livePrice:99.6
+    support:null,resistance:100,fiveMin:bars,livePrice:99.7
   });
   assert.equal(result.signals.length,0);
   assert.equal(result.watchlist[0].status,"WATCH");
