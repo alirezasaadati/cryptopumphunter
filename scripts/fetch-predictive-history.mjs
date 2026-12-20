@@ -1,4 +1,4 @@
-// Fetch 5m mark-price history from the same LBank linear-futures market-data API
+// Fetch 5m traded-market-price history from the same LBank linear-futures market-data API
 // used by the Worker. Public market-data endpoint; no API key is required.
 import { writeFile } from "node:fs/promises";
 import { getLbankFuturesUniverse } from "../src/lbank-futures-market-data.js";
@@ -25,7 +25,7 @@ async function postKlines(symbol,startTime,limit=1000,endTime) {
     },
     body:JSON.stringify({
       category:"linear",symbol,interval:INTERVAL,
-      startTime,...(endTime?{endTime}:{}),limit,type:"mark"
+      startTime,...(endTime?{endTime}:{}),limit,type:"market"
     })
   });
   const body=await response.text();
