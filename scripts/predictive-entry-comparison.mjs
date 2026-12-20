@@ -1,7 +1,7 @@
 // Controlled comparison: existing Price Action engine vs predictive entry engine.
 // Both use the same 5m Kraken dataset and conservative 5m forward exits.
 // PA signals are evaluated only at completed 15m boundaries; predictive signals at 5m closes.
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { analyzePriceAction } from "../src/price-action-engine.js";
 import { runPredictiveBacktest } from "./predictive-entry-backtest.mjs";
 
@@ -106,4 +106,3 @@ const report={
   predictiveV1:predictive
 };
 console.log(JSON.stringify(report,null,2));
-if(process.argv[3]) await writeFile(process.argv[3],JSON.stringify(report,null,2));
