@@ -48,27 +48,28 @@ export async function fetchSymbolHistory(symbol,{days=30,now=Date.now()}={}) {
   let cursor=start;
   const all=new Map();
   let pages=0;
-  // LBank documents startTime-only queries as forward historical pagination.
-  // Use one-sided startTime requests: the live endTime-only endpoint returned
-  // overlapping latest candles rather than moving its upper bound backward.
+  // Request bounded time windows. LBank's startTime-only live responses were
+  // observed to repeat the newest page; explicit [startTime,endTime] windows
+  // avoid relying on undocumented cursor behavior and stay below 1000 candles.
+  const windowMs=999*INTERVAL_MS;
   while(cursor<=end) {
-    const rows=await postKlines(symbol,cursor,1000);
+    const windowEnd=Math.min(end,cursor+windowMs);
+    const rows=await postKlines(symbol,cursor,1000,windowEnd);
     pages++;
     if(!rows.length) throw new Error(symbol+" returned an empty historical page at "+cursor+".");
     const minTime=Math.min(...rows.map(c=>c.time));
     const maxTime=Math.max(...rows.map(c=>c.time));
-    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,minTime,maxTime,cursor,
+    console.log(JSON.stringify({symbol,page:pages,rows:rows.length,minTime,maxTime,cursor,windowEnd,
       inRequestedRange:rows.filter(c=>c.time>=start&&c.time<=end).length}));
     for(const candle of rows) {
       if(candle.time>=start&&candle.time<=end&&candle.time+INTERVAL_MS<=now)
         all.set(candle.time,candle);
     }
-    if(!Number.isFinite(maxTime)||maxTime<cursor)
-      throw new Error(symbol+" historical pagination did not move forward.");
-    if(maxTime>=end) break;
-    // The endpoint caps each response at 1000 rows but keeps the newest end\n    // of the requested range. Advancing from maxTime therefore shifts the\n    // window by only one candle and repeats almost the entire page. Advance\n    // from the page minimum by the number of returned intervals instead.\n    const nextCursor=minTime+rows.length*INTERVAL_MS;\n    if(nextCursor<=cursor) throw new Error(symbol+" historical pagination cursor stalled.");\n    cursor=nextCursor;
+    if(maxTime<cursor||minTime>windowEnd)
+      throw new Error(symbol+" API returned candles outside requested window.");
+    cursor=windowEnd+INTERVAL_MS;
     await sleep(150);
-    if(pages>Math.ceil(days*24*60/5/1000)+2)
+    if(pages>Math.ceil(days*24*60/5/999)+2)
       throw new Error(symbol+" exceeded expected historical page count.");
   }
   const bars5m=[...all.values()].sort((a,b)=>a.time-b.time);
