@@ -1,6 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { analyzePriceAction, PA_CONFIG } from "./price-action-engine.mjs";
+import { analyzePriceAction, PA_CONFIG } from "../price-action-backtest/price-action-engine.mjs";
 
 const OUT="artifacts/kraken-pa-top10";
 const FEE_PER_SIDE=Number(process.env.FEE_PER_SIDE||0.0005);
