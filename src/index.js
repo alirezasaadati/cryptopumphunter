@@ -3270,6 +3270,33 @@ async function runBitcoinTrendAlertScan(env) {
       fiveMinuteCandles, fifteenMinuteCandles, activeMovement, now
     );
     if (event.action === "NONE") {
+      // An initial alert is persisted before delivery. If Telegram failed on
+      // the first attempt, retry the same alert without resetting its timer.
+      if (activeMovement?.initialAlertDelivered === false) {
+        const vipChannelId = archiveChannelId(env);
+        if (!vipChannelId) {
+          return { scanned: true, action: "NONE", initialAlertPending: true, regime };
+        }
+        const retryEvent = {
+          action: "INITIAL", movement: activeMovement,
+          changePercent: Number(activeMovement.initialChangePercent || 0),
+          currentPrice: Number(activeMovement.startPrice),
+          windowMinutes: 5
+        };
+        try {
+          await sendMessage(env, vipChannelId, formatBitcoinAbnormalMovementAlert(retryEvent), null, "HTML");
+          const deliveredState = { ...activeMovement, initialAlertDelivered: true };
+          await env.APP_KV.put(stateKey, JSON.stringify(deliveredState), { expirationTtl: 86400 });
+          bitcoinAbnormalMovementFallbackState = deliveredState;
+          console.log("BTC_ABNORMAL_MOVE_INITIAL_ALERT_RETRIED", JSON.stringify({ movementId: activeMovement.id }));
+          return { scanned: true, action: "INITIAL", retried: true, regime };
+        } catch (error) {
+          console.error("BTC_ABNORMAL_MOVE_DELIVERY_RETRY_FAILED", JSON.stringify({
+            movementId: activeMovement.id, error: String(error?.message || error).slice(0, 300)
+          }));
+          return { scanned: false, action: "INITIAL", deliveryFailed: true, regime };
+        }
+      }
       console.log("BTC_ABNORMAL_MOVE_SCAN", JSON.stringify({
         action: "NONE", reason: event.reason || "no_threshold",
         regimePhase: regime.phase, activeSide: regime.activeSide
@@ -3287,6 +3314,14 @@ async function runBitcoinTrendAlertScan(env) {
           movementId: regime.movementId
         }));
       }
+      // Save the immutable movement reference before attempting Telegram.
+      // A failed delivery must never create a new movement/timer next scan.
+      const pendingState = {
+        ...event.movement, stage: 1, initialAlertDelivered: false,
+        initialChangePercent: event.changePercent
+      };
+      await env.APP_KV.put(stateKey, JSON.stringify(pendingState), { expirationTtl: 86400 });
+      bitcoinAbnormalMovementFallbackState = pendingState;
     } else if (event.action === "NO_CONFIRMATION" || event.action === "EXPIRE") {
       const nextRegime = resolveFifteenMinuteTransition(regime, event, now);
       if (nextRegime !== regime) {
@@ -3318,6 +3353,15 @@ async function runBitcoinTrendAlertScan(env) {
       console.warn("BTC_ABNORMAL_MOVE_ALERT_SKIPPED: SIGNAL_ARCHIVE_CHANNEL_ID is not configured.");
     }
 
+    if (event.action === "INITIAL") {
+      const deliveredState = {
+        ...event.movement, stage: 1, initialAlertDelivered: true,
+        initialChangePercent: event.changePercent
+      };
+      await env.APP_KV.put(stateKey, JSON.stringify(deliveredState), { expirationTtl: 86400 });
+      bitcoinAbnormalMovementFallbackState = deliveredState;
+    }
+
     if (event.action === "CONFIRMED") {
       const nextRegime = resolveFifteenMinuteTransition(regime, event, now);
       if (nextRegime !== regime) {
@@ -3330,10 +3374,6 @@ async function runBitcoinTrendAlertScan(env) {
       }
       bitcoinAbnormalMovementFallbackState = null;
       await env.APP_KV.delete(stateKey);
-    } else {
-      const nextState = { ...event.movement, stage: 1 };
-      bitcoinAbnormalMovementFallbackState = nextState;
-      await env.APP_KV.put(stateKey, JSON.stringify(nextState), { expirationTtl: 86400 });
     }
 
     console.log("BTC_ABNORMAL_MOVE_ALERT_SENT", JSON.stringify({
