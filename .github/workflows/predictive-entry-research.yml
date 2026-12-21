@@ -29,10 +29,13 @@ jobs:
         run: python -m pip install numpy pandas
       - name: Backtest pasted LONG SHORT signal logic on Kraken history
         run: python scripts/user-signal-engine-kraken-backtest.py /tmp/user-signal-history.json > /tmp/user-signal-report.json
+      - name: Backtest squeeze-and-breakout strategy on Kraken history
+        run: python scripts/breakout-kraken-backtest.py /tmp/user-signal-history.json > /tmp/breakout-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: kraken-signal-and-breakout-backtests
           path: |
             /tmp/user-signal-history.json
             /tmp/user-signal-report.json
+            /tmp/breakout-report.json
           if-no-files-found: error
