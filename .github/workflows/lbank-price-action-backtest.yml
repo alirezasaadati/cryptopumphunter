@@ -1,0 +1,34 @@
+name: LBank Price Action historical backtest
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/lbank-price-action-backtest-20261221
+    paths:
+      - "research/price-action-backtest/**"
+      - ".github/workflows/lbank-price-action-backtest.yml"
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BACKTEST_SYMBOL: BTCUSDT
+      BACKTEST_DAYS: "180"
+      FEE_PER_SIDE: "0.0005"
+      SLIPPAGE_PER_SIDE: "0.0002"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch 180 days of LBank BTCUSDT Futures 15m mark-price history
+        run: node research/price-action-backtest/fetch-lbank-history.mjs
+      - name: Run supplied TradeYar Price Action engine backtest
+        run: node research/price-action-backtest/run-backtest.mjs
+      - name: Upload historical data and full report
+        uses: actions/upload-artifact@v4
+        with:
+          name: lbank-price-action-btcusdt-180d
+          path: artifacts/lbank-pa-backtest/
+          if-no-files-found: error
+          retention-days: 30
