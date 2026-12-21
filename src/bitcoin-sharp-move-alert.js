@@ -75,6 +75,11 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
 
       // Keep the volatility threshold based on independently fetched 15m data.
       if (fifteen.length < 16) return { action: "NONE", reason: "insufficient_15m_history", movement: activeMovement };
+      const latest15 = fifteen.at(-1);
+      const latest15End = latest15.time + INTERVAL_MS["15m"];
+      if (now - latest15End > 2 * INTERVAL_MS["15m"]) {
+        return { action: "NONE", reason: "stale_15m_data", movement: activeMovement };
+      }
       const atr15 = atrPercent(fifteen.slice(0, -1), 14);
       if (!Number.isFinite(atr15)) return { action: "NONE", reason: "insufficient_15m_atr", movement: activeMovement };
       const startPrice = Number(activeMovement.startPrice);
