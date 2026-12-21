@@ -71,6 +71,23 @@ test("15m confirmation does not depend on the 5m feed after the initial alert", 
   assert.equal(event.action, "CONFIRMED");
 });
 
+test("confirms cumulative multi-candle decline even if latest 15m candle is not independently abnormal", () => {
+  const fifteen = makeCandles(30, fifteenMs, now - 30 * fifteenMs, 100);
+  const latest = fifteen.at(-1);
+  latest.open = 100;
+  latest.high = 100.05;
+  latest.low = 98.2;
+  latest.close = 98.3;
+  const movement = {
+    id: "BTC-test-DOWN", direction: "DOWN", startPrice: 100.9,
+    startedAt: now - 20 * 60_000, stage: 1
+  };
+  const event = evaluateBitcoinAbnormalMovement([], fifteen, movement, now);
+  assert.equal(event.action, "CONFIRMED");
+  assert.ok(event.changePercent < -2.5);
+  assert.equal(event.confirmationBasis, "cumulative_from_initial_alert");
+});
+
 test("does not reject an active movement using stale 15m candles", () => {
   const startedAt = now - 90 * 60_000;
   const stale15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 45 * 60_000);
