@@ -93,7 +93,7 @@ test("confirms cumulative multi-candle decline even if latest 15m candle is not 
   const event = evaluateBitcoinAbnormalMovement(five, fifteen, movement, now);
   assert.equal(event.action, "CONFIRMED");
   assert.ok(event.changePercent < -2.5);
-  assert.equal(event.confirmationBasis, "cumulative_from_initial_alert");
+  assert.equal(event.confirmationBasis, "cumulative_from_initial_alert_5m_close");
 });
 
 test("does not reject an active movement using stale 15m candles", () => {
@@ -135,8 +135,8 @@ test("does not confirm before the 15-minute delay has elapsed", () => {
     activeMovement(startedAt),
     now
   );
-  assert.equal(event.action, "NO_CONFIRMATION");
-  assert.equal(event.reason, "cumulative_move_from_initial_alert_below_confirmation_threshold");
+  assert.equal(event.action, "NONE");
+  assert.equal(event.reason, "movement_active");
 });
 
 test("does not reuse a 5m candle that started before the confirmation deadline", () => {
