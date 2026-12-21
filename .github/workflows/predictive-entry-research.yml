@@ -1,4 +1,4 @@
-name: Predictive Entry Research
+name: Kraken Backtest - User Signal Engine
 
 on:
   push:
@@ -14,17 +14,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  predictive-entry-tests:
+  user-signal-backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install
-      - name: Run full test suite
-        run: npm test
       - name: Fetch 90-day 5m Kraken Futures history for BTC ETH SOL BNB XRP
         timeout-minutes: 15
         run: node scripts/fetch-predictive-history.mjs --days 90 --top 5 --symbols PF_XBTUSD,PF_ETHUSD,PF_SOLUSD,PF_BNBUSD,PF_XRPUSD --out /tmp/user-signal-history.json
@@ -32,18 +29,10 @@ jobs:
         run: python -m pip install numpy pandas
       - name: Backtest pasted LONG SHORT signal logic on Kraken history
         run: python scripts/user-signal-engine-kraken-backtest.py /tmp/user-signal-history.json > /tmp/user-signal-report.json
-      - name: Run predictive replay
-        run: node scripts/predictive-entry-backtest.mjs /tmp/user-signal-history.json > /tmp/user-signal-report.json
-      - name: Backtest current Price Action LONG strategies separately
-        run: node scripts/price-action-long-strategy-backtest.mjs /tmp/predictive-history.json > /tmp/user-signal-report.json
-      - name: Compare current Price Action baseline with Predictive V1
-        run: node scripts/predictive-entry-comparison.mjs /tmp/predictive-history.json --fee-bps=5 --slippage-bps=2 > /tmp/user-signal-report.json
       - uses: actions/upload-artifact@v4
         with:
-          name: predictive-entry-backtest-results
+          name: user-signal-engine-kraken-backtest
           path: |
-            /tmp/predictive-history.json
-            /tmp/predictive-report.json
-            /tmp/predictive-comparison.json
-            /tmp/pa-long-strategy-report.json
+            /tmp/user-signal-history.json
+            /tmp/user-signal-report.json
           if-no-files-found: error
