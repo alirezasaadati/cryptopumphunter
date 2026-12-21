@@ -65,7 +65,7 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
       if (five.length < 20) return { action: "NONE", reason: "awaiting_closed_5m_candle", movement: activeMovement };
       const latest5 = five.at(-1);
       const latest5End = latest5.time + INTERVAL_MS["5m"];
-      if (latest5.time < confirmationDueAt) {
+      if (latest5.time < Number(activeMovement.startedAt) || latest5End < confirmationDueAt) {
         return { action: "NONE", reason: "awaiting_5m_candle_after_15m_delay", movement: activeMovement };
       }
       // Never confirm or reject from old 5m data after an exchange data gap.
