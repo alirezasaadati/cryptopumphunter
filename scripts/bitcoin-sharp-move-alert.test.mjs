@@ -99,8 +99,9 @@ test("confirms cumulative multi-candle decline even if latest 15m candle is not 
 test("does not reject an active movement using stale 15m candles", () => {
   const startedAt = now - 90 * 60_000;
   const stale15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs - 45 * 60_000);
+  const freshFive = makeCandles(30, fiveMs, now - 30 * fiveMs);
   const event = evaluateBitcoinAbnormalMovement(
-    [], stale15, activeMovement(startedAt), now
+    freshFive, stale15, activeMovement(startedAt), now
   );
   assert.equal(event.action, "NONE");
   assert.equal(event.reason, "stale_15m_data");
@@ -113,7 +114,7 @@ test("does not issue an initial alert from stale 5m candles", () => {
   assert.equal(event.reason, "stale_5m_data");
 });
 
-test("does not confirm merely because three 5m candles aggregate into a large move", () => {
+test("confirms a sustained cumulative move measured from the initial alert reference", () => {
   const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
   for (const candle of five.slice(-3)) {
     candle.open = 100;
@@ -123,8 +124,8 @@ test("does not confirm merely because three 5m candles aggregate into a large mo
   }
   const normal15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs);
   const event = evaluateBitcoinAbnormalMovement(five, normal15, activeMovement(), now);
-  assert.equal(event.action, "NO_CONFIRMATION");
-  assert.equal(event.reason, "cumulative_move_from_initial_alert_below_confirmation_threshold");
+  assert.equal(event.action, "CONFIRMED");
+  assert.equal(event.confirmationBasis, "cumulative_from_initial_alert_5m_close");
 });
 
 test("does not confirm before the 15-minute delay has elapsed", () => {
