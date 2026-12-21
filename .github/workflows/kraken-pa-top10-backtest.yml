@@ -1,4 +1,5 @@
 name: Kraken Futures Top 10 Price Action backtest
+# Research-only rerun after correcting the engine import path.
 on:
   workflow_dispatch:
   push:
