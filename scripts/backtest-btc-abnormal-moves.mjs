@@ -3,14 +3,15 @@ import { evaluateBitcoinAbnormalMovement } from "../src/bitcoin-sharp-move-alert
 const symbol = "BTCUSDT";
 const interval = "5m";
 const intervalMs = 5 * 60_000;
+const confirmationInterval = "15m";
+const confirmationIntervalMs = 15 * 60_000;
 const backtestDays = Number(process.env.BTC_BACKTEST_DAYS || 90);
 const now = Date.now();
 const backtestStart = now - backtestDays * 86_400_000;
-const fetchStart = backtestStart - 300 * intervalMs;
 const endpoint = "https://openapi.lbank.com/api/v3/market/kline";
 
-async function fetchCandlePage(startTime) {
-  const body = { category: "linear", symbol, interval, type: "mark", startTime, limit: 1000 };
+async function fetchCandlePage(startTime, candleInterval) {
+  const body = { category: "linear", symbol, interval: candleInterval, type: "mark", startTime, limit: 1000 };
   let lastError;
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
@@ -50,13 +51,14 @@ async function fetchCandlePage(startTime) {
 
 // LBank returns up to 1000 candles backwards from startTime. Avoid passing
 // startTime and endTime together, which previously produced sparse history.
-async function fetchCandles() {
+async function fetchCandles(candleInterval, candleIntervalMs) {
   const all = [];
+  const fetchStart = backtestStart - 300 * candleIntervalMs;
   let cursor = now;
   let previousOldest = Infinity;
-  const maxPages = Math.ceil((backtestDays * 24 * 60) / (1000 * 5)) + 3;
+  const maxPages = Math.ceil((backtestDays * 24 * 60) / (1000 * (candleIntervalMs / 60_000))) + 3;
   for (let pageNumber = 0; pageNumber < maxPages; pageNumber++) {
-    const page = await fetchCandlePage(cursor);
+    const page = await fetchCandlePage(cursor, candleInterval);
     if (!page.length) throw new Error(`LBank returned an empty BTCUSDT page at cursor ${cursor}`);
     all.push(...page);
     const oldest = Math.min(...page.map(c => c.time));
@@ -75,7 +77,10 @@ async function fetchCandles() {
   return unique;
 }
 
-const candles = await fetchCandles();
+const [candles, confirmationCandles] = await Promise.all([
+  fetchCandles(interval, intervalMs),
+  fetchCandles(confirmationInterval, confirmationIntervalMs)
+]);
 const testCandles = candles.filter(c => c.time >= backtestStart && c.time + intervalMs <= now);
 if (testCandles.length < 1000) {
   throw new Error(`Insufficient LBank BTCUSDT history: received ${testCandles.length} closed candles`);
@@ -84,11 +89,19 @@ if (testCandles.length < 1000) {
 const counts = { INITIAL: 0, CONFIRMED: 0, CRITICAL: 0, REVERSED: 0, EXPIRE: 0 };
 const reversalsByStage = { initial: 0, confirmed: 0, critical: 0 };
 let active = null;
+let confirmationIndex = 0;
 for (let i = 300; i < candles.length; i++) {
   const candle = candles[i];
   const scanTime = candle.time + intervalMs;
   if (scanTime < backtestStart || scanTime > now) continue;
-  const event = evaluateBitcoinAbnormalMovement(candles.slice(0, i + 1), active, scanTime);
+  while (confirmationIndex < confirmationCandles.length &&
+         confirmationCandles[confirmationIndex].time + confirmationIntervalMs <= scanTime) {
+    confirmationIndex++;
+  }
+  const closedConfirmationCandles = confirmationCandles.slice(0, confirmationIndex);
+  const event = evaluateBitcoinAbnormalMovement(
+    candles.slice(0, i + 1), closedConfirmationCandles, active, scanTime
+  );
   if (event.action === "NONE" || !Object.hasOwn(counts, event.action)) continue;
   counts[event.action]++;
   if (event.action === "INITIAL") active = event.movement;
@@ -102,7 +115,8 @@ for (let i = 300; i < candles.length; i++) {
 
 console.log("BTC_ABNORMAL_MOVEMENT_BACKTEST");
 console.log(JSON.stringify({
-  exchange: "LBank Futures", category: "linear", symbol, interval, priceType: "mark",
+  exchange: "LBank Futures", category: "linear", symbol, interval,
+  confirmationInterval, priceType: "mark",
   periodDays: backtestDays, from: new Date(backtestStart).toISOString(),
   to: new Date(now).toISOString(), candles: testCandles.length, alerts: counts,
   reversalsByStage,
