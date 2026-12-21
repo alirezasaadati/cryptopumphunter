@@ -16,15 +16,15 @@ concurrency:
 jobs:
   user-signal-backtest:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Fetch 90-day 5m Kraken Futures history for BTC ETH SOL BNB XRP
+      - name: Fetch up to 24-month 5m Kraken Futures history for BTC ETH SOL BNB XRP
         timeout-minutes: 15
-        run: node scripts/fetch-predictive-history.mjs --days 90 --top 5 --symbols PF_XBTUSD,PF_ETHUSD,PF_SOLUSD,PF_BNBUSD,PF_XRPUSD --out /tmp/user-signal-history.json
+        run: node scripts/fetch-predictive-history.mjs --days 730 --top 5 --symbols PF_XBTUSD,PF_ETHUSD,PF_SOLUSD,PF_BNBUSD,PF_XRPUSD --out /tmp/user-signal-history.json
       - name: Install Python backtest dependencies
         run: python -m pip install numpy pandas
       - name: Backtest pasted LONG SHORT signal logic on Kraken history
