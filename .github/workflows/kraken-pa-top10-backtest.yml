@@ -1,0 +1,34 @@
+name: Kraken Futures Top 10 Price Action backtest
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - research/kraken-pa-top10-backtest-20261221
+    paths:
+      - "research/price-action-backtest/price-action-engine.mjs"
+      - "research/kraken-pa-top10/**"
+      - ".github/workflows/kraken-pa-top10-backtest.yml"
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      BACKTEST_DAYS: "180"
+      FEE_PER_SIDE: "0.0005"
+      SLIPPAGE_PER_SIDE: "0.0002"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch current top 10 Kraken Futures perpetuals and 180 days of 15m trade OHLC
+        run: node research/kraken-pa-top10/fetch-history.mjs
+      - name: Backtest TradeYar Price Action engine on each symbol and aggregate results
+        run: node research/kraken-pa-top10/run-backtest.mjs
+      - name: Upload raw candles, universe snapshot and detailed report
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-top10-pa-180d
+          path: artifacts/kraken-pa-top10/
+          if-no-files-found: error
+          retention-days: 30
