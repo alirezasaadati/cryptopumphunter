@@ -153,8 +153,8 @@ test("does not reuse a 5m candle that started before the confirmation deadline",
   assert.equal(event.reason, "awaiting_5m_candle_after_15m_delay");
 });
 
-test("confirms on the first closed 5m candle starting at the confirmation deadline", () => {
-  const startedAt = now - 20 * 60_000;
+test("confirms on the first closed 5m candle ending at the 15-minute deadline", () => {
+  const startedAt = now - 15 * 60_000;
   const five = makeCandles(30, fiveMs, now - 30 * fiveMs);
   five.at(-1).close = 102.0;
   five.at(-1).high = 102.2;
