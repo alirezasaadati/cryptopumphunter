@@ -1,0 +1,35 @@
+name: BTC Price Action Backtest - Kraken 24M
+on:
+  push:
+    branches:
+      - research/predictive-entry-engine
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: btc-price-action-kraken-backtest
+  cancel-in-progress: true
+jobs:
+  btc-backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch 24 months of BTC Kraken Futures 5m history
+        timeout-minutes: 25
+        run: node scripts/fetch-btc-kraken-history.mjs
+      - name: Install Python dependencies
+        run: python -m pip install numpy pandas
+      - name: Run exact BTC price-action backtest
+        run: python scripts/btc-price-action-kraken-backtest.py /tmp/btc-kraken-history.json > /tmp/btc-kraken-report.json
+      - name: Upload BTC history and report
+        uses: actions/upload-artifact@v4
+        with:
+          name: btc-price-action-kraken-24m
+          path: |
+            /tmp/btc-kraken-history.json
+            /tmp/btc-kraken-report.json
+          if-no-files-found: error
