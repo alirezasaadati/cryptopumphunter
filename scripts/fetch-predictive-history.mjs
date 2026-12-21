@@ -110,7 +110,7 @@ export async function fetchSymbolHistory(symbol, { days = 30, now = Date.now() }
   };
 }
 
-const days = Math.max(5, Math.min(90, Number(arg("--days", "30")) || 30));
+const days = Math.max(5, Math.min(730, Number(arg("--days", "30")) || 30));
 const top = Math.max(1, Math.min(10, Number(arg("--top", "10")) || 10));
 const out = arg("--out", "predictive-history.json");
 const requested = arg("--symbols", "");
