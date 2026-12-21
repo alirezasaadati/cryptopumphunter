@@ -166,7 +166,7 @@ test("a 5m reversal does not create an extra alert stage; 15m confirmation remai
     five, makeCandles(30, fifteenMs, now - 30 * fifteenMs), activeMovement(), now
   );
   assert.equal(event.action, "NO_CONFIRMATION");
-  assert.equal(event.reason, "independent_15m_abnormality_not_detected");
+  assert.equal(event.reason, "cumulative_move_from_initial_alert_below_confirmation_threshold");
 });
 
 test("does not trigger on ordinary 5m candles", () => {
