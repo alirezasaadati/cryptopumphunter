@@ -46,8 +46,8 @@ function formatPrice(value) {
 
 /**
  * Stage 1 is detected from a closed LBank 5m candle.
- * Stage 2 is evaluated from a real, independently fetched, closed LBank 15m candle.
- * No 5m-to-15m aggregation and no 1h/critical stage are used.
+ * Stage 2 is evaluated from the first closed LBank 5m candle after 15 minutes.
+ * Its volatility threshold remains anchored to independently fetched 15m ATR.
  */
 export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinuteCandles, activeMovement = null, now = Date.now()) {
   const five = validCandles(fiveMinuteCandles, INTERVAL_MS["5m"], now);
@@ -60,37 +60,48 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
 
     const confirmationDueAt = Number(activeMovement.startedAt) + 15 * 60_000;
     if (activeMovement.stage < 2 && now >= confirmationDueAt) {
-      // Confirmation is independent of the 5m feed: once stage 1 exists,
-      // only the closed 15m LBank series is needed for stage 2.
-      if (fifteen.length < 16) return { action: "NONE", reason: "awaiting_closed_15m_candle", movement: activeMovement };
+      // Use the first fully closed 5m candle whose interval starts at or
+      // after the 15m deadline. This avoids waiting for the next 15m close.
+      if (five.length < 20) return { action: "NONE", reason: "awaiting_closed_5m_candle", movement: activeMovement };
+      const latest5 = five.at(-1);
+      const latest5End = latest5.time + INTERVAL_MS["5m"];
+      if (latest5.time < Number(activeMovement.startedAt) || latest5End < confirmationDueAt) {
+        return { action: "NONE", reason: "awaiting_5m_candle_after_15m_delay", movement: activeMovement };
+      }
+      // Never confirm or reject from old 5m data after an exchange data gap.
+      if (now - latest5End > 2 * INTERVAL_MS["5m"]) {
+        return { action: "NONE", reason: "stale_5m_confirmation_data", movement: activeMovement };
+      }
+
+      // Keep the volatility threshold based on independently fetched 15m data.
+      if (fifteen.length < 16) return { action: "NONE", reason: "insufficient_15m_history", movement: activeMovement };
       const latest15 = fifteen.at(-1);
       const latest15End = latest15.time + INTERVAL_MS["15m"];
-      // Require a fully post-alert 15m candle so pre-alert movement cannot
-      // be mistaken for continuation. This can add up to one extra 15m candle.
-      if (latest15.time < Number(activeMovement.startedAt) || latest15End < confirmationDueAt) {
-        return { action: "NONE", reason: "awaiting_15m_candle_after_15m_delay", movement: activeMovement };
-      }
-      // Never confirm or reject from an old candle after an LBank data gap.
       if (now - latest15End > 2 * INTERVAL_MS["15m"]) {
         return { action: "NONE", reason: "stale_15m_data", movement: activeMovement };
       }
-
       const atr15 = atrPercent(fifteen.slice(0, -1), 14);
       if (!Number.isFinite(atr15)) return { action: "NONE", reason: "insufficient_15m_atr", movement: activeMovement };
-      const independent15mChange = (latest15.close - latest15.open) / latest15.open * 100;
-      const independent15mDirection = directionOf(independent15mChange);
-      if (independent15mDirection === activeMovement.direction &&
-          meetsMove(independent15mChange, atr15, BTC_ABNORMAL_MOVE_CONFIG.confirmed)) {
+      const startPrice = Number(activeMovement.startPrice);
+      if (!(startPrice > 0)) return {
+        action: "NONE", reason: "invalid_initial_reference_price", movement: activeMovement
+      };
+      const cumulativeChange = (latest5.close - startPrice) / startPrice * 100;
+      const cumulativeDirection = directionOf(cumulativeChange);
+      if (cumulativeDirection === activeMovement.direction &&
+          meetsMove(cumulativeChange, atr15, BTC_ABNORMAL_MOVE_CONFIG.confirmed)) {
         return {
-          action: "CONFIRMED", movement: activeMovement, changePercent: independent15mChange,
-          currentPrice: latest15.close, windowMinutes: 15, timestamp: latest15End
+          action: "CONFIRMED", movement: activeMovement, changePercent: cumulativeChange,
+          currentPrice: latest5.close, windowMinutes: 15, timestamp: latest5End,
+          confirmationBasis: "cumulative_from_initial_alert_5m_close"
         };
       }
       return {
         action: "NO_CONFIRMATION", movement: activeMovement,
-        changePercent: independent15mChange, currentPrice: latest15.close,
-        windowMinutes: 15, timestamp: latest15End,
-        reason: "independent_15m_abnormality_not_detected"
+        changePercent: cumulativeChange, currentPrice: latest5.close,
+        windowMinutes: 15, timestamp: latest5End,
+        reason: "cumulative_move_from_initial_alert_below_confirmation_threshold",
+        confirmationBasis: "cumulative_from_initial_alert_5m_close"
       };
     }
     return { action: "NONE", reason: "movement_active", movement: activeMovement };
