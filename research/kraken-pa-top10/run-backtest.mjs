@@ -111,7 +111,7 @@ function backtestSymbol(symbol,raw){
     {name:"TP3_2_5R",key:"target3",r:2.5}
   ];
   const reports=targets.map(t=>{
-    const trades=signals.map(s=>simulate(s,raw,t.name,s[t.key],t.r,symbol));
+    const trades=signals.map(s=>({...simulate(s,raw,t.name,s[t.key],t.r,symbol),target:t.name}));
     const bySide={};
     for(const side of ["LONG","SHORT"])bySide[side]=summarize(trades.filter(x=>x.side===side));
     const byStrategy={};
@@ -140,8 +140,7 @@ for(const item of manifest.results){
 if(!completed.length)throw new Error("No Kraken symbol had sufficient historical candles.");
 const targets=["TP1_1R","TP2_1_6R","TP3_2_5R"];
 const aggregate=targets.map(target=>{
-  const reports=completed.map(x=>x.results.find(r=>r.target===target));
-  const trades=reports.flatMap(x=>x.trades||[]);
+  const trades=completed.flatMap(x=>x.trades).filter(t=>t.target===target);
   const bySide={};
   for(const side of ["LONG","SHORT"])bySide[side]=summarize(trades.filter(t=>t.side===side));
   const bySymbol={};
