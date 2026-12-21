@@ -77,20 +77,28 @@ export function evaluateBitcoinAbnormalMovement(fiveMinuteCandles, fifteenMinute
 
       const atr15 = atrPercent(fifteen.slice(0, -1), 14);
       if (!Number.isFinite(atr15)) return { action: "NONE", reason: "insufficient_15m_atr", movement: activeMovement };
-      const independent15mChange = (latest15.close - latest15.open) / latest15.open * 100;
-      const independent15mDirection = directionOf(independent15mChange);
-      if (independent15mDirection === activeMovement.direction &&
-          meetsMove(independent15mChange, atr15, BTC_ABNORMAL_MOVE_CONFIG.confirmed)) {
+      // Confirmation measures the full move since the initial alert, not
+      // only this single 15m candle. Slow multi-candle moves can be substantial.
+      const startPrice = Number(activeMovement.startPrice);
+      if (!(startPrice > 0)) return {
+        action: "NONE", reason: "invalid_initial_reference_price", movement: activeMovement
+      };
+      const cumulativeChange = (latest15.close - startPrice) / startPrice * 100;
+      const cumulativeDirection = directionOf(cumulativeChange);
+      if (cumulativeDirection === activeMovement.direction &&
+          meetsMove(cumulativeChange, atr15, BTC_ABNORMAL_MOVE_CONFIG.confirmed)) {
         return {
-          action: "CONFIRMED", movement: activeMovement, changePercent: independent15mChange,
-          currentPrice: latest15.close, windowMinutes: 15, timestamp: latest15End
+          action: "CONFIRMED", movement: activeMovement, changePercent: cumulativeChange,
+          currentPrice: latest15.close, windowMinutes: 15, timestamp: latest15End,
+          confirmationBasis: "cumulative_from_initial_alert"
         };
       }
       return {
         action: "NO_CONFIRMATION", movement: activeMovement,
-        changePercent: independent15mChange, currentPrice: latest15.close,
+        changePercent: cumulativeChange, currentPrice: latest15.close,
         windowMinutes: 15, timestamp: latest15End,
-        reason: "independent_15m_abnormality_not_detected"
+        reason: "cumulative_move_from_initial_alert_below_confirmation_threshold",
+        confirmationBasis: "cumulative_from_initial_alert"
       };
     }
     return { action: "NONE", reason: "movement_active", movement: activeMovement };
