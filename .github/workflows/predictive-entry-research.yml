@@ -31,7 +31,7 @@ jobs:
         run: python scripts/user-signal-engine-kraken-backtest.py /tmp/user-signal-history.json > /tmp/user-signal-report.json
       - uses: actions/upload-artifact@v4
         with:
-          name: user-signal-engine-kraken-backtest
+          name: kraken-signal-and-breakout-backtests
           path: |
             /tmp/user-signal-history.json
             /tmp/user-signal-report.json
