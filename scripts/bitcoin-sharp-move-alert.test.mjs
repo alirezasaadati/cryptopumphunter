@@ -116,7 +116,7 @@ test("does not confirm merely because three 5m candles aggregate into a large mo
   const normal15 = makeCandles(30, fifteenMs, now - 30 * fifteenMs);
   const event = evaluateBitcoinAbnormalMovement(five, normal15, activeMovement(), now);
   assert.equal(event.action, "NO_CONFIRMATION");
-  assert.equal(event.reason, "independent_15m_abnormality_not_detected");
+  assert.equal(event.reason, "cumulative_move_from_initial_alert_below_confirmation_threshold");
 });
 
 test("does not confirm before the 15-minute delay has elapsed", () => {
