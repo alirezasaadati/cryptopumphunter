@@ -46,7 +46,7 @@ def universe(ex):
         if q is not None and np.isfinite(float(q)) and float(q)>0: arr.append((s,float(q)))
     arr.sort(key=lambda z:z[1],reverse=True)
     if len(arr)<10: raise RuntimeError(f"Only {len(arr)} eligible Kraken USD spot pairs found")
-    return arr[:10]
+    return arr
 
 def dfeatures(d):
     x=d.copy()
@@ -148,10 +148,15 @@ def main():
     if len(btc)<SMA_N+RS_N+5: raise RuntimeError(f"BTC daily warmup insufficient: {len(btc)}")
     bd=dfeatures(btc); alltr=[]; checks=[]
     for sym,vol in uni:
-        print(f"Fetching {sym}: 4h + daily")
-        h=fetch_all(ex,sym,"4h",h_since,now); d=fetch_all(ex,sym,"1d",d_since,now)
-        if len(h)<ENTRY_N+ATR_N+10 or len(d)<SMA_N+RS_N+5:
-            print(f"SKIP {sym}: insufficient history (4h={len(h)}, daily={len(d)})"); continue
+        if len(checks)>=10: break
+        print(f"Checking {sym} daily warmup...")
+        d=fetch_all(ex,sym,"1d",d_since,now)
+        if len(d)<SMA_N+RS_N+5:
+            print(f"SKIP {sym}: daily history too short ({len(d)} candles; need {SMA_N+RS_N+5})"); continue
+        print(f"Fetching {sym} 4h history...")
+        h=fetch_all(ex,sym,"4h",h_since,now)
+        if len(h)<ENTRY_N+ATR_N+10:
+            print(f"SKIP {sym}: insufficient 4h history ({len(h)} candles)"); continue
         fx=features(h,dfeatures(d),bd); tr=backtest(sym,fx,tick_size(ex,sym),start); alltr+=tr
         checks.append({"symbol":sym,"current_24h_quote_volume_usd":vol,"h4_candles":len(h),
           "daily_candles":len(d),"trades":len(tr),
