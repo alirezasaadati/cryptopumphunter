@@ -14,7 +14,7 @@ CAP=float(os.getenv("START_CAPITAL_PER_SYMBOL","1000"))
 RISK=0.01; LEV=2.0; FEE=0.0005; SLIP_TICKS=5
 ATR_N=14; ENTRY_N=50; EXIT_N=20; SMA_N=200; RS_N=30
 MS4=4*60*60*1000; DAY=24*60*60*1000
-EXCLUDED={"USDT","USDC","DAI","TUSD","USDP","PYUSD","EURC","EUR","GBP"}
+EXCLUDED={"USDT","USDC","DAI","TUSD","USDP","PYUSD","EURC","EUR","GBP","USDG","FDUSD","USDE","USDS","USDD","UST","USTC","FRAX","LUSD","GUSD","BUSD"}
 
 def nowms(): return int(datetime.now(timezone.utc).timestamp()*1000)
 
@@ -35,17 +35,24 @@ def fetch_all(ex,symbol,tf,since,until):
     d=d[d.index+step<=nowms()]
     return d[(d.index>=since)&(d.index<until)].astype(float)
 
-def universe(ex):
-    markets=ex.load_markets(); ticks=ex.fetch_tickers(); arr=[]
-    for s,m in markets.items():
-        if not m.get("active",True) or not m.get("spot",False) or m.get("quote")!="USD" or m.get("base") in EXCLUDED: continue
-        t=ticks.get(s,{})
-        q=t.get("quoteVolume")
-        if q is None and t.get("last") is not None and t.get("baseVolume") is not None:
-            q=float(t["last"])*float(t["baseVolume"])
-        if q is not None and np.isfinite(float(q)) and float(q)>0: arr.append((s,float(q)))
+def universe(ex, test_start):
+    # Rank by trailing 30-day dollar turnover using only candles closed before test start.
+    markets=ex.load_markets(); arr=[]; since=test_start-30*DAY
+    eligible=[(s,m) for s,m in markets.items() if m.get("active",True) and m.get("spot",False)
+      and m.get("quote")=="USD" and m.get("base") not in EXCLUDED]
+    print(f"Historical liquidity screen: {len(eligible)} eligible USD spot markets")
+    for n,(sym,m) in enumerate(eligible,1):
+        try:
+            d=fetch_all(ex,sym,"4h",since,test_start)
+            if len(d)<150: continue
+            dollar_volume=float((d.volume*d.close).sum())
+            if np.isfinite(dollar_volume) and dollar_volume>0: arr.append((sym,dollar_volume))
+        except Exception as e: print(f"Liquidity screen skip {sym}: {type(e).__name__}: {e}")
+        if n%25==0: print(f"Liquidity screen progress: {n}/{len(eligible)}")
+        time.sleep(ex.rateLimit/1000)
     arr.sort(key=lambda z:z[1],reverse=True)
-    if len(arr)<10: raise RuntimeError(f"Only {len(arr)} eligible Kraken USD spot pairs found")
+    if len(arr)<10: raise RuntimeError(f"Only {len(arr)} eligible pairs with 30d history; need 10")
+    print("Top historical-liquidity candidates: " + ", ".join(f"{a} ({b:,.0f} USD)" for a,b in arr[:15]))
     return arr
 
 def dfeatures(d):
@@ -92,7 +99,7 @@ def close_trade(p,ts,px,why):
             "reason":why,"win":net>0}
 
 def backtest(sym,x,tick,start):
-    rows=list(x.sort_index().iterrows()); eq=CAP; pos=None; pending=None; pexit=False; trades=[]
+    rows=list(x.sort_index().iterrows()); eq=CAP; pos=None; pending=None; pexit=False; trades=[]; curve=[]
     slip=SLIP_TICKS*tick
     for i,(ts,b) in enumerate(rows):
         if ts<start: continue
@@ -104,7 +111,8 @@ def backtest(sym,x,tick,start):
             side=pending["side"]; ent=o+slip if side=="long" else o-slip
             dist=2*pending["atr"]
             if dist>0 and np.isfinite(dist) and ent>0:
-                qty=min(eq*RISK/dist,eq*LEV/ent)
+                unit_risk=dist+2*slip+FEE*(ent+max(ent-dist,0.0) if side=="long" else ent+(ent+dist))
+                qty=min(eq*RISK/unit_risk,eq*LEV/ent)
                 if qty>0 and np.isfinite(qty):
                     pos={"symbol":sym,"side":side,"entry_time":int(ts),"entry":ent,"qty":qty,
                          "stop":ent-dist if side=="long" else ent+dist,"feein":ent*qty*FEE}
@@ -112,8 +120,16 @@ def backtest(sym,x,tick,start):
         if pos:
             stopped=(l<=pos["stop"]) if pos["side"]=="long" else (h>=pos["stop"])
             if stopped:
-                px=pos["stop"]-slip if pos["side"]=="long" else pos["stop"]+slip
+                if pos["side"]=="long":
+                    raw=min(pos["stop"],o); px=raw-slip
+                else:
+                    raw=max(pos["stop"],o); px=raw+slip
                 trades.append(close_trade(pos,ts,px,"atr2_stop")); eq+=trades[-1]["net_pnl"]; pos=None; pexit=False
+        mtm=eq
+        if pos:
+            gross=(c-pos["entry"])*pos["qty"] if pos["side"]=="long" else (pos["entry"]-c)*pos["qty"]
+            mtm += gross-pos["feein"]-(c*pos["qty"]*FEE)
+        curve.append((int(ts),float(mtm)))
         if i<len(rows)-1:
             if pos:
                 if pos["side"]=="long" and np.isfinite(b.exit_lo) and c<float(b.exit_lo): pexit=True
@@ -127,7 +143,7 @@ def backtest(sym,x,tick,start):
         ts,b=rows[-1]; raw=float(b.close)
         px=raw-slip if pos["side"]=="long" else raw+slip
         trades.append(close_trade(pos,ts,px,"end_of_test_mark"))
-    return trades
+    return trades, curve
 
 def summary(trades,cols):
     if not trades:return []
@@ -144,9 +160,9 @@ def summary(trades,cols):
 def main():
     ex=ccxt.kraken({"enableRateLimit":True,"timeout":30000})
     now=nowms(); start=now-DAYS*DAY; d_since=now-330*DAY; h_since=start-60*MS4
-    uni=universe(ex); btc=fetch_all(ex,"BTC/USD","1d",d_since,now)
+    uni=universe(ex,start); btc=fetch_all(ex,"BTC/USD","1d",d_since,now)
     if len(btc)<SMA_N+RS_N+5: raise RuntimeError(f"BTC daily warmup insufficient: {len(btc)}")
-    bd=dfeatures(btc); alltr=[]; checks=[]
+    bd=dfeatures(btc); alltr=[]; checks=[]; curves=[]
     for sym,vol in uni:
         if len(checks)>=10: break
         print(f"Checking {sym} daily warmup...")
@@ -157,8 +173,9 @@ def main():
         h=fetch_all(ex,sym,"4h",h_since,now)
         if len(h)<ENTRY_N+ATR_N+10:
             print(f"SKIP {sym}: insufficient 4h history ({len(h)} candles)"); continue
-        fx=features(h,dfeatures(d),bd); tr=backtest(sym,fx,tick_size(ex,sym),start); alltr+=tr
-        checks.append({"symbol":sym,"current_24h_quote_volume_usd":vol,"h4_candles":len(h),
+        fx=features(h,dfeatures(d),bd); tr,curve=backtest(sym,fx,tick_size(ex,sym),start); alltr+=tr
+        curves.append(pd.Series(dict(curve),name=sym))
+        checks.append({"symbol":sym,"historical_30d_dollar_volume_usd":round(vol,2),"h4_candles":len(h),
           "daily_candles":len(d),"trades":len(tr),
           "first_4h_utc":datetime.fromtimestamp(h.index[0]/1000,timezone.utc).isoformat(),
           "last_4h_utc":datetime.fromtimestamp(h.index[-1]/1000,timezone.utc).isoformat()})
@@ -173,33 +190,29 @@ def main():
     ss=summary(alltr,["side"]); sy=summary(alltr,["symbol"])
     pd.DataFrame(ss).to_csv(OUT/"kraken_side_summary_90d.csv",index=False)
     pd.DataFrame(sy).to_csv(OUT/"kraken_symbol_summary_90d.csv",index=False)
-    if not td.empty:
-        td["exit_day"]=pd.to_datetime(td.exit_time,unit="ms",utc=True).dt.floor("D")
-        daily=td.groupby("exit_day").net_pnl.sum().sort_index()
-        idx=pd.date_range(pd.to_datetime(start,unit="ms",utc=True).floor("D"),
-                          pd.to_datetime(now,unit="ms",utc=True).floor("D"),freq="D")
-        curve=CAP*10+daily.reindex(idx,fill_value=0).cumsum()
-        dd=float((curve/curve.cummax()-1).min()*100)
+    if curves:
+        mtm=pd.concat(curves,axis=1).sort_index().ffill().fillna(CAP).sum(axis=1)
+        dd=float((mtm/mtm.cummax()-1).min()*100)
     else: dd=0.0
     report={"exchange":"Kraken public spot OHLCV","test_days":DAYS,
       "test_start_utc":datetime.fromtimestamp(start/1000,timezone.utc).isoformat(),
       "generated_at_utc":datetime.now(timezone.utc).isoformat(),"symbols_tested":len(checks),
-      "universe":"Top 10 active USD spot pairs by current 24h quote volume; stablecoin/fiat bases excluded",
+      "universe":"Top 10 active USD spot pairs by trailing 30-day dollar turnover ending before test start; stablecoin/fiat bases excluded",
       "rules":{"timeframe":"4h","entry":"50-bar Donchian breakout; prior bars only; next-bar open fill",
        "exit":"20-bar opposite Donchian close signal; next-bar open fill",
        "stop":"fixed 2x ATR(14) from signal bar, anchored to actual entry fill",
        "filters":"previous fully closed daily SMA200 trend, BTC daily SMA200 trend, 30-day relative strength vs BTC",
        "risk_per_trade_pct":1,"max_leverage":2,"fee_per_side_pct":0.05,"slippage_ticks_per_side":5},
       "portfolio_model":"10 independent $1,000 symbol sleeves; total starting capital $10,000",
-      "max_realized_drawdown_pct":round(dd,2),"side_summary":ss,"symbol_summary":sy,"data_checks":checks,
+      "max_mark_to_market_drawdown_pct":round(dd,2),"side_summary":ss,"symbol_summary":sy,"data_checks":checks,
       "shorts_note":"Shorts are simulated from spot OHLCV; this does not model Kraken derivatives funding, liquidation, or execution."}
     (OUT/"kraken_backtest_report_90d.json").write_text(json.dumps(report,indent=2,default=str))
     lines=["# Kraken 90-day 4H strategy backtest","",
       f"- Test start UTC: {report['test_start_utc']}",f"- Generated UTC: {report['generated_at_utc']}",
       f"- Symbols: {len(checks)} / 10",f"- Trades: {len(alltr)}",
-      f"- Realized max drawdown: {dd:.2f}%",
+      f"- Mark-to-market max drawdown: {dd:.2f}%",
       "- Data: Kraken spot OHLCV; shorts simulated, not exchange derivatives executions.",
-      "- Portfolio: independent $1,000 sleeve per symbol; aggregate starting capital $10,000.","",
+      "- Portfolio: independent $1,000 sleeve per symbol; aggregate starting capital $10,000.","- Drawdown includes 4h mark-to-market open-position PnL.","",
       "## Long / short results","","| Side | Trades | Win rate | Net PnL USD | Profit factor | Avg R % |",
       "|---|---:|---:|---:|---:|---:|"]
     for r in ss: lines.append(f"| {r['side']} | {r['trades']} | {r['win_rate_pct']:.2f}% | {r['net_pnl_usd']:.2f} | {r['profit_factor']} | {r['avg_r_pct']:.2f} |")
