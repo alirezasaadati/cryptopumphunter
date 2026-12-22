@@ -1,0 +1,42 @@
+name: Kraken 90-day 4H strategy backtest
+
+on:
+  push:
+    branches:
+      - research/kraken-trend-90d-backtest-20261222
+    paths:
+      - "scripts/kraken-trend-90d-backtest.py"
+      - ".github/workflows/kraken-trend-90d-backtest.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout isolated research branch
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install backtest dependencies
+        run: python -m pip install --upgrade pip ccxt pandas numpy
+      - name: Validate script syntax
+        run: python -m py_compile scripts/kraken-trend-90d-backtest.py
+      - name: Download Kraken history and run 90-day backtest
+        env:
+          BACKTEST_DAYS: "90"
+          START_CAPITAL_PER_SYMBOL: "1000"
+        run: python scripts/kraken-trend-90d-backtest.py
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-trend-90d-backtest
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 30
