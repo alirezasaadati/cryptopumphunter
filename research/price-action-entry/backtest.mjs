@@ -201,7 +201,7 @@ async function main() {
   const summary=[];
   for(const model of MODELS) {
     for(const side of ["LONG","SHORT"]) {
-      const rows=details.filter(x=>x.model===model&&x.side===side&&x.netR!==undefined);
+      const rows=all.filter(x=>x.model===model&&x.side===side);
       summary.push({model,side,...summarize(rows)});
     }
   }
