@@ -121,7 +121,8 @@ function simulate(signal, candles, signalIndex, model, volatility) {
   const feesR=(2*FEE_BPS_PER_SIDE/10_000*fill)/risk;
   exitR=grossR-feesR;
   return {model,side,outcome,signalEntry:signal.entry,fill,stop,target1:targets[0],
-    barsToFill:fillIndex-signalIndex,barsHeld:exitIndex-fillIndex,maeR:measureMae(candles,fillIndex,exitIndex,fill,risk,side),\n    barsInLoss:measureBarsInLoss(candles,fillIndex,exitIndex,fill,side),netR:exitR};
+    barsToFill:fillIndex-signalIndex,barsHeld:exitIndex-fillIndex,maeR:measureMae(candles,fillIndex,exitIndex,fill,risk,side),
+    barsInLoss:measureBarsInLoss(candles,fillIndex,exitIndex,fill,side),netR:exitR};
 }
 function measureMae(candles,start,end,entry,risk,side) {
   let adverse=0;
@@ -139,16 +140,23 @@ function measureBarsInLoss(candles,start,end,entry,side) {
   return count;
 }
 function summarize(rows) {
-  const n=rows.length, wins=rows.filter(x=>x.netR>0), losses=rows.filter(x=>x.netR<=0);
+  const eligible=rows.filter(x=>x.outcome!=="not_applicable");
+  const filled=eligible.filter(x=>Number.isFinite(x.netR));
+  const n=filled.length, wins=filled.filter(x=>x.netR>0), losses=filled.filter(x=>x.netR<=0);
   const grossWin=wins.reduce((s,x)=>s+x.netR,0);
   const grossLoss=-losses.reduce((s,x)=>s+x.netR,0);
   return {
-    trades:n,winRate:n?wins.length/n:0,stopRate:n?rows.filter(x=>x.outcome==="stop").length/n:0,
-    notFilled:rows.filter(x=>x.outcome==="not_filled").length,
-    expectancyR:n?rows.reduce((s,x)=>s+x.netR,0)/n:0,
+    signals:eligible.length, trades:n,
+    fillRate:eligible.length?filled.length/eligible.length:0,
+    notFilled:eligible.filter(x=>x.outcome==="not_filled").length,
+    notApplicable:rows.length-eligible.length,
+    winRate:n?wins.length/n:0,
+    stopRate:n?filled.filter(x=>x.outcome==="stop").length/n:0,
+    expectancyR:n?filled.reduce((s,x)=>s+x.netR,0)/n:0,
     profitFactor:grossLoss?grossWin/grossLoss:null,
-    meanMaeR:n?rows.reduce((s,x)=>s+x.maeR,0)/n:0,
-    meanBarsHeld:n?rows.reduce((s,x)=>s+x.barsHeld,0)/n:0,\n    meanBarsInLoss:n?rows.reduce((s,x)=>s+x.barsInLoss,0)/n:0
+    meanMaeR:n?filled.reduce((s,x)=>s+x.maeR,0)/n:0,
+    meanBarsHeld:n?filled.reduce((s,x)=>s+x.barsHeld,0)/n:0,
+    meanBarsInLoss:n?filled.reduce((s,x)=>s+x.barsInLoss,0)/n:0
   };
 }
 function csv(rows) {
