@@ -1,0 +1,40 @@
+name: Kraken Futures 30D Sequential Backtest (1m-3m isolated)
+
+on:
+  push:
+    branches:
+      - backtest-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kraken-futures-backtest-1m-3m
+  cancel-in-progress: true
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: research/kraken_backtest/requirements.txt
+      - name: Install dependencies
+        run: pip install -r research/kraken_backtest/requirements.txt
+      - name: Run 30-day sequential 1m-3m backtest (read-only; no live orders)
+        env:
+          DAYS: "30"
+          SYMBOLS: "BTC,ETH,SOL,BNB,XRP,ZEC"
+          TIMEFRAMES: "1m,2m,3m"
+        run: python research/kraken_backtest/backtest_sequential.py
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-sequential-1m-3m-${{ github.run_number }}
+          path: research/kraken_backtest/results/
+          if-no-files-found: error
+          retention-days: 30
