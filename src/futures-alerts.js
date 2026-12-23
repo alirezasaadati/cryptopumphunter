@@ -28,6 +28,14 @@ export function futuresAlertStorageKey(chatId, fingerprint) {
   return `futures-alert:v1:${String(chatId)}:${encodeURIComponent(fingerprint)}`;
 }
 
+export function displayEntryPrice(value, side) {
+  const price = Number(value);
+  if (!Number.isFinite(price)) return NaN;
+  if (side === "LONG") return price * 1.02;
+  if (side === "SHORT") return price;
+  return NaN;
+}
+
 export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
   if (!Number.isFinite(stop)) return signal?.stop;
