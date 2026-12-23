@@ -106,6 +106,8 @@ async function main() {
     }
     manifest.symbols.push(symbolInfo);
   }
+  const empty=manifest.symbols.flatMap(s=>Object.entries(s.series).filter(([,v])=>v.candles===0).map(([file])=>s.symbol+"/"+file));
+  if(empty.length) throw new Error("No usable historical candles downloaded for: "+empty.join(", "));
   await writeFile(path.join(dataDir,"download-manifest.json"),JSON.stringify(manifest,null,2)+"\n");
   console.log("Historical data saved to "+dataDir);
 }
