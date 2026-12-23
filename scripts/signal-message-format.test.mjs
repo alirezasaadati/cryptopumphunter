@@ -17,7 +17,7 @@ test("Price Action signal uses the approved mixed-language layout and display-on
   assert.match(message, /استراتژی: برگشت از حمایت\/مقاومت \(اسکلپ\)/);
   assert.match(message, /SKHY \/ USDT/);
   assert.match(message, /🔴 SHORT/);
-  assert.match(message, /Entry: <b>.*135\\.43/);
+  assert.match(message, /Entry: <b>.*135\.43/);
   assert.match(message, /Stop Loss: <b>.*135\.91/);
   assert.match(message, /TP 1: <b>.*132\.06/);
   assert.match(message, /TP 2: <b>.*131\.73/);
