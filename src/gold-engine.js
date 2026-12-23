@@ -312,6 +312,7 @@ export function formatGoldSignalMessage(signal) {
     return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
   };
   const isolate = value => `\u2068${value}\u2069`;
+  const factor = signal.side === "SHORT" ? 1.02 : signal.side === "LONG" ? 0.98 : 1;
   return [
     "⚪ <b>سیگنال معتبر</b>",
     "<b>( GOLD HTF ENGINE )</b>",
@@ -322,10 +323,10 @@ export function formatGoldSignalMessage(signal) {
     signal.side === "LONG" ? "<b>🟢 LONG</b>" : "<b>🔴 SHORT</b>",
     "━━━━━━━━━━━━━━━━━━",
     "",
-    `Entry: <b>${isolate(price(signal.entry))}</b>`,
+    `Entry: <b>${isolate(price(Number(signal.entry) * factor))}</b>`,
     "",
     `TP 1: <b>${isolate(price(signal.target))}</b>`,
     "",
-    `Stop Loss: <b>${isolate(price(Number(signal.stop) * 1.02))}</b>`
+    `Stop Loss: <b>${isolate(price(Number(signal.stop) * factor))}</b>`
   ].join("\n");
 }
