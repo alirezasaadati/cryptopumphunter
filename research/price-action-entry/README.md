@@ -46,3 +46,7 @@ Limit orders expire after four 15m bars. A filled trade retains the engine's str
 - This is a research approximation. Do not treat it as proof of live profitability.
 - The script records no-fill opportunities separately; win rate and expectancy are calculated only for filled trades.
 - This harness intentionally does not alter `src/`, the live Worker, or PR #209.
+
+## Workflow status
+
+The GitHub Actions workflow runs both validation and historical replay. The workflow file itself is included in the push path filter so changes to the research pipeline trigger a fresh run.
