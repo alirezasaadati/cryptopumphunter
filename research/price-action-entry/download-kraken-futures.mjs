@@ -14,26 +14,43 @@ const CONTRACTS={BTCUSDT:"PF_XBTUSD",ETHUSDT:"PF_ETHUSD",SOLUSDT:"PF_SOLUSD"};
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
 async function requestCandles(tickType,contract,interval,fromSec,toSec) {
-  const url=new URL(`${BASE}/${tickType}/${contract}/${INTERVALS[interval].resolution}`);
-  url.searchParams.set("from",String(fromSec));
-  url.searchParams.set("to",String(toSec));
-  let lastError;
-  for(let attempt=0;attempt<4;attempt++) {
-    try {
-      const response=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(25_000)});
-      const raw=await response.text();
-      if(!response.ok) throw new Error("HTTP "+response.status+" "+raw.slice(0,300));
-      const payload=JSON.parse(raw);
-      const candles=payload?.candles??payload?.result?.candles;
-      if(!Array.isArray(candles)) throw new Error("Unexpected Kraken chart response: "+raw.slice(0,500));
-      return {candles,moreCandles:payload.more_candles??payload.moreCandles??false};
-    } catch(error) {
-      lastError=error;
-      if(attempt===3) break;
-      await sleep(600*(attempt+1));
+  // Kraken Futures chart responses are capped at 2,000 candles.
+  // Request smaller, non-overlapping time windows to cover the full range.
+  const intervalSec=INTERVALS[interval].ms/1000;
+  const pageCandles=1800;
+  const all=[];
+  let cursor=fromSec,pages=0;
+  while(cursor<=toSec) {
+    const pageEnd=Math.min(toSec,cursor+pageCandles*intervalSec-1);
+    const url=new URL(`${BASE}/${tickType}/${contract}/${INTERVALS[interval].resolution}`);
+    url.searchParams.set("from",String(cursor));
+    url.searchParams.set("to",String(pageEnd));
+    let payload,lastError;
+    for(let attempt=0;attempt<4;attempt++) {
+      try {
+        const response=await fetch(url,{headers:{accept:"application/json"},signal:AbortSignal.timeout(25_000)});
+        const raw=await response.text();
+        if(!response.ok) throw new Error("HTTP "+response.status+" "+raw.slice(0,300));
+        payload=JSON.parse(raw);
+        if(!Array.isArray(payload?.candles??payload?.result?.candles)) throw new Error("Unexpected Kraken chart response: "+raw.slice(0,500));
+        break;
+      } catch(error) {
+        lastError=error;
+        if(attempt===3) throw lastError;
+        await sleep(600*(attempt+1));
+      }
     }
+    const rows=payload.candles??payload.result.candles;
+    if(!rows.length) throw new Error(`Kraken returned no ${tickType} ${interval} candles for ${contract} page ${pages+1} (${cursor}..${pageEnd})`);
+    all.push(...rows);
+    pages++;
+    const more=payload.more_candles??payload.moreCandles??false;
+    console.log(`[Kraken page] ${tickType} ${contract} ${interval}: page=${pages}, rows=${rows.length}, more_candles=${more}`);
+    if(pageEnd>=toSec) break;
+    cursor=pageEnd+1;
+    await sleep(120);
   }
-  throw lastError;
+  return {candles:all,moreCandles:false,pages};
 }
 
 function normalizeCandles(rows,interval,startTime,endTime,now) {
