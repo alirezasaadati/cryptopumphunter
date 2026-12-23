@@ -96,8 +96,6 @@ async function main() {
       symbolInfo.series[file]={candles:result.candles.length,pages:result.pages};
       console.log(symbol+" "+file+": "+result.candles.length+" closed candles ("+result.pages+" pages)");
     }
-    const markTimes=new Set((await import("node:fs/promises")).readFile
-      ? [] : []);
     manifest.symbols.push(symbolInfo);
   }
   await writeFile(path.join(dataDir,"download-manifest.json"),JSON.stringify(manifest,null,2)+"\n");
