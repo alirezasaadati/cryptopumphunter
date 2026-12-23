@@ -39,7 +39,7 @@ test("does not emit a signal without enough history or a live next candle", () =
 
 test("gold signal formatter uses the approved Gold HTF template and display-only stop", () => {
   const message = formatGoldSignalMessage({
-    timeframe: "2h", entry: 3500, stop: 3520, target: 3460, targetR: 2
+    timeframe: "2h", side: "SHORT", entry: 3500, stop: 3520, target: 3460, targetR: 2
   });
   assert.match(message, /سیگنال معتبر/);
   assert.match(message, /GOLD HTF ENGINE/);
