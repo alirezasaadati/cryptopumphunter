@@ -28,54 +28,24 @@ export function futuresAlertStorageKey(chatId, fingerprint) {
   return `futures-alert:v1:${String(chatId)}:${encodeURIComponent(fingerprint)}`;
 }
 
-export function displayEntryPrice(value, side) {
-  const price = Number(value);
-  if (!Number.isFinite(price)) return NaN;
-  if (side === "LONG") return price * 1.02;
-  if (side === "SHORT") return price;
-  return NaN;
-}
-
-const PRICE_ACTION_STRATEGY_IDS = new Set([
-  "market_structure", "sr_rejection", "breakout_retest", "candlestick"
-]);
-
 export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
   if (!Number.isFinite(stop)) return signal?.stop;
-  // Global display-only rule: every published signal shows its stop 2% above
-  // the actual stop. Never mutate signal.stop or any execution/risk values.
-  return Number((stop * 1.02).toPrecision(15));
+  // Display-only: adjust the original stop by 2% in the signal direction.
+  const factor = signal?.side === "SHORT" ? 1.02 : signal?.side === "LONG" ? 0.98 : 1;
+  return Number((stop * factor).toPrecision(15));
 }
 
 export function displayedSignalTarget(signal, target) {
-  const price = Number(target);
-  if (!Number.isFinite(price)) return target;
-  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
-  const strategyType = strategyId.startsWith("price-action-")
-    ? strategyId.slice("price-action-".length)
-    : strategyId;
-  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  // LONG entries are displayed 2% above the engine entry. Shift every TP by
-  // the same factor so the displayed reward levels stay above the displayed entry.
-  if (isPriceAction && signal?.side === "LONG") {
-    return Number((price * 1.02).toPrecision(15));
-  }
+  // Targets are displayed exactly as produced by the original signal engine.
   return target;
 }
 
 export function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
-  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
-  const strategyType = strategyId.startsWith("price-action-")
-    ? strategyId.slice("price-action-".length)
-    : strategyId;
-  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  if (!isPriceAction) return signal?.entry;
-  if (signal?.side === "LONG") return entry * 1.02;
-  if (signal?.side === "SHORT") return signal?.entry;
-  return signal?.entry;
+  const factor = signal?.side === "SHORT" ? 1.02 : signal?.side === "LONG" ? 0.98 : 1;
+  return Number((entry * factor).toPrecision(15));
 }
 
 export function formatFuturesSignalAlert(signal, index = 1) {
