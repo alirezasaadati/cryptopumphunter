@@ -35,10 +35,6 @@ export function displayEntryPrice(value, side) {
   return NaN;
 }
 
-const PRICE_ACTION_STRATEGY_IDS = new Set([
-  "market_structure", "sr_rejection", "breakout_retest", "candlestick"
-]);
-
 export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
   if (!Number.isFinite(stop)) return signal?.stop;
