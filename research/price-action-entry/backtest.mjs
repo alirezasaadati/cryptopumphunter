@@ -174,14 +174,21 @@ async function main() {
   for(const item of symbols.filter(x=>x.isDirectory() && x.name!=="results")) {
     const dir=path.join(dataDir,item.name);
     try {
-      const [m15,h1,h4]=await Promise.all(["15m","1h","4h"].map(tf=>loadCsv(path.join(dir,tf+".csv"))));
+      const [m15,m15Signal,h1,h4]=await Promise.all([
+        loadCsv(path.join(dir,"15m.csv")),
+        loadCsv(path.join(dir,"15m-signal.csv")),
+        loadCsv(path.join(dir,"1h.csv")),
+        loadCsv(path.join(dir,"4h.csv"))
+      ]);
+      if(m15.length!==m15Signal.length || m15.some((x,j)=>x.time!==m15Signal[j].time))
+        throw new Error("15m market and mark-price candles must have identical timestamps");
       const seenSetupKeys=new Set();
-      for(let i=PA_CONFIG.MIN_CANDLES_15M-1;i<m15.length-1;i++) {
-        const trigger=m15[i], closeTime=trigger.time+INTERVAL["15m"];
+      for(let i=PA_CONFIG.MIN_CANDLES_15M-1;i<m15Signal.length-1;i++) {
+        const trigger=m15Signal[i], closeTime=trigger.time+INTERVAL["15m"];
         const oneHour=alignedClosed(h1,INTERVAL["1h"],closeTime);
         const fourHour=alignedClosed(h4,INTERVAL["4h"],closeTime);
         if(oneHour.length<PA_CONFIG.MIN_CANDLES_1H||fourHour.length<PA_CONFIG.MIN_CANDLES_4H) continue;
-        const recent15=m15.slice(0,i+1);
+        const recent15=m15Signal.slice(0,i+1);
         const livePrice=trigger.close;
         const result=analyzePriceAction({symbol:item.name,oneHour,fourHour,fifteenMin:recent15,livePrice});
         for(const signal of result.signals||[]) {
@@ -197,7 +204,7 @@ async function main() {
           }
         }
       }
-      console.log(`${item.name}: ${m15.length} 15m / ${h1.length} 1h / ${h4.length} 4h candles`);
+      console.log(`${item.name}: ${m15.length} market 15m + mark 15m / ${h1.length} mark 1h / ${h4.length} mark 4h candles`);
     } catch(error) {
       console.error(`${item.name}: ${error.message}`);
     }
