@@ -55,7 +55,8 @@ async function downloadSeries(symbol,interval,type,startTime,endTime) {
     if(pages===1) console.log("[LBank kline diagnostic] "+symbol+" "+interval+" "+type+" rows="+rows.length+" first="+JSON.stringify(rows[0])+" now="+Date.now()+" range="+startTime+".."+endTime);
     if(!timestamps.length) throw new Error(symbol+" "+interval+" "+type+": response contains no valid timestamps");
     for(const row of rows) {
-      const rawTime=Number(row.timestamp);\n      const time=rawTime<1e12?rawTime*1000:rawTime;
+      const rawTime=Number(row.timestamp);
+      const time=rawTime<1e12?rawTime*1000:rawTime;
       const open=Number(row.open),high=Number(row.high),low=Number(row.low),close=Number(row.close);
       const volume=Number(row.qty??row.amount??0);
       if(![time,open,high,low,close,volume].every(Number.isFinite) ||
