@@ -72,14 +72,14 @@ test("signal alert keeps the approved Persian message layout", () => {
   const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG", strategyId:"price-action-market_structure"}, 2);
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
   assert.ok(short.includes("جهت معامله: 🔴 شورت / Short"));
-  assert.ok(short.includes("قیمت ورود: <b>65,000</b>"));
+  assert.ok(short.includes("قیمت ورود: <b>66,300</b>"));
   assert.ok(short.includes("🎯 تارگت اول (1.5R): <b>65,800</b>"));
   assert.ok(short.includes("🎯 تارگت دوم (2.5R): <b>66,400</b>"));
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>65,790</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
-  assert.ok(long.includes("قیمت ورود: <b>66,300</b>"));
-  assert.ok(long.includes("⛔ حد ضرر: <b>65,790</b>"));
+  assert.ok(long.includes("قیمت ورود: <b>63,700</b>"));
+  assert.ok(long.includes("⛔ حد ضرر: <b>63,210</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
   assert.ok(!short.includes("\\n"));
@@ -118,25 +118,28 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
 });
 
 
-test("all signal engines display stop 2% above the actual stop without mutating it", () => {
+test("all signal engines display entry and stop 2% in the signal direction without mutating prices", () => {
   const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
   const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
-  assert.ok(paLong.includes("قیمت ورود: <b>66,300</b>"));
-  assert.ok(paShort.includes("قیمت ورود: <b>65,000</b>"));
-  assert.ok(otherLong.includes("قیمت ورود: <b>65,000</b>"));
-  assert.ok(paLong.includes("حد ضرر: <b>65,280</b>"));
+  assert.ok(paLong.includes("قیمت ورود: <b>63,700</b>"));
+  assert.ok(paShort.includes("قیمت ورود: <b>66,300</b>"));
+  assert.ok(otherLong.includes("قیمت ورود: <b>63,700</b>"));
+  assert.ok(paLong.includes("حد ضرر: <b>62,720</b>"));
   assert.ok(paShort.includes("حد ضرر: <b>65,280</b>"));
-  assert.ok(otherLong.includes("حد ضرر: <b>65,280</b>"));
-  assert.ok(paLong.includes("تارگت اول (1.5R): <b>67,320</b>"));
+  assert.ok(otherLong.includes("حد ضرر: <b>62,720</b>"));
+  assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
 });
 
-test("every strategy stop is displayed 2% above the actual stop", () => {
+test("every strategy stop is displayed 2% in the signal direction without mutating the actual stop", () => {
   for (const strategyId of ["other_engine", "price-action-market_structure", "gold-htf-point1-short", "equity-engine", "kst-ema200-1h"]) {
     const signal = { strategyId, side: "SHORT", stop: 100 };
     assert.equal(displayedSignalStop(signal), 102);
     assert.equal(signal.stop, 100);
+    const longSignal = { strategyId, side: "LONG", stop: 100 };
+    assert.equal(displayedSignalStop(longSignal), 98);
+    assert.equal(longSignal.stop, 100);
   }
 });
 
@@ -166,17 +169,17 @@ test("signal direction policy defaults to SHORT but follows an explicitly confir
   assert.match(source, /assertSignalMatchesActiveRegime\(env, signal\)/);
 });
 
-test("Price Action LONG display adjustment keeps targets above the displayed entry", async () => {
+test("Price Action display adjusts entry and stop by side while leaving targets unchanged", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.ok(source.includes("price(displayedSignalEntry(signal))"));
   assert.ok(source.includes("price(displayedSignalTarget(signal, signal.target1))"));
   assert.ok(source.includes("price(displayedSignalStop(signal))"));
   const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
-  assert.equal(displayedSignalEntry(long), 102);
-  assert.equal(displayedSignalTarget(long, 110), 112.2);
-  assert.equal(displayedSignalStop(long), 96.9);
-  assert.equal(displayedSignalEntry(short), 100);
+  assert.equal(displayedSignalEntry(long), 98);
+  assert.equal(displayedSignalTarget(long, 110), 110);
+  assert.equal(displayedSignalStop(long), 93.1);
+  assert.equal(displayedSignalEntry(short), 102);
   assert.equal(displayedSignalTarget(short, 90), 90);
   assert.equal(displayedSignalStop(short), 107.1);
   assert.ok(displayedSignalTarget(long, 110) > displayedSignalEntry(long));
