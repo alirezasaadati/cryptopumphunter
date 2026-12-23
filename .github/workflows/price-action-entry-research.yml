@@ -25,7 +25,7 @@ jobs:
           node-version: 22
       - run: npm test
       - run: node --check research/price-action-entry/backtest.mjs
-      - run: node --check research/price-action-entry/download-lbank.mjs
+      - run: node --check research/price-action-entry/download-kraken-futures.mjs
 
   historical-replay:
     needs: validate
@@ -36,13 +36,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Download 30 days of LBank linear futures candles
-        run: node research/price-action-entry/download-lbank.mjs ./pa-data BTCUSDT,ETHUSDT,SOLUSDT 30
+      - name: Download 30 days of Kraken Futures candles
+        run: node research/price-action-entry/download-kraken-futures.mjs ./pa-data BTCUSDT,ETHUSDT,SOLUSDT 30
       - name: Replay live Price Action engine across entry models
         run: node research/price-action-entry/backtest.mjs ./pa-data ./pa-results
       - uses: actions/upload-artifact@v4
         with:
-          name: price-action-entry-research
+          name: price-action-entry-research-kraken
           path: |
             pa-data/
             pa-results/
