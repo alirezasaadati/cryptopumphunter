@@ -13,7 +13,6 @@
  */
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { analyzePriceAction, PA_CONFIG } from "../../src/price-action-engine.js";
 
 const INTERVAL = { "15m": 900_000, "1h": 3_600_000, "4h": 14_400_000 };
@@ -79,12 +78,11 @@ function entryLimit(signal, model, volatility) {
   if (model==="pullback_05_atr") return signal.entry + sign*0.5*volatility;
   if (model==="structure_retest") {
     const level=Number(signal.context?.level);
-    return Number.isFinite(level) && level>0 ? level : signal.entry+sign*0.25*volatility;
+    return Number.isFinite(level) && level>0 ? level : NaN;
   }
   return null;
 }
 function executionPrice(price, side, isEntry) {
-  const adverse = (FEE_BPS_PER_SIDE + SLIPPAGE_BPS)/10_000;
   // Fees are booked separately; slippage moves the fill against the trader.
   const direction = side==="LONG" ? 1 : -1;
   return price*(1+(isEntry?direction:-direction)*SLIPPAGE_BPS/10_000);
@@ -100,6 +98,8 @@ function simulate(signal, candles, signalIndex, model, volatility) {
     const touched=side==="LONG" ? c.low<=limit : c.high>=limit;
     if(touched) { fill=executionPrice(limit,side,true); fillIndex=i; break; }
   }
+  if(model==="structure_retest" && !Number.isFinite(limit))
+    return {model,side,outcome:"not_applicable",signalEntry:signal.entry,stop};
   if(fill===null) return {model,side,outcome:"not_filled",signalEntry:signal.entry,stop};
   const risk=sign*(fill-stop);
   if(!(risk>0)) return {model,side,outcome:"invalid_risk",fill,stop};
@@ -167,8 +167,7 @@ async function main() {
     const dir=path.join(dataDir,item.name);
     try {
       const [m15,h1,h4]=await Promise.all(["15m","1h","4h"].map(tf=>loadCsv(path.join(dir,tf+".csv"))));
-      const rowsByModel=Object.fromEntries(MODELS.map(m=>[m,[]]));
-      let lastSetupKey="";
+      const seenSetupKeys=new Set();
       for(let i=PA_CONFIG.MIN_CANDLES_15M-1;i<m15.length-1;i++) {
         const trigger=m15[i], closeTime=trigger.time+INTERVAL["15m"];
         const oneHour=alignedClosed(h1,INTERVAL["1h"],closeTime);
@@ -180,8 +179,8 @@ async function main() {
         for(const signal of result.signals||[]) {
           if(!validPlan(signal)) continue;
           const key=[signal.strategyId,signal.side,signal.setupTime].join("|");
-          if(key===lastSetupKey) continue;
-          lastSetupKey=key;
+          if(seenSetupKeys.has(key)) continue;
+          seenSetupKeys.add(key);
           const volatility=atr(recent15);
           if(!Number.isFinite(volatility)||volatility<=0) continue;
           for(const model of MODELS) {
@@ -190,7 +189,6 @@ async function main() {
           }
         }
       }
-      for(const model of MODELS) rowsByModel[model]=all.filter(x=>x.symbol===item.name&&x.model===model);
       console.log(`${item.name}: ${m15.length} 15m / ${h1.length} 1h / ${h4.length} 4h candles`);
     } catch(error) {
       console.error(`${item.name}: ${error.message}`);
