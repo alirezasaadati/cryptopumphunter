@@ -31,14 +31,9 @@ export function futuresAlertStorageKey(chatId, fingerprint) {
 export function displayEntryPrice(value, side) {
   const price = Number(value);
   if (!Number.isFinite(price)) return NaN;
-  if (side === "LONG") return price * 1.02;
-  if (side === "SHORT") return price;
+  if (side === "LONG" || side === "SHORT") return price;
   return NaN;
 }
-
-const PRICE_ACTION_STRATEGY_IDS = new Set([
-  "market_structure", "sr_rejection", "breakout_retest", "candlestick"
-]);
 
 export function displayedSignalStop(signal) {
   const stop = Number(signal?.stop);
@@ -51,30 +46,15 @@ export function displayedSignalStop(signal) {
 export function displayedSignalTarget(signal, target) {
   const price = Number(target);
   if (!Number.isFinite(price)) return target;
-  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
-  const strategyType = strategyId.startsWith("price-action-")
-    ? strategyId.slice("price-action-".length)
-    : strategyId;
-  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  // LONG entries are displayed 2% above the engine entry. Shift every TP by
-  // the same factor so the displayed reward levels stay above the displayed entry.
-  if (isPriceAction && signal?.side === "LONG") {
-    return Number((price * 1.02).toPrecision(15));
-  }
+  // Entry and take-profit prices are displayed exactly as calculated by the engine.
+  // The separate 1.02 display adjustment applies only to the stop-loss.
   return target;
 }
 
 export function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
-  const strategyId = String(signal?.strategyId || "").trim().toLowerCase();
-  const strategyType = strategyId.startsWith("price-action-")
-    ? strategyId.slice("price-action-".length)
-    : strategyId;
-  const isPriceAction = PRICE_ACTION_STRATEGY_IDS.has(strategyType);
-  if (!isPriceAction) return signal?.entry;
-  if (signal?.side === "LONG") return entry * 1.02;
-  if (signal?.side === "SHORT") return signal?.entry;
+  // Entry is always shown raw; LONG no longer receives the display-only 2% uplift.
   return signal?.entry;
 }
 
