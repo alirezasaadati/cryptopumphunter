@@ -6,6 +6,7 @@ on:
       - pa-entry-research
     paths:
       - "research/price-action-entry/**"
+      - ".github/workflows/price-action-entry-research.yml"
       - "src/price-action-engine.js"
       - "package.json"
       - "scripts/**"
@@ -27,7 +28,6 @@ jobs:
       - run: node --check research/price-action-entry/download-lbank.mjs
 
   historical-replay:
-    if: github.event_name == 'push'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 30
