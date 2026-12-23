@@ -121,7 +121,7 @@ function simulate(signal, candles, signalIndex, model, volatility) {
   const feesR=(2*FEE_BPS_PER_SIDE/10_000*fill)/risk;
   exitR=grossR-feesR;
   return {model,side,outcome,signalEntry:signal.entry,fill,stop,target1:targets[0],
-    barsToFill:fillIndex-signalIndex,barsHeld:exitIndex-fillIndex,maeR:measureMae(candles,fillIndex,exitIndex,fill,risk,side),netR:exitR};
+    barsToFill:fillIndex-signalIndex,barsHeld:exitIndex-fillIndex,maeR:measureMae(candles,fillIndex,exitIndex,fill,risk,side),\n    barsInLoss:measureBarsInLoss(candles,fillIndex,exitIndex,fill,side),netR:exitR};
 }
 function measureMae(candles,start,end,entry,risk,side) {
   let adverse=0;
@@ -130,6 +130,13 @@ function measureMae(candles,start,end,entry,risk,side) {
     adverse=Math.max(adverse,excursion/risk);
   }
   return adverse;
+}
+function measureBarsInLoss(candles,start,end,entry,side) {
+  let count=0;
+  for(let i=start;i<=end;i++) {
+    if(side==="LONG" ? candles[i].close<entry : candles[i].close>entry) count++;
+  }
+  return count;
 }
 function summarize(rows) {
   const n=rows.length, wins=rows.filter(x=>x.netR>0), losses=rows.filter(x=>x.netR<=0);
@@ -141,7 +148,7 @@ function summarize(rows) {
     expectancyR:n?rows.reduce((s,x)=>s+x.netR,0)/n:0,
     profitFactor:grossLoss?grossWin/grossLoss:null,
     meanMaeR:n?rows.reduce((s,x)=>s+x.maeR,0)/n:0,
-    meanBarsHeld:n?rows.reduce((s,x)=>s+x.barsHeld,0)/n:0
+    meanBarsHeld:n?rows.reduce((s,x)=>s+x.barsHeld,0)/n:0,\n    meanBarsInLoss:n?rows.reduce((s,x)=>s+x.barsInLoss,0)/n:0
   };
 }
 function csv(rows) {
