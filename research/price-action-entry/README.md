@@ -1,22 +1,27 @@
 # Price Action entry research (isolated)
 
-This experiment replays the **live** `src/price-action-engine.js` against historical LBank linear-perpetual OHLCV. It does not import or modify the Worker runtime, use credentials, or place orders.
+This experiment replays the **live** `src/price-action-engine.js` against historical Kraken Futures OHLC candles. It does not import or modify the Worker runtime, use credentials, or place orders.
 
-## Download historical data
+## Historical data source
 
-The public LBank Kline endpoint supports `startTime`, `endTime`, and up to 1,000 candles per request. The downloader paginates through the requested period.
+The downloader uses Kraken Futures public chart candles for linear USD perpetual contracts:
+
+- BTCUSDT research alias → `PF_XBTUSD`
+- ETHUSDT research alias → `PF_ETHUSD`
+- SOLUSDT research alias → `PF_SOLUSD`
+
+It requests mark-price candles for signal generation (15m, 1h, 4h) and trade-price candles for simulated execution (15m). The mark/trade 15m series are intersected by timestamp so the replay compares the same candle windows. Only closed, structurally valid candles are written. A minimum coverage check fails closed rather than generating a misleading partial backtest.
 
 ```sh
-node research/price-action-entry/download-lbank.mjs ./pa-data BTCUSDT,ETHUSDT,SOLUSDT 30
+node research/price-action-entry/download-kraken-futures.mjs ./pa-data BTCUSDT,ETHUSDT,SOLUSDT 30
 ```
 
-The downloader creates these files for each symbol:
-
+Files per research symbol:
 - `15m-signal.csv`: mark-price candles used by the live signal engine.
 - `1h.csv`, `4h.csv`: mark-price candles used by the live signal engine.
-- `15m.csv`: market-price candles used for simulated execution and fills.
+- `15m.csv`: trade-price candles used for simulated execution and fills.
 
-The mark and market 15m series must have matching timestamps. Timestamps are candle-open Unix milliseconds. Only closed, structurally valid candles are written.
+Timestamps are candle-open Unix milliseconds. Kraken contracts are USD-quoted; the existing USDT research aliases are retained only as folder/engine identifiers.
 
 ## Run replay
 
@@ -30,7 +35,7 @@ Optional execution-cost environment variables:
 
 ## Compared entry models
 
-- `market`: first next-15m market candle open after signal.
+- `market`: first next-15m trade candle open after signal.
 - `pullback_025_atr`: limit at 0.25 × ATR(14) better than signal entry.
 - `pullback_05_atr`: limit at 0.5 × ATR(14) better than signal entry.
 - `structure_retest`: limit at the strategy's explicit structural level. Signals without an explicit level are marked not-applicable; they are not silently replaced with an ATR pullback.
@@ -39,14 +44,15 @@ Limit orders expire after four 15m bars. A filled trade retains the engine's str
 
 ## Conservative assumptions and limitations
 
-- The engine is evaluated only with closed mark-price candles; execution begins on a later market-price candle.
+- The engine is evaluated only with closed mark-price candles; execution begins on a later trade-price candle.
 - If stop and target are both touched in one candle, stop wins (conservative OHLC-only assumption).
 - Limit fills are modeled at the limit price plus adverse slippage; queue position, partial fills, spread, funding, liquidation, and exchange-specific tick/lot constraints are not yet modeled.
 - Fees and slippage are configurable approximations, not historical exchange fills.
+- Kraken candles are USD-margined futures data; the engine's symbol labels remain BTCUSDT/ETHUSDT/SOLUSDT for compatibility. Prices are not converted from USD to USDT.
 - This is a research approximation. Do not treat it as proof of live profitability.
 - The script records no-fill opportunities separately; win rate and expectancy are calculated only for filled trades.
 - This harness intentionally does not alter `src/`, the live Worker, or PR #209.
 
-## Workflow status
+## Workflow
 
-The GitHub Actions workflow runs both validation and historical replay. The workflow file itself is included in the push path filter so changes to the research pipeline trigger a fresh run.
+GitHub Actions validates the scripts, downloads 30 days of Kraken Futures candles, and replays all four entry models. The workflow path filter includes the research pipeline itself.
