@@ -169,9 +169,9 @@ async function main() {
   const dataDir=process.argv[2];
   if(!dataDir) throw new Error("Usage: node research/price-action-entry/backtest.mjs <data-dir> [output-dir]");
   const outDir=process.argv[3] || path.join(dataDir,"results");
-  const symbols=await readdir(dataDir,{withFileTypes:true});
+  const symbols=(await readdir(dataDir,{withFileTypes:true})).filter(x=>x.isDirectory() && x.name!=="results");
   const all=[];
-  for(const item of symbols.filter(x=>x.isDirectory() && x.name!=="results")) {
+  for(const item of symbols) {
     const dir=path.join(dataDir,item.name);
     try {
       const [m15,m15Signal,h1,h4]=await Promise.all([
@@ -180,6 +180,8 @@ async function main() {
         loadCsv(path.join(dir,"1h.csv")),
         loadCsv(path.join(dir,"4h.csv"))
       ]);
+      if(!m15.length || !m15Signal.length || !h1.length || !h4.length)
+        throw new Error("Historical candle files are empty; refusing to emit a zero-trade backtest");
       if(m15.length!==m15Signal.length || m15.some((x,j)=>x.time!==m15Signal[j].time))
         throw new Error("15m market and mark-price candles must have identical timestamps");
       const seenSetupKeys=new Set();
@@ -209,6 +211,7 @@ async function main() {
       console.error(`${item.name}: ${error.message}`);
     }
   }
+  if(!all.length) throw new Error("No valid Price Action signals were replayed. Check candle coverage, engine warm-up and signal schema before interpreting results.");
   await import("node:fs/promises").then(fs=>fs.mkdir(outDir,{recursive:true}));
   const details=all.filter(x=>x.outcome!=="invalid_risk");
   const summary=[];
@@ -222,7 +225,7 @@ async function main() {
   await fs.writeFile(path.join(outDir,"trades.csv"),csv(details));
   await fs.writeFile(path.join(outDir,"summary.csv"),csv(summary));
   await fs.writeFile(path.join(outDir,"run-info.json"),JSON.stringify({
-    generatedAt:new Date().toISOString(),symbols: symbols.filter(x=>x.isDirectory).map(x=>x.name),
+    generatedAt:new Date().toISOString(),symbols: symbols.map(x=>x.name),
     models:MODELS,entryTtlBars:ENTRY_TTL_BARS,maxHoldBars:MAX_HOLD_BARS,
     feeBpsPerSide:FEE_BPS_PER_SIDE,slippageBps:SLIPPAGE_BPS,
     note:"Signals are evaluated only on closed candles. Same-candle stop/target ambiguity is resolved conservatively in favor of the stop."
