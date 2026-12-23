@@ -24,3 +24,27 @@ jobs:
           node-version: 22
       - run: npm test
       - run: node --check research/price-action-entry/backtest.mjs
+      - run: node --check research/price-action-entry/download-lbank.mjs
+
+  historical-replay:
+    if: github.event_name == 'push'
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download 30 days of LBank linear futures candles
+        run: node research/price-action-entry/download-lbank.mjs ./pa-data BTCUSDT,ETHUSDT,SOLUSDT 30
+      - name: Replay live Price Action engine across entry models
+        run: node research/price-action-entry/backtest.mjs ./pa-data ./pa-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: price-action-entry-research
+          path: |
+            pa-data/
+            pa-results/
+          if-no-files-found: error
+          retention-days: 14
