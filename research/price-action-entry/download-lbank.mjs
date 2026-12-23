@@ -14,8 +14,8 @@ const INTERVALS={"15m":900_000,"1h":3_600_000,"4h":14_400_000};
 const LIMIT=1000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-async function requestKlines(symbol,interval,type,endTime) {
-  const body={category:"linear",symbol,interval,endTime,limit:LIMIT,type};
+async function requestKlines(symbol,interval,type,startTime) {
+  const body={category:"linear",symbol,interval,startTime,limit:LIMIT,type};
   let lastError;
   for(let attempt=0;attempt<4;attempt++) {
     try {
@@ -42,12 +42,12 @@ async function requestKlines(symbol,interval,type,endTime) {
 
 async function downloadSeries(symbol,interval,type,startTime,endTime) {
   const step=INTERVALS[interval], byTime=new Map();
-  let cursor=endTime, pages=0;
-  while(cursor>=startTime) {
+  let cursor=startTime, pages=0;
+  while(cursor<=endTime) {
     const rows=await requestKlines(symbol,interval,type,cursor);
     pages++;
     if(!rows.length) {
-      if(pages===1) throw new Error(symbol+" "+interval+" "+type+": LBank returned an empty latest-kline page");
+      if(pages===1) throw new Error(symbol+" "+interval+" "+type+": LBank returned an empty historical page");
       break;
     }
     const rawTimestamps=rows.map(row=>Number(row.timestamp)).filter(Number.isFinite);
@@ -64,10 +64,10 @@ async function downloadSeries(symbol,interval,type,startTime,endTime) {
         high<Math.max(open,close) || low>Math.min(open,close)) continue;
       byTime.set(time,{time,open,high,low,close,volume});
     }
-    const oldest=Math.min(...timestamps);
-    if(oldest<=startTime || rows.length<LIMIT) break;
-    if(oldest>=cursor) throw new Error(symbol+" "+interval+": pagination cursor did not move backwards");
-    cursor=oldest-1;
+    const newest=Math.max(...timestamps);
+    if(newest>=endTime || rows.length<LIMIT) break;
+    if(newest<cursor) throw new Error(symbol+" "+interval+": pagination cursor did not move forwards");
+    cursor=newest+step;
     await sleep(125);
   }
   return {candles:[...byTime.values()].sort((a,b)=>a.time-b.time),pages};
