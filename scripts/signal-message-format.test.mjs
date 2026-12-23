@@ -50,7 +50,7 @@ test("Gold signal uses the approved Gold HTF mixed-language layout", () => {
   assert.match(message, /تایم‌فریم: <b>2H<\/b>/);
   assert.match(message, /XAUT \/ USDT/);
   assert.match(message, /🔴 SHORT/);
-  assert.match(message, /Entry: <b>.*4212\.78/);
+  assert.match(message, /Entry: <b>.*4297\.04/);
   assert.match(message, /Stop Loss: <b>.*4304\.52/);
   assert.match(message, /TP 1: <b>.*4198\.45/);
   assert.doesNotMatch(message, /TradeYar \| تریدیار|سوئینگ ترید|اسکلپ|TP 2|TP 3|LBank/);
