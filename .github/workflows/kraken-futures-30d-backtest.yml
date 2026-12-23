@@ -1,0 +1,51 @@
+name: Kraken Futures 30D Strategy Backtest
+
+on:
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Historical days to test
+        required: true
+        default: "30"
+      symbols:
+        description: "Comma-separated assets (BTC,ETH,SOL,BNB,XRP,ZEC)"
+        required: true
+        default: "BTC,ETH,SOL,BNB,XRP,ZEC"
+      timeframes:
+        description: "Comma-separated timeframe set"
+        required: true
+        default: "5m,15m,30m,1h,4h,1d"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kraken-futures-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: research/kraken_backtest/requirements.txt
+      - name: Install dependencies
+        run: pip install -r research/kraken_backtest/requirements.txt
+      - name: Run 30-day backtest (read-only; no live orders)
+        env:
+          DAYS: ${{ inputs.days }}
+          SYMBOLS: ${{ inputs.symbols }}
+          TIMEFRAMES: ${{ inputs.timeframes }}
+        run: python research/kraken_backtest/backtest.py
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-futures-backtest-${{ github.run_number }}
+          path: research/kraken_backtest/results/
+          if-no-files-found: error
+          retention-days: 30
