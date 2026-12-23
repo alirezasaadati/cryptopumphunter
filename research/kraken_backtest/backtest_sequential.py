@@ -128,7 +128,7 @@ def run_one(d, asset, tf):
         # Stage 2: wait for an FVG formed later in that trend; retain its zone.
         if state["stage"]=="trend":
             if (side==1 and row.bull_fvg) or (side==-1 and row.bear_fvg):
-                state.update(stage="fvg",fvg_bar=i,fvg_low=float(row.high.iloc[0] if False else (d.low.iloc[i-2] if side==1 else row.high)),fvg_high=float(row.low if side==1 else d.low.iloc[i-2]),last_step=i)
+                state.update(stage="fvg",fvg_bar=i,fvg_low=float(d.high.iloc[i-2] if side==1 else row.high),fvg_high=float(row.low if side==1 else d.low.iloc[i-2]),last_step=i)
                 if state["fvg_low"]>state["fvg_high"]:
                     state["fvg_low"],state["fvg_high"]=state["fvg_high"],state["fvg_low"]
                 counts["fvg"]+=1
