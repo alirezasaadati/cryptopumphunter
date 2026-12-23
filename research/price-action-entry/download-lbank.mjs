@@ -14,8 +14,8 @@ const INTERVALS={"15m":900_000,"1h":3_600_000,"4h":14_400_000};
 const LIMIT=1000;
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 
-async function requestKlines(symbol,interval,type,startTime,endTime) {
-  const body={category:"linear",symbol,interval,startTime,endTime,limit:LIMIT,type};
+async function requestKlines(symbol,interval,type,endTime) {
+  const body={category:"linear",symbol,interval,endTime,limit:LIMIT,type};
   let lastError;
   for(let attempt=0;attempt<4;attempt++) {
     try {
@@ -42,28 +42,33 @@ async function requestKlines(symbol,interval,type,startTime,endTime) {
 
 async function downloadSeries(symbol,interval,type,startTime,endTime) {
   const step=INTERVALS[interval], byTime=new Map();
-  let cursor=startTime, pages=0;
-  while(cursor<=endTime) {
-    const rows=await requestKlines(symbol,interval,type,cursor,endTime);
+  let cursor=endTime, pages=0;
+  while(cursor>=startTime) {
+    const rows=await requestKlines(symbol,interval,type,cursor);
     pages++;
-    if(!rows.length) break;
+    if(!rows.length) {
+      if(pages===1) throw new Error(symbol+" "+interval+" "+type+": LBank returned an empty latest-kline page");
+      break;
+    }
+    const timestamps=rows.map(row=>Number(row.timestamp)).filter(Number.isFinite);
+    if(!timestamps.length) throw new Error(symbol+" "+interval+" "+type+": response contains no valid timestamps");
     for(const row of rows) {
       const time=Number(row.timestamp);
       const open=Number(row.open),high=Number(row.high),low=Number(row.low),close=Number(row.close);
       const volume=Number(row.qty??row.amount??0);
       if(![time,open,high,low,close,volume].every(Number.isFinite) ||
-        time<startTime || time+step>Date.now() || open<=0 || low<=0 ||
+        time<startTime || time>endTime || time+step>Date.now() || open<=0 || low<=0 ||
         high<Math.max(open,close) || low>Math.min(open,close)) continue;
       byTime.set(time,{time,open,high,low,close,volume});
     }
-    const newest=Math.max(...rows.map(row=>Number(row.timestamp)).filter(Number.isFinite));
-    if(!Number.isFinite(newest) || newest<cursor || rows.length<LIMIT) break;
-    cursor=newest+step;
+    const oldest=Math.min(...timestamps);
+    if(oldest<=startTime || rows.length<LIMIT) break;
+    if(oldest>=cursor) throw new Error(symbol+" "+interval+": pagination cursor did not move backwards");
+    cursor=oldest-1;
     await sleep(125);
   }
   return {candles:[...byTime.values()].sort((a,b)=>a.time-b.time),pages};
 }
-
 function toCsv(rows) {
   return ["timestamp,open,high,low,close,volume",...rows.map(c=>
     [c.time,c.open,c.high,c.low,c.close,c.volume].join(",")
