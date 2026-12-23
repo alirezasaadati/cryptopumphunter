@@ -24,11 +24,14 @@ def market_symbol(ex, asset):
     raise ValueError(f"No listed linear USD perpetual market found for {asset}")
 
 def fetch_history(ex, symbol, tf, days):
-    ms = ex.parse_timeframe(tf) * 1000
+    # Kraken Futures does not expose native 2m/3m intervals. Fetch 1m and
+    # aggregate only complete, UTC-aligned buckets to avoid partial candles.
+    source_tf = "1m" if tf in ("2m", "3m") else tf
+    ms = ex.parse_timeframe(source_tf) * 1000
     start, end = ex.milliseconds() - days*86400000, ex.milliseconds()
     rows, since = [], start
     while since < end:
-        batch = ex.fetch_ohlcv(symbol, timeframe=tf, since=since, limit=500)
+        batch = ex.fetch_ohlcv(symbol, timeframe=source_tf, since=since, limit=500)
         if not batch: break
         rows.extend(batch)
         last = batch[-1][0]
@@ -40,6 +43,19 @@ def fetch_history(ex, symbol, tf, days):
     d = pd.DataFrame(rows, columns=["ts","open","high","low","close","volume"])
     d = d.drop_duplicates("ts").sort_values("ts")
     d = d[(d.ts >= start) & (d.ts < end-ms)].copy()
+    if tf in ("2m", "3m"):
+        width = ex.parse_timeframe(tf) * 1000
+        d["bucket"] = (d.ts // width) * width
+        agg = d.groupby("bucket", sort=True).agg(
+            open=("open", "first"), high=("high", "max"), low=("low", "min"),
+            close=("close", "last"), volume=("volume", "sum"), n=("ts", "count"),
+            first_ts=("ts", "min"), last_ts=("ts", "max")
+        )
+        # Require every constituent 1m candle and exact contiguous timestamps.
+        agg = agg[(agg.n == int(tf[:-1])) &
+                  (agg.first_ts == agg.index) &
+                  (agg.last_ts == agg.index + (int(tf[:-1])-1)*60000)]
+        d = agg.rename_axis("ts").reset_index()[["ts","open","high","low","close","volume"]]
     d["time"] = pd.to_datetime(d.ts, unit="ms", utc=True)
     return d.reset_index(drop=True)
 
@@ -229,9 +245,27 @@ def main():
                 errors.append({"asset":asset,"timeframe":tf,"error":str(e)})
                 print(f"ERROR {asset} {tf}: {e}")
     pd.DataFrame(summaries).to_csv(OUT/"summary_by_asset_timeframe.csv",index=False)
-    if summaries:
-        grouped=pd.DataFrame(summaries).groupby("timeframe",as_index=False).agg(trades=("trades","sum"),win_rate_pct=("win_rate_pct","mean"),profit_factor=("profit_factor","mean"),net_return_pct=("net_return_pct","mean"),max_drawdown_pct=("max_drawdown_pct","mean"),longs=("longs","sum"),shorts=("shorts","sum"))
-        grouped.to_csv(OUT/"timeframe_comparison.csv",index=False)
+    if all_trades:
+        # Recompute portfolio-level metrics from every raw trade in each TF;
+        # never average asset-level win rates or profit factors.
+        raw = pd.DataFrame(all_trades)
+        comparison = []
+        for tf in TFS:
+            part = raw[raw.timeframe == tf]
+            if part.empty:
+                comparison.append({"timeframe":tf,"trades":0,"win_rate_pct":0,"profit_factor":0,
+                                   "net_return_pct":0,"max_drawdown_pct":0,
+                                   "longs":0,"shorts":0})
+            else:
+                metrics = summarize(part.to_dict("records"), "ALL", tf)
+                comparison.append({k:metrics[k] for k in
+                                   ["timeframe","trades","win_rate_pct","profit_factor",
+                                    "net_return_pct","max_drawdown_pct","longs","shorts"]})
+        pd.DataFrame(comparison).to_csv(OUT/"timeframe_comparison.csv",index=False)
+    else:
+        pd.DataFrame(columns=["timeframe","trades","win_rate_pct","profit_factor",
+                              "net_return_pct","max_drawdown_pct","longs","shorts"]).to_csv(
+                                  OUT/"timeframe_comparison.csv",index=False)
     pd.DataFrame(all_trades).to_csv(OUT/"trades.csv",index=False)
     pd.DataFrame(errors).to_csv(OUT/"errors.csv",index=False)
     pd.DataFrame(diagnostics).to_csv(OUT/"stage_diagnostics.csv",index=False)
