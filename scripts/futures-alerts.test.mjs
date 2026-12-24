@@ -72,13 +72,15 @@ test("signal alert keeps the approved Persian message layout", () => {
   const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG", strategyId:"price-action-market_structure"}, 2);
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
   assert.ok(short.includes("جهت معامله: 🔴 شورت / Short"));
-  assert.ok(short.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));\n  assert.ok(short.includes("نقطه ورود ۲ (بهینه‌شده): <b>66,300</b>"));
+  assert.ok(short.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
+  assert.ok(short.includes("نقطه ورود ۲ (بهینه‌شده): <b>66,300</b>"));
   assert.ok(short.includes("🎯 تارگت اول (1.5R): <b>65,800</b>"));
   assert.ok(short.includes("🎯 تارگت دوم (2.5R): <b>66,400</b>"));
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>65,790</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
-  assert.ok(long.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));\n  assert.ok(long.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
+  assert.ok(long.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
+  assert.ok(long.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
   assert.ok(long.includes("⛔ حد ضرر: <b>63,210</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
