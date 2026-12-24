@@ -7,8 +7,8 @@ assert.ok(universe.every(x => x.exchange === "LBank" && x.symbol.endsWith("USDT"
 const sample = universe[0];
 const sampleCandles = await getLbankFuturesCandles(sample.symbol, "1h");
 assert.ok(sampleCandles.length >= 200, "LBank sample contract returned fewer than 200 closed 1H candles.");
-const gold = universe.find(x => x.symbol === "XAUTUSDT");
-assert.ok(gold, "XAUTUSDT is not present in the active LBank linear futures universe.");
+// Gold is intentionally excluded from the crypto scan universe. The Gold HTF
+// engine fetches XAUT candles directly and remains independently smoke-tested.
 const gold2h = await getLbankFuturesCandles("XAUTUSDT", "2h");
 const gold4h = await getLbankFuturesCandles("XAUTUSDT", "4h");
 assert.ok(gold2h.length >= 100 && gold4h.length >= 100, "LBank XAUTUSDT 2H/4H candle history is insufficient.");
