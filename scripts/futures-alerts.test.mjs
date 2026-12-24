@@ -105,18 +105,18 @@ test("manual Futures signal formatter matches the approved plain-text layout", a
 });
 
 
-test("signal prices use fixed precision tiers and truncate without rounding", () => {
+test("signal price display preserves all meaningful decimals without rounding or truncation", () => {
   const render = value => formatFuturesSignalAlert({
     ...base, strategyId:"other_engine", side:"LONG",
     entry:value, stop:value, target1:value, target2:value, target3:value
   });
-  assert.ok(render(0.935678).includes("<b>0.9356</b>"));
-  assert.ok(render(0.0035784).includes("<b>0.00357</b>"));
-  assert.ok(render(0.000123456).includes("<b>0.00012</b>"));
-  assert.ok(render(125.678).includes("<b>125.67</b>"));
-  assert.ok(render(1000).includes("<b>1,000.00</b>"));
-  assert.ok(render(1000.99).includes("<b>1,000</b>"));
-  assert.ok(!render(1000.99).includes("<b>1,000.99</b>"));
+  assert.ok(render(0.935678).includes("<b>0.935678</b>"));
+  assert.ok(render(0.0035784).includes("<b>0.0035784</b>"));
+  assert.ok(render(0.000123456).includes("<b>0.000123456</b>"));
+  assert.ok(render(125.678).includes("<b>125.678</b>"));
+  assert.ok(render(1000).includes("<b>1,000</b>"));
+  assert.ok(render(1000.99).includes("<b>1,000.99</b>"));
+  assert.ok(!render(1000.99).includes("<b>1,000</b></b>"));
 });
 
 
