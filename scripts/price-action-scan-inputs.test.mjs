@@ -18,10 +18,11 @@ test("Price Action universe selection skips undefined and malformed ticker entri
 });
 
 test("Price Action universe selection preserves source order and caps the scan at ten", () => {
-  const tickers = Array.from({ length: 14 }, (_, i) => ({ symbol: `COIN${i}USDT` }));
+  const symbols = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT", "ADAUSDT", "DOGEUSDT", "AVAXUSDT", "TRXUSDT", "TONUSDT", "LINKUSDT", "DOTUSDT", "LTCUSDT", "BCHUSDT"];
+  const tickers = symbols.map(symbol => ({ symbol }));
   assert.deepEqual(
     selectValidPriceActionTickers(tickers).map(item => item.symbol),
-    tickers.slice(0, 10).map(item => item.symbol)
+    symbols.slice(0, 10)
   );
 });
 

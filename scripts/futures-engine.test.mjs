@@ -103,7 +103,8 @@ test("admin signal listing endpoint rejects requests without the Durable Object 
 
 test("LBank universe is dynamically discovered and not truncated by a fixed symbol count",async()=>{
   const originalFetch=globalThis.fetch;
-  const tickers=Array.from({length:30},(_,i)=>({s:`TEST${String(i).padStart(2,"0")}USDT`,c:String(100+i),u:String(10_000_000+i),p:"0.01",f:"0.0001"}));
+  const bases=["BTC","ETH","SOL","BNB","XRP","ADA","DOGE","AVAX","TRX","TON","LINK","DOT","LTC","BCH","ETC","ATOM","NEAR","APT","ARB","OP","SUI","SEI","INJ","TIA","FIL","ICP","AAVE","UNI","MKR","CRV"];
+  const tickers=bases.map((base,i)=>({s:`${base}USDT`,c:String(100+i),u:String(10_000_000+i),p:"0.01",f:"0.0001"}));
   const contracts=tickers.map(t=>({symbol:t.s,category:"linear",state:1,status:"online"}));
   globalThis.fetch=async(url,options)=>{
     assert.match(String(url),/openapi\.lbank\.com\/api\/v3\/market\//);
@@ -113,7 +114,7 @@ test("LBank universe is dynamically discovered and not truncated by a fixed symb
   try{
     const universe=await getLbankFuturesUniverse();
     assert.equal(universe.length,30);
-    assert.equal(universe[0].symbol,"TEST29USDT");
+    assert.equal(universe[0].symbol,"CRVUSDT");
     assert.equal(universe[0].exchange,"LBank");
   }finally{globalThis.fetch=originalFetch;}
 });
