@@ -1,6 +1,6 @@
 import { filterAllowedSignals } from "./signal-direction-policy.js";
 // Active signal engines: Price Action and Gold HTF Point-1; direction follows the persisted BTC regime.
-import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayEntryPrice, displayedSignalEntry, displayedSignalTarget, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
+import { futuresSignalFingerprint, selectUnnotifiedFuturesSignals, futuresAlertStorageKey, formatFuturesSignalAlert, displayedSignalEntry, displayedSignalTarget, displayedSignalStop, formatSignalDisplayPrice, ALERT_TTL_SECONDS } from "./futures-alerts.js";
 import { signalOutboxKey, signalOutboxAction } from "./signal-outbox.js";
 import { createSerialExecutor } from "./serial-executor.js";
 import { evaluateStagedTradeCandle } from "./futures-trade-lifecycle.js";
@@ -1869,7 +1869,7 @@ function formatFuturesSignal(item, index = 1) {
     `<b>${sideLabel}</b>`,
     "",
     `Entry Zone 1 : ${formatSignalDisplayPrice(item.entry)}`,
-    `Entry Zone 2 : ${formatSignalDisplayPrice(displayEntryPrice(item.entry, item.side))}`,
+    `Entry Zone 2 : ${formatSignalDisplayPrice(displayedSignalEntry(item))}`,
     "",
     `🎯 TP 1 : ${formatSignalDisplayPrice(item.target1)}`,
     `🎯 TP 2 : ${formatSignalDisplayPrice(item.target2)}`,
