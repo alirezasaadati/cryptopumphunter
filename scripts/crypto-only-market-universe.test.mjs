@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { isCryptoPerpetualSymbol } from "../src/lbank-futures-market-data.js";
 
 test("crypto universe accepts crypto assets and rejects tokenized stock perpetuals", () => {
-  for (const symbol of ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XAUTUSDT", "DOGEUSDT"]) {
+  for (const symbol of ["BTCUSDT", "ETHUSDT", "SOLUSDT", "DOGEUSDT"]) {
     assert.equal(isCryptoPerpetualSymbol(symbol), true, symbol);
   }
-  for (const symbol of ["SNDKUSDT", "NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "MSFTUSDT", "SNDKUSDT", "NVDAUSDT", "XYZUSDT"]) {
+  for (const symbol of ["SNDKUSDT", "NVDAUSDT", "AAPLUSDT", "TSLAUSDT", "MSFTUSDT", "XAUTUSDT", "XAUUSDT", "XYZUSDT"]) {
     assert.equal(isCryptoPerpetualSymbol(symbol), false, symbol);
   }
 });
