@@ -137,6 +137,21 @@ test("all signal engines display raw and adjusted entries while preserving stop 
   assert.ok(otherLong.includes("⛔ حد ضرر: <b>62,720</b>"));
 });
 
+test("sub-cent meme-token prices and 2% adjusted levels retain every decimal in Telegram output", () => {
+  const signal = {
+    ...base, strategyId: "other_engine", symbol: "PEPEUSDT", side: "LONG",
+    entry: 0.0000053, stop: 0.0000053,
+    target1: 0.000005194, target2: 0.0000056789, target3: 0.000006123456
+  };
+  const message = formatFuturesSignalAlert(signal);
+  assert.ok(message.includes("<b>0.0000053</b>"));
+  assert.ok(message.includes("<b>0.000005194</b>"));
+  assert.ok(message.includes("<b>0.0000056789</b>"));
+  assert.ok(message.includes("<b>0.000006123456</b>"));
+  assert.equal(displayedSignalEntry(signal), 0.000005194);
+  assert.equal(displayedSignalStop(signal), 0.000005194);
+});
+
 test("every strategy stop is displayed 2% in the signal direction without mutating the actual stop", () => {
   for (const strategyId of ["other_engine", "price-action-market_structure", "gold-htf-point1-short", "equity-engine", "kst-ema200-1h"]) {
     const signal = { strategyId, side: "SHORT", stop: 100 };
