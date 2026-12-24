@@ -17,7 +17,8 @@ test("Price Action signal uses the approved mixed-language layout and display-on
   assert.match(message, /استراتژی: برگشت از حمایت\/مقاومت \(اسکلپ\)/);
   assert.match(message, /SKHY \/ USDT/);
   assert.match(message, /🔴 SHORT/);
-  assert.match(message, /Entry: <b>.*135\.43/);
+  assert.match(message, /Entry 1 \(Raw\): <b>.*132\.78/);
+  assert.match(message, /Entry 2 \(Adjusted\): <b>.*135\.43/);
   assert.match(message, /Stop Loss: <b>.*135\.91/);
   assert.match(message, /TP 1: <b>.*132\.06/);
   assert.match(message, /TP 2: <b>.*131\.73/);
@@ -50,7 +51,8 @@ test("Gold signal uses the approved Gold HTF mixed-language layout", () => {
   assert.match(message, /تایم‌فریم: <b>2H<\/b>/);
   assert.match(message, /XAUT \/ USDT/);
   assert.match(message, /🔴 SHORT/);
-  assert.match(message, /Entry: <b>.*4297\.04/);
+  assert.match(message, /Entry 1 \(Raw\): <b>.*4212\.78/);
+  assert.match(message, /Entry 2 \(Adjusted\): <b>.*4297\.04/);
   assert.match(message, /Stop Loss: <b>.*4304\.52/);
   assert.match(message, /TP 1: <b>.*4198\.45/);
   assert.doesNotMatch(message, /TradeYar \| تریدیار|سوئینگ ترید|اسکلپ|TP 2|TP 3|LBank/);

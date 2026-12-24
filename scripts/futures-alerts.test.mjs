@@ -72,13 +72,15 @@ test("signal alert keeps the approved Persian message layout", () => {
   const long = formatFuturesSignalAlert({...signal, symbol:"PF_ETHUSD", side:"LONG", strategyId:"price-action-market_structure"}, 2);
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
   assert.ok(short.includes("جهت معامله: 🔴 شورت / Short"));
-  assert.ok(short.includes("قیمت ورود: <b>66,300</b>"));
+  assert.ok(short.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
+  assert.ok(short.includes("نقطه ورود ۲ (بهینه‌شده): <b>66,300</b>"));
   assert.ok(short.includes("🎯 تارگت اول (1.5R): <b>65,800</b>"));
   assert.ok(short.includes("🎯 تارگت دوم (2.5R): <b>66,400</b>"));
   assert.ok(short.includes("🎯 تارگت سوم (3.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>65,790</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
-  assert.ok(long.includes("قیمت ورود: <b>63,700</b>"));
+  assert.ok(long.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
+  assert.ok(long.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
   assert.ok(long.includes("⛔ حد ضرر: <b>63,210</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
@@ -97,7 +99,7 @@ test("numeric candle timestamps in seconds and milliseconds produce the same ide
 test("manual Futures signal formatter matches the approved plain-text layout", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.ok(source.includes("`Entry Zone 1 : ${formatSignalDisplayPrice(item.entry)}`"));
-  assert.ok(source.includes("`Entry Zone 2 : ${formatSignalDisplayPrice(displayEntryPrice(item.entry, item.side))}`"));
+  assert.ok(source.includes("`Entry Zone 2 : ${formatSignalDisplayPrice(displayedSignalEntry(item))}`"));
   assert.ok(source.includes("`⛔ SL : ${formatSignalDisplayPrice(displayedSignalStop(item))}`"));
   assert.ok(source.includes('return lines.join("\\n");'));
 });
@@ -118,18 +120,21 @@ test("signal prices use fixed precision tiers and truncate without rounding", ()
 });
 
 
-test("all signal engines display entry and stop 2% in the signal direction without mutating prices", () => {
+test("all signal engines display raw and adjusted entries while preserving stop and targets", () => {
   const signal = {...base, entry:65000, stop:64000, target1:66000, target2:67000, target3:68000, score:90};
   const paLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"price-action-market_structure"});
   const paShort = formatFuturesSignalAlert({...signal, side:"SHORT", strategyId:"price-action-market_structure"});
   const otherLong = formatFuturesSignalAlert({...signal, side:"LONG", strategyId:"other_engine"});
-  assert.ok(paLong.includes("قیمت ورود: <b>63,700</b>"));
-  assert.ok(paShort.includes("قیمت ورود: <b>66,300</b>"));
-  assert.ok(otherLong.includes("قیمت ورود: <b>63,700</b>"));
-  assert.ok(paLong.includes("حد ضرر: <b>62,720</b>"));
-  assert.ok(paShort.includes("حد ضرر: <b>65,280</b>"));
-  assert.ok(otherLong.includes("حد ضرر: <b>62,720</b>"));
-  assert.ok(paLong.includes("تارگت اول (1.5R): <b>66,000</b>"));
+  for (const message of [paLong, paShort, otherLong]) {
+    assert.ok(message.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
+    assert.ok(message.includes("🎯 تارگت اول (1.5R): <b>66,000</b>"));
+  }
+  assert.ok(paLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
+  assert.ok(paShort.includes("نقطه ورود ۲ (بهینه‌شده): <b>66,300</b>"));
+  assert.ok(otherLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
+  assert.ok(paLong.includes("⛔ حد ضرر: <b>62,720</b>"));
+  assert.ok(paShort.includes("⛔ حد ضرر: <b>65,280</b>"));
+  assert.ok(otherLong.includes("⛔ حد ضرر: <b>62,720</b>"));
 });
 
 test("every strategy stop is displayed 2% in the signal direction without mutating the actual stop", () => {

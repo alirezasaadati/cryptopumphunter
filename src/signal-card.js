@@ -1,4 +1,4 @@
-import { displayEntryPrice } from "./futures-alerts.js";
+import { displayedSignalEntry } from "./futures-alerts.js";
 
 const LW = 960, LH = 680, SCALE = 7 / 12, WIDTH = 560, HEIGHT = 397;
 const COLORS = {
@@ -157,9 +157,9 @@ export function renderSignalCardPng(signal) {
   rect(490,250,420,132,COLORS.panel); outline(490,250,420,132,COLORS.border,2);
   drawText("STOP LOSS",78,276,3,COLORS.muted,2);
   drawFitText(formatPrice(signal?.stop),78,318,360,5,COLORS.white);
-  drawText("ENTRY PRICE",518,276,3,COLORS.muted,2);
+  drawText("ENTRY 1 RAW",518,276,3,COLORS.muted,2);
   drawFitText(formatPrice(signal?.entry),518,310,360,5,COLORS.gold);
-  const entry2 = signal?.entry2 ?? displayEntryPrice(signal?.entry, signal?.side);
+  const entry2 = signal?.entry2 ?? displayedSignalEntry(signal);
   drawFitText(`ENTRY 2 ${formatPrice(entry2)}`,518,354,360,3,COLORS.muted);
 
   drawText("TAKE PROFIT TARGETS",52,418,3,COLORS.gold,2);
