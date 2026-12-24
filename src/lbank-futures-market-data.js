@@ -86,7 +86,7 @@ export function isLbankLinearPerpetualTicker(item) {
 // not reliably declare whether an underlying is crypto or a tokenized stock.
 // Fail closed: only vetted crypto underlyings are admitted to automatic signals.
 const VERIFIED_CRYPTO_BASES = new Set([
-  "BTC", "ETH", "SOL", "XAUT", "XAU", "BNB", "XRP", "ADA", "DOGE", "AVAX", "TRX", "TON",
+  "BTC", "ETH", "SOL", "BNB", "XRP", "ADA", "DOGE", "AVAX", "TRX", "TON",
   "LINK", "DOT", "LTC", "BCH", "ETC", "ATOM", "NEAR", "APT", "ARB", "OP", "SUI", "SEI",
   "INJ", "TIA", "FIL", "ICP", "AAVE", "UNI", "MKR", "CRV", "SNX", "COMP", "SUSHI", "DYDX",
   "GMX", "RUNE", "EGLD", "ALGO", "VET", "FTM", "FET", "RENDER", "RNDR", "GRT", "OCEAN",
@@ -138,6 +138,7 @@ export async function getLbankFuturesUniverse(options = {}) {
   const normalized = tickers
     .filter(item => activeSymbols.has(rawTickerFields(item).symbol))
     .filter(isLbankLinearPerpetualTicker)
+    .filter(item => isCryptoPerpetualSymbol(rawTickerFields(item).symbol))
     .map(normalizeLbankFuturesTicker)
     .filter(Boolean)
     .sort((a, b) => b.quoteVolume - a.quoteVolume);
