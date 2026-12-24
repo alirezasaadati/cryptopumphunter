@@ -51,9 +51,9 @@ test("Gold signal uses the approved Gold HTF mixed-language layout", () => {
   assert.match(message, /تایم‌فریم: <b>2H<\/b>/);
   assert.match(message, /XAUT \/ USDT/);
   assert.match(message, /🔴 SHORT/);
-  assert.match(message, /Entry 1: <b>.*4212\.78/);
-  assert.match(message, /Entry 2: <b>.*4297\.04478/);
-  assert.match(message, /Stop Loss: <b>.*4304\.52546/);
-  assert.match(message, /TP 1: <b>.*4198\.45/);
+  assert.match(message, /Entry 1: <b>.*4,212\.789/);
+  assert.match(message, /Entry 2: <b>.*4,297\.04478/);
+  assert.match(message, /Stop Loss: <b>.*4,304\.52546/);
+  assert.match(message, /TP 1: <b>.*4,198\.456/);
   assert.doesNotMatch(message, /TradeYar \| تریدیار|سوئینگ ترید|اسکلپ|TP 2|TP 3|LBank/);
 });
