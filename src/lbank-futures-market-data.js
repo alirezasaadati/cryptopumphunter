@@ -7,7 +7,7 @@ export const LBANK_FUTURES_CONFIG = Object.freeze({
   TICKERS_PATH: "/api/v3/market/tickers-full",
   SYMBOLS_PATH: "/api/v3/market/symbols",
   KLINE_PATH: "/api/v3/market/kline",
-  MIN_QUOTE_TURNOVER: 2_500_000,
+  MIN_QUOTE_TURNOVER: 1_000_000,
   REQUEST_TIMEOUT_MS: 10_000,
   MAX_ATTEMPTS: 3
 });
