@@ -1,3 +1,4 @@
+import { formatSignalDisplayPrice } from "./futures-alerts.js";
 const LBANK_KLINE_URL = "https://openapi.lbank.com/api/v3/market/kline";
 const SYMBOL = "XAUTUSDT";
 const INTERVAL_MINUTES = { "2h": 120, "4h": 240 };
@@ -305,12 +306,7 @@ export async function fetchGoldLongSignal(timeframe, options = {}) {
 }
 
 export function formatGoldSignalMessage(signal) {
-  const price = value => {
-    const number = Number(value);
-    if (!Number.isFinite(number)) return "—";
-    const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
-    return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
-  };
+  const price = value => formatSignalDisplayPrice(value);
   const isolate = value => `\u2068${value}\u2069`;
   const factor = signal.side === "SHORT" ? 1.02 : signal.side === "LONG" ? 0.98 : 1;
   return [

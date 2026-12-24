@@ -1881,10 +1881,7 @@ function formatFuturesSignal(item, index = 1) {
 }
 
 function formatSignalPrice(value) {
-  const price = Number(value);
-  return Number.isFinite(price)
-    ? price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 })
-    : "—";
+  return formatSignalDisplayPrice(value);
 }
 
 function escapeTelegramHtml(value) {
@@ -2922,12 +2919,7 @@ async function runGoldEngineScan(env, allowedSide = "SHORT") {
 }
 
 export function formatPriceActionSignalMessage(signal) {
-  const price = value => {
-    const number = Number(value);
-    if (!Number.isFinite(number)) return "—";
-    const decimals = number >= 1 ? 2 : number >= 0.01 ? 4 : 6;
-    return (Math.trunc(number * (10 ** decimals)) / (10 ** decimals)).toFixed(decimals);
-  };
+  const price = value => formatSignalDisplayPrice(value);
   const symbol = String(signal.symbol || "—").trim().toUpperCase()
     .replace(/^PF_/, "").replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");

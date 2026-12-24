@@ -105,18 +105,18 @@ test("manual Futures signal formatter matches the approved plain-text layout", a
 });
 
 
-test("signal prices use fixed precision tiers and truncate without rounding", () => {
+test("signal price display preserves all meaningful decimals without rounding or truncation", () => {
   const render = value => formatFuturesSignalAlert({
     ...base, strategyId:"other_engine", side:"LONG",
     entry:value, stop:value, target1:value, target2:value, target3:value
   });
-  assert.ok(render(0.935678).includes("<b>0.9356</b>"));
-  assert.ok(render(0.0035784).includes("<b>0.00357</b>"));
-  assert.ok(render(0.000123456).includes("<b>0.00012</b>"));
-  assert.ok(render(125.678).includes("<b>125.67</b>"));
-  assert.ok(render(1000).includes("<b>1,000.00</b>"));
-  assert.ok(render(1000.99).includes("<b>1,000</b>"));
-  assert.ok(!render(1000.99).includes("<b>1,000.99</b>"));
+  assert.ok(render(0.935678).includes("<b>0.935678</b>"));
+  assert.ok(render(0.0035784).includes("<b>0.0035784</b>"));
+  assert.ok(render(0.000123456).includes("<b>0.000123456</b>"));
+  assert.ok(render(125.678).includes("<b>125.678</b>"));
+  assert.ok(render(1000).includes("<b>1,000</b>"));
+  assert.ok(render(1000.99).includes("<b>1,000.99</b>"));
+  assert.ok(!render(1000.99).includes("<b>1,000</b></b>"));
 });
 
 
@@ -135,6 +135,21 @@ test("all signal engines display raw and adjusted entries while preserving stop 
   assert.ok(paLong.includes("⛔ حد ضرر: <b>62,720</b>"));
   assert.ok(paShort.includes("⛔ حد ضرر: <b>65,280</b>"));
   assert.ok(otherLong.includes("⛔ حد ضرر: <b>62,720</b>"));
+});
+
+test("sub-cent meme-token prices and 2% adjusted levels retain every decimal in Telegram output", () => {
+  const signal = {
+    ...base, strategyId: "other_engine", symbol: "PEPEUSDT", side: "LONG",
+    entry: 0.0000053, stop: 0.0000053,
+    target1: 0.000005194, target2: 0.0000056789, target3: 0.000006123456
+  };
+  const message = formatFuturesSignalAlert(signal);
+  assert.ok(message.includes("<b>0.0000053</b>"));
+  assert.ok(message.includes("<b>0.000005194</b>"));
+  assert.ok(message.includes("<b>0.0000056789</b>"));
+  assert.ok(message.includes("<b>0.000006123456</b>"));
+  assert.equal(displayedSignalEntry(signal), 0.000005194);
+  assert.equal(displayedSignalStop(signal), 0.000005194);
 });
 
 test("every strategy stop is displayed 2% in the signal direction without mutating the actual stop", () => {

@@ -1,4 +1,4 @@
-import { displayedSignalEntry } from "./futures-alerts.js";
+import { displayedSignalEntry, formatSignalDisplayPrice } from "./futures-alerts.js";
 
 const LW = 960, LH = 680, SCALE = 7 / 12, WIDTH = 560, HEIGHT = 397;
 const COLORS = {
@@ -52,10 +52,7 @@ function drawFitText(value, x, y, maxWidth, desiredScale, color) {
 }
 function formatPrice(value) {
   if (value == null || value === "") return "—";
-  const price = Number(value);
-  return Number.isFinite(price)
-    ? price.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 8 })
-    : "—";
+  return formatSignalDisplayPrice(value);
 }
 function crc32(bytes) {
   let crc = 0xffffffff;

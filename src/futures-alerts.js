@@ -145,15 +145,15 @@ function formatSignalPrice(value) {
   const price = Number(value);
   if (!Number.isFinite(price)) return "—";
 
-  // Truncate the display string only; never round or alter the underlying price.
-  const decimals = price > 1000 ? 0 : price >= 1 ? 2 : price >= 0.01 ? 4 : 5;
-  const expanded = expandPriceExponent(value);
+  // Preserve every meaningful decimal produced by the signal calculation.
+  // Never apply price-tier truncation or locale rounding to signal levels.
+  const expanded = expandPriceExponent(String(price));
   const negative = expanded.startsWith("-");
   const unsigned = negative ? expanded.slice(1) : expanded;
   const [wholePart, fractionPart = ""] = unsigned.split(".");
-  const truncated = decimals === 0 ? "" : fractionPart.slice(0, decimals).padEnd(decimals, "0");
+  const fraction = fractionPart.replace(/0+$/, "");
   const whole = wholePart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  return (negative ? "-" : "") + whole + (decimals ? "." + truncated : "");
+  return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 
 export { ALERT_TTL_SECONDS, formatSignalPrice as formatSignalDisplayPrice };
