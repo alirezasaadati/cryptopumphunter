@@ -134,7 +134,8 @@ test("mapLimit stops assigning new symbols when the safe time budget ends",async
 test("LBank ticker filter accepts only liquid USDT linear perpetuals",()=>{
   assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"8000000"}),true);
   assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSD",c:"50000",u:"8000000"}),false);
-  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"1000000"}),false);
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"1000000"}),true);
+  assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"50000",u:"999999"}),false);
   assert.equal(isLbankLinearPerpetualTicker({s:"BTCUSDT",c:"0",u:"8000000"}),false);
 });
 

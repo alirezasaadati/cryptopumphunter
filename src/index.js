@@ -9,7 +9,7 @@ import { SIGNAL_REGIME_STATE_KEY, createInitialSignalRegime, beginSignalRegimeTr
 import { analyzePriceAction, getBitcoin1HTrend } from "./price-action-engine.js";
 import { bitcoinTrendChangeAlert } from "./bitcoin-trend-alert.js";
 import { evaluateBitcoinAbnormalMovement, formatBitcoinAbnormalMovementAlert } from "./bitcoin-sharp-move-alert.js";
-import { selectValidPriceActionTickers } from "./price-action-scan-inputs.js";
+import { selectRotatingPriceActionTickers } from "./price-action-scan-inputs.js";
 import { LBANK_FUTURES_CONFIG, isLbankLinearPerpetualTicker, normalizeLbankFuturesUnderlying, getLbankFuturesUniverse, getLbankFuturesCandles } from "./lbank-futures-market-data.js";
 
 const CONFIG = {
@@ -3102,14 +3102,21 @@ async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
     if (!Array.isArray(fetchedUniverse)) {
       throw new Error("Price Action market universe is not an array.");
     }
-    // Ignore malformed entries defensively; a single bad ticker must not crash the full scan.
-    // Keep the existing top-10-by-turnover order and all strategy rules unchanged.
-    const selected = selectValidPriceActionTickers(fetchedUniverse, 10);
+    // Keep the highest-turnover pool of 100 vetted crypto perpetuals, then
+    // rotate through 25 per five-minute cron slot. The existing allowlist remains
+    // fail-closed, so equities/tokenized assets never enter the candidate pool.
+    const rotationSlot = Math.floor(now / (5 * 60 * 1000));
+    const rotation = selectRotatingPriceActionTickers(fetchedUniverse, {
+      poolLimit: 100,
+      scanLimit: 25,
+      slot: rotationSlot
+    });
+    const selected = rotation.selected;
     if (!selected.length) {
       throw new Error("Price Action market universe contains no valid USDT perpetual symbols.");
     }
     const universe = fetchedUniverse;
-    const candidates = selected;
+    const candidates = rotation.pool;
     let analyzed = 0, generated = 0, published = 0, duplicates = 0, failed = 0;
     const marketData = await mapLimit(selected, 3, async ticker => {
       const [fifteenMin, oneHour, fourHour] = await Promise.all([
@@ -3158,6 +3165,8 @@ async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
     }
     console.log("PRICE_ACTION_DIAGNOSTICS", JSON.stringify({
       selectedCount: selected.length,
+      rotationPoolCount: rotation.pool.length,
+      rotationSlot: rotation.slot,
       rejectionCounts,
       symbols: diagnosticSymbols
     }));
@@ -3218,6 +3227,7 @@ async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
     }
     const summary = { exchange: "LBank", universeCount: universe.length,
       candidateCount: candidates.length, selectedCount: selected.length,
+      rotationSlot: rotation.slot, rotationWindowCount: rotation.windowCount,
       selectedSymbols: selected.map(item => item.symbol),
       analyzed, generated, published, duplicates, failed };
     console.log("PRICE_ACTION_SCAN_SUMMARY", JSON.stringify(summary));
