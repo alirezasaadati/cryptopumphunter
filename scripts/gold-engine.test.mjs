@@ -48,12 +48,12 @@ test("gold signal formatter uses the approved Gold HTF template and display-only
   assert.match(message, /🔴 SHORT/);
   const longMessage = formatGoldSignalMessage({ timeframe: "2h", side: "LONG", entry: 3500, stop: 3480, target: 3540 });
   assert.match(longMessage, /🟢 LONG/);
-  assert.match(longMessage, /Entry 1 : <b>.*3500\.00/);
-  assert.match(longMessage, /Entry 2 : <b>.*3430\.00/);
+  assert.match(longMessage, /Entry 1: <b>.*3500\.00/);
+  assert.match(longMessage, /Entry 2: <b>.*3430\.00/);
   assert.match(longMessage, /TP 1: <b>.*3540\.00/);
   assert.match(longMessage, /Stop Loss: <b>.*3410\.40/);
-  assert.match(message, /Entry 1 : <b>.*3500\.00/);
-  assert.match(message, /Entry 2 : <b>.*3570\.00/);
+  assert.match(message, /Entry 1: <b>.*3500\.00/);
+  assert.match(message, /Entry 2: <b>.*3570\.00/);
   assert.match(message, /TP 1: <b>.*3460\.00/);
   assert.match(message, /Stop Loss: <b>.*3590\.40/);
   assert.doesNotMatch(message, /سوئینگ ترید|اسکلپ|موتور:|قیمت ورود|حد ضرر نمایشی/);
