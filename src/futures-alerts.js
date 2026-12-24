@@ -91,7 +91,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
   const lines = [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
-    `قیمت ورود: <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
+    `نقطه ورود ۱ (خام): <b>${formatSignalPrice(signal?.entry)}</b>`, "",\n    `نقطه ورود ۲ (بهینه‌شده): <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
     `🎯 تارگت اول (1.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target1))}</b>`, "",
     `🎯 تارگت دوم (2.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target2))}</b>`, "",
     `🎯 تارگت سوم (3.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
