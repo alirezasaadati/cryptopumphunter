@@ -97,7 +97,7 @@ test("numeric candle timestamps in seconds and milliseconds produce the same ide
 test("manual Futures signal formatter matches the approved plain-text layout", async () => {
   const source = await readFile(new URL("../src/index.js", import.meta.url), "utf8");
   assert.ok(source.includes("`Entry Zone 1 : ${formatSignalDisplayPrice(item.entry)}`"));
-  assert.ok(source.includes("`Entry Zone 2 : ${formatSignalDisplayPrice(displayEntryPrice(item.entry, item.side))}`"));
+  assert.ok(source.includes("`Entry Zone 2 : ${formatSignalDisplayPrice(displayedSignalEntry(item))}`"));
   assert.ok(source.includes("`⛔ SL : ${formatSignalDisplayPrice(displayedSignalStop(item))}`"));
   assert.ok(source.includes('return lines.join("\\n");'));
 });
