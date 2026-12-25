@@ -204,3 +204,18 @@ test("Price Action display adjusts entry and stop by side while leaving targets 
   assert.equal(displayedSignalStop(short), 107.1);
   assert.ok(displayedSignalTarget(long, 110) > displayedSignalEntry(long));
 });
+
+
+test("signal display removes floating-point tails and keeps useful low-price precision", () => {
+  const message = formatFuturesSignalAlert({
+    ...base, strategyId: "price-action-candlestick", symbol: "ALGOUSDT", side: "LONG",
+    entry: 0.11118, stop: 0.108071852,
+    target1: 0.11253389999999999, target2: 0.11316571999999998,
+    target3: 0.11388779999999997
+  });
+  assert.ok(message.includes("<b>0.1125339</b>"));
+  assert.ok(message.includes("<b>0.11316572</b>"));
+  assert.ok(message.includes("<b>0.1138878</b>"));
+  assert.ok(message.includes("<b>0.108071852</b>"));
+  assert.doesNotMatch(message, /0\\.11253389999999999|0\\.11316571999999998|0\\.11388779999999997/);
+});
