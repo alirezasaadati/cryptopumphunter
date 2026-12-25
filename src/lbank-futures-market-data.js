@@ -46,7 +46,14 @@ async function lbankPost(path, body, label, fetchImpl = fetch) {
       } else {
         let payload;
         try { payload = JSON.parse(text); }
-        catch { throw new Error(`${label}: LBank returned invalid JSON.`); }
+        catch {
+          const contentType = response.headers.get("content-type") || "unknown";
+          const preview = text.replace(/<[^>]*>/g, " ").replace(/\\s+/g, " ").trim().slice(0, 160);
+          lastError = new Error(`${label}: LBank returned invalid JSON (HTTP ${response.status}, content-type ${contentType}${preview ? ", body: " + preview : ", empty body"}).`);
+          if (attempt === LBANK_FUTURES_CONFIG.MAX_ATTEMPTS) throw lastError;
+          await new Promise(resolve => setTimeout(resolve, Math.min(6_000, 400 * (2 ** (attempt - 1)))));
+          continue;
+        }
         if (Number(payload?.code) !== 200) {
           throw new Error(`${label}: LBank API error ${payload?.code ?? "unknown"} — ${String(payload?.message || "request failed").slice(0, 180)}`);
         }
