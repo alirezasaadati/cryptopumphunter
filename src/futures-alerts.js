@@ -145,9 +145,11 @@ function formatSignalPrice(value) {
   const price = Number(value);
   if (!Number.isFinite(price)) return "—";
 
-  // Preserve every meaningful decimal produced by the signal calculation.
-  // Never apply price-tier truncation or locale rounding to signal levels.
-  const expanded = expandPriceExponent(String(price));
+  // Round display-only values to 12 significant digits to suppress IEEE-754
+  // floating-point tails while retaining ample precision for low-priced tokens.
+  // This changes formatting only; the underlying signal and 2% adjustments stay intact.
+  const displayPrice = Number(price.toPrecision(12));
+  const expanded = expandPriceExponent(String(displayPrice));
   const negative = expanded.startsWith("-");
   const unsigned = negative ? expanded.slice(1) : expanded;
   const [wholePart, fractionPart = ""] = unsigned.split(".");
