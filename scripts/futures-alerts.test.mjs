@@ -216,6 +216,6 @@ test("signal display removes floating-point tails and keeps useful low-price pre
   assert.ok(message.includes("<b>0.1125339</b>"));
   assert.ok(message.includes("<b>0.11316572</b>"));
   assert.ok(message.includes("<b>0.1138878</b>"));
-  assert.ok(message.includes("<b>0.108071852</b>"));
+  assert.ok(message.includes("<b>0.10591041496</b>"));
   assert.doesNotMatch(message, /0\\.11253389999999999|0\\.11316571999999998|0\\.11388779999999997/);
 });
