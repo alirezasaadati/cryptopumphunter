@@ -3100,7 +3100,7 @@ async function runPriceActionEngineScan(env, allowedSide = "SHORT") {
     const rotationSlot = Math.floor(now / (5 * 60 * 1000));
     const rotation = selectRotatingPriceActionTickers(fetchedUniverse, {
       poolLimit: 100,
-      scanLimit: 25,
+      scanLimit: 12,
       slot: rotationSlot
     });
     const selected = rotation.selected;
