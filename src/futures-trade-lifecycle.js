@@ -116,7 +116,7 @@ export function evaluateStagedTradeCandle(trade, candle, options = {}) {
     (trade.side === "LONG"
       ? configuredTargets[0] > entry && configuredTargets[1] > configuredTargets[0] && configuredTargets[2] > configuredTargets[1]
       : configuredTargets[0] < entry && configuredTargets[1] < configuredTargets[0] && configuredTargets[2] < configuredTargets[1]);
-  const targets = hasConfiguredTargets ? configuredTargets : [0.75, 1.25, 1.75].map(r => {
+  const targets = hasConfiguredTargets ? configuredTargets : [0.75, 1.1, 1.5].map(r => {
     const risk = Math.abs(entry - initialStop);
     return entry + tradeDir(trade.side) * risk * r;
   });
