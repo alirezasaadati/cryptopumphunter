@@ -12,7 +12,7 @@ const MARKET = {BTC:"PF_XBTUSD",DOGE:"PF_DOGEUSD",PEPE:"PF_PEPEUSD",SHIB:"PF_SHI
 let instrumentSet=null;
 async function loadInstruments(){const r=await fetch("https://futures.kraken.com/derivatives/api/v3/instruments");if(!r.ok)throw new Error("Kraken instruments HTTP "+r.status);const j=await r.json();instrumentSet=j.instruments||j.result||[];console.log("Kraken listed instruments:",instrumentSet.filter(x=>/DOGE|PEPE|SHIB|ENA|FIL|XBT/i.test(JSON.stringify(x))).map(x=>({symbol:x.symbol,underlying:x.underlying,tradeable:x.tradeable,type:x.type})));}
 function resolveSymbol(asset){const expected=MARKET[asset];const match=instrumentSet?.find(x=>x.symbol===expected&&x.tradeable!==false);if(match)return match.symbol;const base=asset==="BTC"?"XBT":asset;const alt=instrumentSet?.find(x=>x.tradeable!==false&&String(x.underlying||x.symbol).toUpperCase().includes(base)&&/USD/i.test(String(x.symbol)));if(alt)return alt.symbol;throw new Error("Kraken Futures instrument not listed/tradeable: "+asset+"; expected "+expected);}
-const RES = { "15m":15,"1h":60,"4h":240 };
+const RES = { "15m":"15m","1h":"1h","4h":"4h" };
 const msNow=Date.now(), start=msNow-DAYS*86400000;
 function normCandle(c){
   const time=Number(c.time??c.t??c.timestamp)*1000;
@@ -39,8 +39,8 @@ async function runAsset(asset){
  const symbol=resolveSymbol(asset); if(!symbol)throw new Error("No Kraken Futures symbol mapping for "+asset);
  const warmup=start-45*86400000;
  const [m15,h1,h4,bh1,bh4]=await Promise.all([
- fetchCandles(symbol,15,warmup,msNow),fetchCandles(symbol,60,warmup,msNow),fetchCandles(symbol,240,warmup,msNow),
- fetchCandles(MARKET.BTC,60,warmup,msNow),fetchCandles(MARKET.BTC,240,warmup,msNow)]);
+ fetchCandles(symbol,"15m",warmup,msNow),fetchCandles(symbol,"1h",warmup,msNow),fetchCandles(symbol,"4h",warmup,msNow),
+ fetchCandles(MARKET.BTC,"1h",warmup,msNow),fetchCandles(MARKET.BTC,"4h",warmup,msNow)]);
  const closed15=m15.filter(c=>c.time+900000<=msNow),closed1=h1.filter(c=>c.time+3600000<=msNow),closed4=h4.filter(c=>c.time+14400000<=msNow);
  const trades=[];let pos=null,lastSignalTime=-1;
  for(let i=0;i<closed15.length-1;i++){
