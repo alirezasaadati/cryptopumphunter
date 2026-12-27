@@ -19,15 +19,17 @@ function normCandle(c){
   return {time,open:Number(c.open??c.o),high:Number(c.high??c.h),low:Number(c.low??c.l),close:Number(c.close??c.c),volume:Number(c.volume??c.v??0)};
 }
 async function fetchCandles(symbol,resolution,from,to){
-  const url=new URL(`https://futures.kraken.com/api/charts/v1/trade/${symbol}/${resolution}`);
-  url.searchParams.set("from",String(Math.floor(from/1000)));url.searchParams.set("to",String(Math.floor(to/1000)));
+ const rows=[],chunkMs=9*86400000;
+ for(let cursor=from;cursor<to;cursor+=chunkMs){
+  const chunkEnd=Math.min(to,cursor+chunkMs),url=new URL(`https://futures.kraken.com/api/charts/v1/trade/${symbol}/${resolution}`);
+  url.searchParams.set("from",String(Math.floor(cursor/1000)));url.searchParams.set("to",String(Math.floor(chunkEnd/1000)));
   const response=await fetch(url,{headers:{"accept":"application/json"},signal:AbortSignal.timeout(60000)});
-  if(!response.ok)throw new Error(`Kraken HTTP ${response.status} for ${symbol} ${resolution}`);
-  const json=await response.json();
-  let arr=json.candles??json.data??json.result??[];
-  if(!Array.isArray(arr)) throw new Error("Unrecognized Kraken candle response: "+JSON.stringify(json).slice(0,300));
-  const rows=arr.map(normCandle).filter(c=>[c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.time>0&&c.open>0&&c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close));
-  return rows.sort((a,b)=>a.time-b.time).filter((c,i,a)=>i===0||c.time>a[i-1].time);
+  if(!response.ok){const body=await response.text();throw new Error(`Kraken HTTP ${response.status} for ${symbol} ${resolution}: ${body.slice(0,600)}`);}
+  const json=await response.json(),arr=json.candles??json.data??json.result??[];
+  if(!Array.isArray(arr))throw new Error("Unrecognized Kraken candle response: "+JSON.stringify(json).slice(0,300));
+  rows.push(...arr.map(normCandle).filter(c=>[c.time,c.open,c.high,c.low,c.close].every(Number.isFinite)&&c.time>0&&c.open>0&&c.low>0&&c.high>=Math.max(c.open,c.close)&&c.low<=Math.min(c.open,c.close)));
+ }
+ return rows.sort((a,b)=>a.time-b.time).filter((c,i,x)=>i===0||c.time>x[i-1].time);
 }
 function summary(trades,asset){
  const n=trades.length,w=trades.filter(t=>t.netPct>0),l=trades.filter(t=>t.netPct<=0);
@@ -83,6 +85,7 @@ const all=[],info=[],errors=[];
 try{await loadInstruments();}catch(e){console.error("Instrument lookup failed",String(e));}
 for(const asset of ASSETS){try{const r=await runAsset(asset);all.push(...r.trades);info.push(r.info);console.log("DONE",r.info);}catch(e){errors.push({asset,error:String(e)});console.error("FAILED",asset,String(e));}}
 const summaries=ASSETS.map(a=>summary(all.filter(t=>t.asset===a),a));
+console.log("BACKTEST_SUMMARY",JSON.stringify(summaries));
 fs.writeFileSync(OUT+"/summary.csv",["asset,trades,winRatePct,profitFactor,netReturnPct,maxDrawdownPct,avgNetPct,longs,shorts",...summaries.map(s=>Object.values(s).join(","))].join("\n"));
 fs.writeFileSync(OUT+"/trades.csv",all.length?Object.keys(all[0]).join(",")+"\n"+all.map(t=>Object.values(t).join(",")).join("\n"):"asset,trades");
 fs.writeFileSync(OUT+"/errors.json",JSON.stringify(errors,null,2));
