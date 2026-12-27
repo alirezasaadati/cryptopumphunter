@@ -10,7 +10,7 @@ export const PA_CONFIG = Object.freeze({
   MIN_RISK_PCT: 0.0015,
   MAX_RISK_PCT: 0.06,
   MIN_REWARD_RISK: 1.5,
-  TARGET_R_MULTIPLES: [1.5, 2.2, 3],
+  TARGET_R_MULTIPLES: [0.75, 1.1, 1.5],
   MIN_SCORE: 80
 });
 
