@@ -8,7 +8,7 @@ const SLIPPAGE = Number(process.env.SLIPPAGE_PER_SIDE || 0.0002);
 const RISK_CAP = 0.06;
 const OUT = "research/kraken_pa_backtest/results";
 fs.mkdirSync(OUT,{recursive:true});
-const MARKET = {BTC:"PF_XBTUSD",DOGE:"PF_DOGEUSD",PEPE:"PF_PEPEUSD",SHIB:"PF_SHIBUSD",ENA:"PF_ENAUSD",FIL:"PF_FILUSD",FLOKI:"PF_FLOKIUSD",ARB:"PF_ARBUSD",ZIL:"PF_ZILUSD",LTC:"PF_LTCUSD",UNI:"PF_UNIUSD",ONDO:"PF_ONDOUSD",WLD:"PF_WLDUSD"};
+const MARKET = {BTC:"PF_XBTUSD",DOGE:"PF_DOGEUSD",PEPE:"PF_PEPEUSD",SHIB:"PF_SHIBUSD",ENA:"PF_ENAUSD",FIL:"PF_FILUSD",FLOKI:"PF_FLOKIUSD",ARB:"PF_ARBUSD",ZIL:"PF_ZILUSD",LTC:"PF_LTCUSD",UNI:"PF_UNIUSD",ONDO:"PF_ONDOUSD",WLD:"PF_WLDUSD"};\nlet instrumentSet=null;\nasync function loadInstruments(){const r=await fetch("https://futures.kraken.com/derivatives/api/v3/instruments");if(!r.ok)throw new Error("Kraken instruments HTTP "+r.status);const j=await r.json();instrumentSet=j.instruments||j.result||[];console.log("Kraken listed instruments:",instrumentSet.filter(x=>/DOGE|PEPE|SHIB|ENA|FIL|XBT/i.test(JSON.stringify(x))).map(x=>({symbol:x.symbol,underlying:x.underlying,tradeable:x.tradeable,type:x.type})));}\nfunction resolveSymbol(asset){const expected=MARKET[asset];const match=instrumentSet?.find(x=>x.symbol===expected&&x.tradeable!==false);if(match)return match.symbol;const base=asset==="BTC"?"XBT":asset;const alt=instrumentSet?.find(x=>x.tradeable!==false&&String(x.underlying||x.symbol).toUpperCase().includes(base)&&/USD/i.test(String(x.symbol)));if(alt)return alt.symbol;throw new Error("Kraken Futures instrument not listed/tradeable: "+asset+"; expected "+expected);}
 const RES = { "15m":15,"1h":60,"4h":240 };
 const msNow=Date.now(), start=msNow-DAYS*86400000;
 function normCandle(c){
@@ -33,7 +33,7 @@ function summary(trades,asset){
  return {asset,trades:n,winRatePct:n?+(w.length/n*100).toFixed(2):0,profitFactor:gl?+(gp/gl).toFixed(3):(gp?999:0),netReturnPct:+((eq-1)*100).toFixed(2),maxDrawdownPct:+dd.toFixed(2),avgNetPct:n?+(trades.reduce((s,t)=>s+t.netPct,0)/n).toFixed(4):0,longs:trades.filter(t=>t.side==="LONG").length,shorts:trades.filter(t=>t.side==="SHORT").length};
 }
 async function runAsset(asset){
- const symbol=MARKET[asset]; if(!symbol)throw new Error("No Kraken Futures symbol mapping for "+asset);
+ const symbol=resolveSymbol(asset); if(!symbol)throw new Error("No Kraken Futures symbol mapping for "+asset);
  const warmup=start-45*86400000;
  const [m15,h1,h4,bh1,bh4]=await Promise.all([
  fetchCandles(symbol,15,warmup,msNow),fetchCandles(symbol,60,warmup,msNow),fetchCandles(symbol,240,warmup,msNow),
@@ -77,7 +77,7 @@ async function runAsset(asset){
  return {trades,info:{asset,symbol,candles15m:closed15.length,candles1h:closed1.length,candles4h:closed4.length,tradeCount:trades.length}};
 }
 const all=[],info=[],errors=[];
-for(const asset of ASSETS){try{const r=await runAsset(asset);all.push(...r.trades);info.push(r.info);console.log("DONE",r.info);}catch(e){errors.push({asset,error:String(e)});console.error("FAILED",asset,String(e));}}
+try{await loadInstruments();}catch(e){console.error("Instrument lookup failed",String(e));}\nfor(const asset of ASSETS){try{const r=await runAsset(asset);all.push(...r.trades);info.push(r.info);console.log("DONE",r.info);}catch(e){errors.push({asset,error:String(e)});console.error("FAILED",asset,String(e));}}
 const summaries=ASSETS.map(a=>summary(all.filter(t=>t.asset===a),a));
 fs.writeFileSync(OUT+"/summary.csv",["asset,trades,winRatePct,profitFactor,netReturnPct,maxDrawdownPct,avgNetPct,longs,shorts",...summaries.map(s=>Object.values(s).join(","))].join("\n"));
 fs.writeFileSync(OUT+"/trades.csv",all.length?Object.keys(all[0]).join(",")+"\n"+all.map(t=>Object.values(t).join(",")).join("\n"):"asset,trades");
