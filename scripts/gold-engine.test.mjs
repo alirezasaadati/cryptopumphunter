@@ -86,7 +86,7 @@ for (const timeframe of ["2h", "4h"]) {
     assert.equal(signal.timeframe, timeframe);
     assert.equal(signal.entry, setup.liveCandle.open);
     assert.equal(signal.stop, 110);
-    assert.equal(signal.target, signal.entry - 2 * (signal.stop - signal.entry));
+    assert.equal(signal.target, signal.entry - 0.75 * (signal.stop - signal.entry));
   });
 }
 
@@ -117,7 +117,7 @@ for (const timeframe of ["2h", "4h"]) {
     assert.equal(signal.timeframe, timeframe);
     assert.equal(signal.entry, setup.liveCandle.open);
     assert.ok(signal.stop < signal.entry);
-    assert.equal(signal.target, signal.entry + 2 * (signal.entry - signal.stop));
+    assert.equal(signal.target, signal.entry + 0.75 * (signal.entry - signal.stop));
   });
 }
 test("gold engine scans only after a newly closed UTC 2H or 4H candle", () => {

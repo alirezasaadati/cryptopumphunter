@@ -107,7 +107,16 @@ export function evaluateStagedTradeCandle(trade, candle, options = {}) {
 
   const entry = Number(trade.actualEntry ?? trade.entry);
   const initialStop = Number(trade.initialStop ?? trade.stop);
-  const targets = [1.5, 2.5, 3.5].map(r => {
+  // New trades carry their announced TP levels. Keep those exact levels for
+  // lifecycle evaluation; legacy records without valid targets use half of
+  // the former staged R-multiples.
+  const configuredTargets = [trade.target1, trade.target2, trade.target3].map(Number);
+  const hasConfiguredTargets = configuredTargets.every(Number.isFinite) &&
+    configuredTargets.every(value => value > 0) &&
+    (trade.side === "LONG"
+      ? configuredTargets[0] > entry && configuredTargets[1] > configuredTargets[0] && configuredTargets[2] > configuredTargets[1]
+      : configuredTargets[0] < entry && configuredTargets[1] < configuredTargets[0] && configuredTargets[2] < configuredTargets[1]);
+  const targets = hasConfiguredTargets ? configuredTargets : [0.75, 1.1, 1.5].map(r => {
     const risk = Math.abs(entry - initialStop);
     return entry + tradeDir(trade.side) * risk * r;
   });

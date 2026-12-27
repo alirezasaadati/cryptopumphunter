@@ -6,30 +6,31 @@ function trade() {
   return {
     id: "staged-test", status: "OPEN", side: "LONG",
     actualEntry: 100, initialStop: 98, currentStop: 98,
+    target1: 101.5, target2: 102.2, target3: 103,
     tpHits: [], remainingFraction: 1, realizedMarginReturnPct: 0
   };
 }
 
 test("staged lifecycle takes one third at TP1 and TP2, then remainder at TP3", () => {
   let current = trade();
-  let result = evaluateStagedTradeCandle(current, { open: 100.5, high: 103.2, low: 100.5, close: 103, time: "2026-01-01T00:05:00Z" });
+  let result = evaluateStagedTradeCandle(current, { open: 100.5, high: 101.6, low: 100.5, close: 101.5, time: "2026-01-01T00:05:00Z" });
   assert.equal(result.closed, false);
   current = result.trade;
   assert.deepEqual(current.tpHits, ["TP1"]);
   assert.ok(Math.abs(current.remainingFraction - 2/3) < 1e-9);
 
-  result = evaluateStagedTradeCandle(current, { open: 103.2, high: 105.2, low: 103.1, close: 105, time: "2026-01-01T00:10:00Z" });
+  result = evaluateStagedTradeCandle(current, { open: 102.2, high: 102.3, low: 102.1, close: 102.2, time: "2026-01-01T00:10:00Z" });
   assert.equal(result.closed, false);
   current = result.trade;
   assert.deepEqual(current.tpHits, ["TP1", "TP2"]);
   assert.ok(Math.abs(current.remainingFraction - 1/3) < 1e-9);
 
-  result = evaluateStagedTradeCandle(current, { open: 105.2, high: 107.2, low: 105.1, close: 107, time: "2026-01-01T00:15:00Z" });
+  result = evaluateStagedTradeCandle(current, { open: 103, high: 103.1, low: 102.9, close: 103, time: "2026-01-01T00:15:00Z" });
   assert.equal(result.closed, true);
   assert.equal(result.trade.status, "CLOSED_PROFIT");
   assert.deepEqual(result.trade.tpHits, ["TP1", "TP2", "TP3"]);
   assert.equal(result.trade.remainingFraction, 0);
-  assert.ok(Math.abs(result.trade.marginReturnPercent - 50) < 1e-8);
+  assert.ok(Math.abs(result.trade.marginReturnPercent - (67/3)) < 1e-8);
 });
 
 test("break-even activates at +1R and closes the remaining fraction at the fee-buffer stop", () => {

@@ -4,7 +4,7 @@ const SYMBOL = "XAUTUSDT";
 const INTERVAL_MINUTES = { "2h": 120, "4h": 240 };
 const PIVOT_WIDTH = 2;
 const EMA_PERIOD = 50;
-const TARGET_R = 2;
+const TARGET_R = 0.75;
 const HISTORY_DAYS = 195;
 const HISTORY_LIMIT = 1000;
 
