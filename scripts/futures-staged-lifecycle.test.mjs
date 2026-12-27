@@ -13,7 +13,7 @@ function trade() {
 
 test("staged lifecycle takes one third at TP1 and TP2, then remainder at TP3", () => {
   let current = trade();
-  let result = evaluateStagedTradeCandle(current, { open: 100.5, high: 100.8, low: 100.5, close: 100.75, time: "2026-01-01T00:05:00Z" });
+  let result = evaluateStagedTradeCandle(current, { open: 100.5, high: 101.6, low: 100.5, close: 101.5, time: "2026-01-01T00:05:00Z" });
   assert.equal(result.closed, false);
   current = result.trade;
   assert.deepEqual(current.tpHits, ["TP1"]);
