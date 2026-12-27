@@ -1,0 +1,48 @@
+name: Kraken Futures 30D Current Price Action Backtest
+
+on:
+  push:
+    branches:
+      - research/kraken-futures-pa-backtest
+    paths:
+      - research/kraken_pa_backtest/**
+      - src/price-action-engine.js
+      - .github/workflows/kraken-pa-backtest.yml
+  workflow_dispatch:
+    inputs:
+      days:
+        description: Historical days (rolling)
+        required: true
+        default: "30"
+      symbols:
+        description: Kraken Futures assets, comma-separated
+        required: true
+        default: "DOGE,PEPE,SHIB,ENA,FIL"
+permissions:
+  contents: read
+concurrency:
+  group: kraken-pa-backtest
+  cancel-in-progress: false
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run current bot Price Action engine on Kraken Futures historical candles
+        env:
+          DAYS: ${{ inputs.days || '30' }}
+          SYMBOLS: ${{ inputs.symbols || 'DOGE,PEPE,SHIB,ENA,FIL' }}
+          FEE_PER_SIDE: "0.0005"
+          SLIPPAGE_PER_SIDE: "0.0002"
+        run: node research/kraken_pa_backtest/backtest.mjs
+      - name: Upload reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: kraken-current-pa-backtest-${{ github.run_number }}
+          path: research/kraken_pa_backtest/results/
+          if-no-files-found: error
+          retention-days: 30
