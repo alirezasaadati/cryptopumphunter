@@ -15,7 +15,7 @@ function resolveSymbol(asset){const expected=MARKET[asset];const match=instrumen
 const RES = { "15m":"15m","1h":"1h","4h":"4h" };
 const msNow=Date.now(), start=msNow-DAYS*86400000;
 function normCandle(c){
-  const time=Number(c.time??c.t??c.timestamp)*1000;
+  const time=Number(c.time??c.t??c.timestamp);
   return {time,open:Number(c.open??c.o),high:Number(c.high??c.h),low:Number(c.low??c.l),close:Number(c.close??c.c),volume:Number(c.volume??c.v??0)};
 }
 async function fetchCandles(symbol,resolution,from,to){
