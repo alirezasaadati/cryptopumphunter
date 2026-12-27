@@ -38,7 +38,7 @@ test("Gold engine retains its existing source and independent publication path",
   assert.ok(source.includes("global:gold-engine-scan-lock"));
   assert.ok(source.includes("fetchGoldSignal(timeframe)"));
   assert.ok(source.includes("formatGoldSignalMessage(signal)"));
-  assert.match(gold, /TARGET_R = 2/);
+  assert.match(gold, /TARGET_R = 0\.75/);
   assert.match(gold, /export async function fetchGoldShortSignal/);
   assert.match(gold, /export async function fetchGoldLongSignal/);
   assert.match(gold, /Gold HTF Point-1/);
