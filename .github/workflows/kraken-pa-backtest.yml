@@ -39,6 +39,11 @@ jobs:
           FEE_PER_SIDE: "0.0005"
           SLIPPAGE_PER_SIDE: "0.0002"
         run: node research/kraken_pa_backtest/backtest.mjs
+      - name: Run Top Losers LONG / Top Gainers SHORT reversal test
+        env:
+          DAYS: ${{ inputs.days || '30' }}
+          SYMBOLS: ${{ inputs.symbols || 'DOGE,PEPE,SHIB,ENA,FIL' }}
+        run: node research/kraken_pa_backtest/reversal.mjs
       - name: Upload reports
         uses: actions/upload-artifact@v4
         with:
