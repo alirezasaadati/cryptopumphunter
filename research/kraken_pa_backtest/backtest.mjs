@@ -80,7 +80,8 @@ async function runAsset(asset){
  return {trades,info:{asset,symbol,candles15m:closed15.length,candles1h:closed1.length,candles4h:closed4.length,tradeCount:trades.length}};
 }
 const all=[],info=[],errors=[];
-try{await loadInstruments();}catch(e){console.error("Instrument lookup failed",String(e));}\nfor(const asset of ASSETS){try{const r=await runAsset(asset);all.push(...r.trades);info.push(r.info);console.log("DONE",r.info);}catch(e){errors.push({asset,error:String(e)});console.error("FAILED",asset,String(e));}}
+try{await loadInstruments();}catch(e){console.error("Instrument lookup failed",String(e));}
+for(const asset of ASSETS){try{const r=await runAsset(asset);all.push(...r.trades);info.push(r.info);console.log("DONE",r.info);}catch(e){errors.push({asset,error:String(e)});console.error("FAILED",asset,String(e));}}
 const summaries=ASSETS.map(a=>summary(all.filter(t=>t.asset===a),a));
 fs.writeFileSync(OUT+"/summary.csv",["asset,trades,winRatePct,profitFactor,netReturnPct,maxDrawdownPct,avgNetPct,longs,shorts",...summaries.map(s=>Object.values(s).join(","))].join("\n"));
 fs.writeFileSync(OUT+"/trades.csv",all.length?Object.keys(all[0]).join(",")+"\n"+all.map(t=>Object.values(t).join(",")).join("\n"):"asset,trades");
