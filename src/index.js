@@ -1840,7 +1840,7 @@ function analyzeFuturesSymbol(ticker, candles1h, candles4h, candles15m, options 
   const stop = side === "LONG" ? Math.min(swingLow - liquidityBuffer, entry - atr * 1.6) : Math.max(swingHigh + liquidityBuffer, entry + atr * 1.6);
   const risk = side === "LONG" ? entry - stop : stop - entry, riskPct = risk / entry;
   if (!Number.isFinite(risk) || risk <= 0 || riskPct < 0.004 || riskPct > 0.035) return { symbol: ticker.symbol, fourHourTrend, rejected: "Stop distance is outside the standard range (0.4% to 3.5%)." };
-  const direction = side === "LONG" ? 1 : -1, target1 = entry + direction * risk * 1.5, target2 = entry + direction * risk * 2.5, target3 = entry + direction * risk * 3.5;
+  const direction = side === "LONG" ? 1 : -1, target1 = entry + direction * risk * 0.75, target2 = entry + direction * risk * 1.25, target3 = entry + direction * risk * 1.75;
   score = Math.max(0, Math.min(100, Math.round(score)));
   const eligible = standardEntryPassed;
   if (!eligible) return { symbol: ticker.symbol, fourHourTrend, side, score, rejected: "Standard entry requirements were not met" };
