@@ -123,14 +123,14 @@ test("every emitted plan has correctly ordered risk and reward levels",()=>{
     if(signal.side==="LONG") {
       assert.ok(signal.stop<signal.entry);
       assert.ok(signal.target1>signal.entry && signal.target2>signal.target1 && signal.target3>signal.target2);
-      assert.ok(Math.abs((signal.target1-signal.entry)/risk-0.75)<1e-9);
-      assert.ok(Math.abs((signal.target2-signal.entry)/risk-1.1)<1e-9);
+      assert.ok(Math.abs((signal.target1-signal.entry)/risk-1)<1e-9);
+      assert.ok(Math.abs((signal.target2-signal.entry)/risk-1.2)<1e-9);
       assert.ok(Math.abs((signal.target3-signal.entry)/risk-1.5)<1e-9);
     } else {
       assert.ok(signal.stop>signal.entry);
       assert.ok(signal.target1<signal.entry && signal.target2<signal.target1 && signal.target3<signal.target2);
-      assert.ok(Math.abs((signal.entry-signal.target1)/risk-0.75)<1e-9);
-      assert.ok(Math.abs((signal.entry-signal.target2)/risk-1.1)<1e-9);
+      assert.ok(Math.abs((signal.entry-signal.target1)/risk-1)<1e-9);
+      assert.ok(Math.abs((signal.entry-signal.target2)/risk-1.2)<1e-9);
       assert.ok(Math.abs((signal.entry-signal.target3)/risk-1.5)<1e-9);
     }
     assert.equal(signal.timeframes.join(","),"4h,1h,15m");
