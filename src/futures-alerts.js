@@ -88,14 +88,15 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     ].join("\n");
   }
   const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
+  const targetRs = signal?.strategyId === "market_structure" ? ["1.5R", "2.2R", "2.7R"] : ["1R", "1.5R", "2R"];
   const lines = [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
     `نقطه ورود ۱ (خام): <b>${formatSignalPrice(signal?.entry)}</b>`, "",
     `نقطه ورود ۲ (بهینه‌شده): <b>${formatSignalPrice(displayedSignalEntry(signal))}</b>`, "",
-    `🎯 تارگت اول (0.75R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target1))}</b>`, "",
-    `🎯 تارگت دوم (1.1R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target2))}</b>`, "",
-    `🎯 تارگت سوم (1.5R): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
+    `🎯 تارگت اول (${targetRs[0]}): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target1))}</b>`, "",
+    `🎯 تارگت دوم (${targetRs[1]}): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target2))}</b>`, "",
+    `🎯 تارگت سوم (${targetRs[2]}): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
     `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ];
   return lines.join("\n");
