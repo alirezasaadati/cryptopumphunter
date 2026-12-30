@@ -88,7 +88,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     ].join("\n");
   }
   const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
-  const targetRs = signal?.strategyId === "market_structure" ? ["1.5R", "2.2R", "2.7R"] : ["1R", "1.5R", "2R"];
+  const targetRs = signal?.strategyId === "market_structure" ? ["1.5R", "2R", "2.5R"] : ["1R", "1.2R", "1.5R"];
   const lines = [
     "⚪ <b>سیگنال معتبر</b>", "", `⭐ امتیاز سیگنال: <b>${score}/100</b>`, "",
     `نماد: <b>${symbol}</b>`, "", `جهت معامله: ${direction}`, "",
