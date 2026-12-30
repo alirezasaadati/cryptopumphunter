@@ -10,7 +10,8 @@ export const PA_CONFIG = Object.freeze({
   MIN_RISK_PCT: 0.0015,
   MAX_RISK_PCT: 0.06,
   MIN_REWARD_RISK: 1.5,
-  TARGET_R_MULTIPLES: [0.75, 1.1, 1.5],
+  SCALP_TARGET_R_MULTIPLES: [1, 1.5, 2],
+  SWING_TARGET_R_MULTIPLES: [1.5, 2.2, 2.7],
   MIN_SCORE: 80
 });
 
@@ -97,7 +98,10 @@ function makePlan({symbol, side, strategyId, strategyName, score, reason, entry,
   const riskPct = risk/entry;
   if (!(risk>0) || riskPct<PA_CONFIG.MIN_RISK_PCT || riskPct>PA_CONFIG.MAX_RISK_PCT) return null;
   const direction = side==="LONG" ? 1 : -1;
-  const targets = PA_CONFIG.TARGET_R_MULTIPLES.map(r=>entry+direction*risk*r);
+  const targetMultiples = strategyId === "market_structure"
+    ? PA_CONFIG.SWING_TARGET_R_MULTIPLES
+    : PA_CONFIG.SCALP_TARGET_R_MULTIPLES;
+  const targets = targetMultiples.map(r=>entry+direction*risk*r);
   return {
     symbol, side, strategyId, strategyName, score,
     entry, stop:invalidation, target1:targets[0], target2:targets[1], target3:targets[2],
