@@ -36,12 +36,10 @@ export function displayEntryPrice(value, side) {
   return NaN;
 }
 
+// The Telegram signal must display the exact stop selected by the strategy.
+// No display-only 2% adjustment: preserve the engine's raw stop value.
 export function displayedSignalStop(signal) {
-  const stop = Number(signal?.stop);
-  if (!Number.isFinite(stop)) return signal?.stop;
-  // Display-only: adjust the original stop by 2% in the signal direction.
-  const factor = signal?.side === "SHORT" ? 1.02 : signal?.side === "LONG" ? 0.98 : 1;
-  return Number((stop * factor).toPrecision(15));
+  return signal?.stop;
 }
 
 export function displayedSignalTarget(signal, target) {
@@ -85,7 +83,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "شرط: کراس KST با تأیید جهت EMA200",
       "",
       "ℹ️ فقط هشدار سیگنال؛ هیچ سفارشی در صرافی ثبت نمی‌شود."
-    ].join("\n");
+    ].join("\\n");
   }
   const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
   const targetRs = signal?.strategyId === "market_structure" ? ["1.5R", "2R", "2.5R"] : ["1R", "1.2R", "1.5R"];
@@ -99,12 +97,12 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     `🎯 تارگت سوم (${targetRs[2]}): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
     `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ];
-  return lines.join("\n");
+  return lines.join("\\n");
 }
 function formatFuturesSymbol(symbol) {
   const normalized = String(symbol || "—").trim().toUpperCase()
     .replace(/^PF_/, "")
-    .replace(/\.P$/, "")
+    .replace(/\\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   if (normalized === "XBT") return "BTC";
   if (normalized === "NVDX") return "NVDA";
@@ -155,7 +153,7 @@ function formatSignalPrice(value) {
   const unsigned = negative ? expanded.slice(1) : expanded;
   const [wholePart, fractionPart = ""] = unsigned.split(".");
   const fraction = fractionPart.replace(/0+$/, "");
-  const whole = wholePart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+  const whole = wholePart.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
   return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 
