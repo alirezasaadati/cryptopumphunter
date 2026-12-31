@@ -102,7 +102,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
 function formatFuturesSymbol(symbol) {
   const normalized = String(symbol || "—").trim().toUpperCase()
     .replace(/^PF_/, "")
-    .replace(/\\.P$/, "")
+    .replace(/\.P$/, "")
     .replace(/[-_/]?(?:USDT|USD)$/, "");
   if (normalized === "XBT") return "BTC";
   if (normalized === "NVDX") return "NVDA";
@@ -153,7 +153,7 @@ function formatSignalPrice(value) {
   const unsigned = negative ? expanded.slice(1) : expanded;
   const [wholePart, fractionPart = ""] = unsigned.split(".");
   const fraction = fractionPart.replace(/0+$/, "");
-  const whole = wholePart.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",");
+  const whole = wholePart.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
   return (negative ? "-" : "") + whole + (fraction ? "." + fraction : "");
 }
 
