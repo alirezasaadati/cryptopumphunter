@@ -132,9 +132,9 @@ test("all signal engines display raw and adjusted entries while preserving stop 
   assert.ok(paLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
   assert.ok(paShort.includes("نقطه ورود ۲ (بهینه‌شده): <b>66,300</b>"));
   assert.ok(otherLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>63,700</b>"));
-  assert.ok(paLong.includes("⛔ حد ضرر: <b>62,720</b>"));
-  assert.ok(paShort.includes("⛔ حد ضرر: <b>65,280</b>"));
-  assert.ok(otherLong.includes("⛔ حد ضرر: <b>62,720</b>"));
+  assert.ok(paLong.includes("⛔ حد ضرر: <b>64,000</b>"));
+  assert.ok(paShort.includes("⛔ حد ضرر: <b>64,000</b>"));
+  assert.ok(otherLong.includes("⛔ حد ضرر: <b>64,000</b>"));
 });
 
 test("sub-cent meme-token prices and 2% adjusted levels retain every decimal in Telegram output", () => {
@@ -149,16 +149,16 @@ test("sub-cent meme-token prices and 2% adjusted levels retain every decimal in 
   assert.ok(message.includes("<b>0.0000056789</b>"));
   assert.ok(message.includes("<b>0.000006123456</b>"));
   assert.equal(displayedSignalEntry(signal), 0.000005194);
-  assert.equal(displayedSignalStop(signal), 0.000005194);
+  assert.equal(displayedSignalStop(signal), 0.0000053);
 });
 
-test("every strategy stop is displayed 2% in the signal direction without mutating the actual stop", () => {
+test("every strategy stop is displayed raw without mutating the actual stop", () => {
   for (const strategyId of ["other_engine", "price-action-market_structure", "gold-htf-point1-short", "equity-engine", "kst-ema200-1h"]) {
     const signal = { strategyId, side: "SHORT", stop: 100 };
-    assert.equal(displayedSignalStop(signal), 102);
+    assert.equal(displayedSignalStop(signal), 100);
     assert.equal(signal.stop, 100);
     const longSignal = { strategyId, side: "LONG", stop: 100 };
-    assert.equal(displayedSignalStop(longSignal), 98);
+    assert.equal(displayedSignalStop(longSignal), 100);
     assert.equal(longSignal.stop, 100);
   }
 });
@@ -198,10 +198,10 @@ test("Price Action display adjusts entry and stop by side while leaving targets 
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
   assert.equal(displayedSignalEntry(long), 98);
   assert.equal(displayedSignalTarget(long, 110), 110);
-  assert.equal(displayedSignalStop(long), 93.1);
+  assert.equal(displayedSignalStop(long), 95);
   assert.equal(displayedSignalEntry(short), 102);
   assert.equal(displayedSignalTarget(short, 90), 90);
-  assert.equal(displayedSignalStop(short), 107.1);
+  assert.equal(displayedSignalStop(short), 105);
   assert.ok(displayedSignalTarget(long, 110) > displayedSignalEntry(long));
 });
 
@@ -216,6 +216,6 @@ test("signal display removes floating-point tails and keeps useful low-price pre
   assert.ok(message.includes("<b>0.1125339</b>"));
   assert.ok(message.includes("<b>0.11316572</b>"));
   assert.ok(message.includes("<b>0.1138878</b>"));
-  assert.ok(message.includes("<b>0.10591041496</b>"));
+  assert.ok(message.includes("<b>0.108071852</b>"));
   assert.doesNotMatch(message, /0\\.11253389999999999|0\\.11316571999999998|0\\.11388779999999997/);
 });
