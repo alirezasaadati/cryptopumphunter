@@ -113,21 +113,22 @@ test("rejects entries that have drifted beyond the configured late-entry limit",
   assert.equal(PA_CONFIG.MIN_SCORE,80);
 });
 
-const expectedR = [1, 1.2, 1.5]; // Approved scalp targets; swing uses 1.5R / 2R / 2.5R.
+const expectedR = signal => signal.strategyId === "market_structure" ? [1.5, 2, 2.5] : [1, 1.2, 1.5];
 
 test("every emitted plan has correctly ordered risk and reward levels",()=>{
   const oneHour=structuralCandles();
   const fifteenMin=triggerCandles({open:99.8,high:100.05,low:99.4,close:99.9});
   const result=analyzePriceAction({symbol:"PF_TESTUSD",oneHour,fourHour,fifteenMin,livePrice:99.9});
   for (const signal of result.signals) {
+    const targetsR = expectedR(signal);
     assert.ok(signal.entry>0 && signal.stop>0);
     const risk = Math.abs(signal.entry - signal.stop);
     if(signal.side==="LONG") {
       assert.ok(signal.stop<signal.entry);
       assert.ok(signal.target1>signal.entry && signal.target2>signal.target1 && signal.target3>signal.target2);
-      assert.ok(Math.abs((signal.target1-signal.entry)/risk-expectedR[0])<1e-9);
-      assert.ok(Math.abs((signal.target2-signal.entry)/risk-expectedR[1])<1e-9);
-      assert.ok(Math.abs((signal.target3-signal.entry)/risk-expectedR[2])<1e-9);
+      assert.ok(Math.abs((signal.target1-signal.entry)/risk-targetsR[0])<1e-9);
+      assert.ok(Math.abs((signal.target2-signal.entry)/risk-targetsR[1])<1e-9);
+      assert.ok(Math.abs((signal.target3-signal.entry)/risk-targetsR[2])<1e-9);
     } else {
       assert.ok(signal.stop>signal.entry);
       assert.ok(signal.target1<signal.entry && signal.target2<signal.target1 && signal.target3<signal.target2);
