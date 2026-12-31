@@ -83,7 +83,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
       "شرط: کراس KST با تأیید جهت EMA200",
       "",
       "ℹ️ فقط هشدار سیگنال؛ هیچ سفارشی در صرافی ثبت نمی‌شود."
-    ].join("\\n");
+    ].join("\n");
   }
   const score = Number.isFinite(Number(signal?.score)) ? Math.round(Number(signal.score)) : "—";
   const targetRs = signal?.strategyId === "market_structure" ? ["1.5R", "2R", "2.5R"] : ["1R", "1.2R", "1.5R"];
@@ -97,7 +97,7 @@ export function formatFuturesSignalAlert(signal, index = 1) {
     `🎯 تارگت سوم (${targetRs[2]}): <b>${formatSignalPrice(displayedSignalTarget(signal, signal?.target3))}</b>`, "",
     `⛔ حد ضرر: <b>${formatSignalPrice(displayedSignalStop(signal))}</b>`
   ];
-  return lines.join("\\n");
+  return lines.join("\n");
 }
 function formatFuturesSymbol(symbol) {
   const normalized = String(symbol || "—").trim().toUpperCase()
