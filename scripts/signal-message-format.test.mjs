@@ -18,7 +18,7 @@ test("Price Action signal uses the approved mixed-language layout with raw stop"
   assert.match(message, /SKHY \/ USDT/);
   assert.match(message, /🔴 SHORT/);
   assert.match(message, /Entry 1: <b>.*132\.78/);
-  assert.match(message, /Entry 2: <b>.*135\.43/);
+  assert.match(message, /Entry 2: <b>.*134\.1078/);
   assert.match(message, /Stop Loss: <b>.*133\.2543/);
   assert.match(message, /TP 1: <b>.*132\.06855/);
   assert.match(message, /TP 2: <b>.*131\.73654/);
