@@ -113,7 +113,7 @@ test("rejects entries that have drifted beyond the configured late-entry limit",
   assert.equal(PA_CONFIG.MIN_SCORE,80);
 });
 
-const expectedR = [1, 1.2, 1.5]; // Matches the currently configured PA scalp target multiples.
+const expectedR = [0.75, 1.1, 1.5]; // Approved uniform targets across PA strategies.
 
 test("every emitted plan has correctly ordered risk and reward levels",()=>{
   const oneHour=structuralCandles();
