@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { formatPriceActionSignalMessage } from "../src/index.js";
 import { formatGoldSignalMessage } from "../src/gold-engine.js";
 
-test("Price Action signal uses the approved mixed-language layout and display-only stop", () => {
+test("Price Action signal uses the approved mixed-language layout with raw stop", () => {
   const message = formatPriceActionSignalMessage({
     symbol: "SKHYUSDT", side: "SHORT", score: 80,
     strategyId: "price-action-sr_rejection",
