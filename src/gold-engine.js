@@ -308,7 +308,8 @@ export async function fetchGoldLongSignal(timeframe, options = {}) {
 export function formatGoldSignalMessage(signal) {
   const price = value => formatSignalDisplayPrice(value);
   const isolate = value => `\u2068${value}\u2069`;
-  const factor = signal.side === "SHORT" ? 1.02 : signal.side === "LONG" ? 0.98 : 1;
+  const stopFactor = signal.side === "SHORT" ? 1.02 : signal.side === "LONG" ? 0.98 : 1;
+  const entry2Factor = signal.side === "SHORT" ? 1.005 : signal.side === "LONG" ? 0.995 : 1;
   return [
     "⚪ <b>سیگنال معتبر</b>",
     "<b>( GOLD HTF ENGINE )</b>",
@@ -321,10 +322,10 @@ export function formatGoldSignalMessage(signal) {
     "",
     `Entry 1: <b>${isolate(price(signal.entry))}</b>`,
     "",
-    `Entry 2: <b>${isolate(price(Number(signal.entry) * factor))}</b>`,
+    `Entry 2: <b>${isolate(price(Number(signal.entry) * entry2Factor))}</b>`,
     "",
     `TP 1: <b>${isolate(price(signal.target))}</b>`,
     "",
-    `Stop Loss: <b>${isolate(price(Number(signal.stop) * factor))}</b>`
+    `Stop Loss: <b>${isolate(price(Number(signal.stop) * stopFactor))}</b>`
   ].join("\n");
 }
