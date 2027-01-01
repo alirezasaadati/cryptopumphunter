@@ -50,7 +50,7 @@ export function displayedSignalTarget(signal, target) {
 export function displayedSignalEntry(signal) {
   const entry = Number(signal?.entry);
   if (!Number.isFinite(entry)) return signal?.entry;
-  const factor = signal?.side === "SHORT" ? 1.01 : signal?.side === "LONG" ? 0.99 : 1;
+  const factor = signal?.side === "SHORT" ? 1.005 : signal?.side === "LONG" ? 0.995 : 1;
   return Number((entry * factor).toPrecision(15));
 }
 
