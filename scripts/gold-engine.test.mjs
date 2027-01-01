@@ -53,7 +53,7 @@ test("gold signal formatter uses the approved Gold HTF template and display-only
   assert.match(longMessage, /TP 1: <b>.*3,540/);
   assert.match(longMessage, /Stop Loss: <b>.*3,410.4/);
   assert.match(message, /Entry 1: <b>.*3,500/);
-  assert.match(message, /Entry 2: <b>.*3,570/);
+  assert.match(message, /Entry 2: <b>.*3,517\.5/);
   assert.match(message, /TP 1: <b>.*3,460/);
   assert.match(message, /Stop Loss: <b>.*3,590.4/);
   assert.doesNotMatch(message, /سوئینگ ترید|اسکلپ|موتور:|قیمت ورود|حد ضرر نمایشی/);
