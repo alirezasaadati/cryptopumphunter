@@ -73,14 +73,14 @@ test("signal alert keeps the approved Persian message layout", () => {
   assert.ok(short.includes("⚪ <b>سیگنال معتبر</b>"));
   assert.ok(short.includes("جهت معامله: 🔴 شورت / Short"));
   assert.ok(short.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
-  assert.ok(short.includes("نقطه ورود ۲ (بهینه‌شده): <b>65,650</b>"));
+  assert.ok(short.includes("نقطه ورود ۲ (بهینه‌شده): <b>65,325</b>"));
   assert.ok(short.includes("🎯 تارگت اول (1R): <b>65,800</b>"));
   assert.ok(short.includes("🎯 تارگت دوم (1.2R): <b>66,400</b>"));
   assert.ok(short.includes("🎯 تارگت سوم (1.5R): <b>67,200</b>"));
   assert.ok(short.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(long.includes("جهت معامله: 🟢 لانگ / Long"));
   assert.ok(long.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
-  assert.ok(long.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,350</b>"));
+  assert.ok(long.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,675</b>"));
   assert.ok(long.includes("⛔ حد ضرر: <b>64,500</b>"));
   assert.ok(!short.includes("\\u200E"));
   assert.ok(short.includes("\n"));
@@ -129,15 +129,15 @@ test("all signal engines display raw and adjusted entries while preserving stop 
     assert.ok(message.includes("نقطه ورود ۱ (خام): <b>65,000</b>"));
     assert.ok(message.includes("🎯 تارگت اول (1R): <b>66,000</b>"));
   }
-  assert.ok(paLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,350</b>"));
-  assert.ok(paShort.includes("نقطه ورود ۲ (بهینه‌شده): <b>65,650</b>"));
-  assert.ok(otherLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,350</b>"));
+  assert.ok(paLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,675</b>"));
+  assert.ok(paShort.includes("نقطه ورود ۲ (بهینه‌شده): <b>65,325</b>"));
+  assert.ok(otherLong.includes("نقطه ورود ۲ (بهینه‌شده): <b>64,675</b>"));
   assert.ok(paLong.includes("⛔ حد ضرر: <b>64,000</b>"));
   assert.ok(paShort.includes("⛔ حد ضرر: <b>64,000</b>"));
   assert.ok(otherLong.includes("⛔ حد ضرر: <b>64,000</b>"));
 });
 
-test("sub-cent meme-token prices and 1% adjusted levels retain every decimal in Telegram output", () => {
+test("sub-cent meme-token prices and 0.5% adjusted levels retain every decimal in Telegram output", () => {
   const signal = {
     ...base, strategyId: "other_engine", symbol: "PEPEUSDT", side: "LONG",
     entry: 0.0000053, stop: 0.0000053,
@@ -148,7 +148,7 @@ test("sub-cent meme-token prices and 1% adjusted levels retain every decimal in 
   assert.ok(message.includes("<b>0.000005194</b>"));
   assert.ok(message.includes("<b>0.0000056789</b>"));
   assert.ok(message.includes("<b>0.000006123456</b>"));
-  assert.equal(displayedSignalEntry(signal), 0.000005247);
+  assert.equal(displayedSignalEntry(signal), 0.0000052735);
   assert.equal(displayedSignalStop(signal), 0.0000053);
 });
 
@@ -196,10 +196,10 @@ test("Price Action display adjusts entry and stop by side while leaving targets 
   assert.ok(source.includes("price(displayedSignalStop(signal))"));
   const long = { strategyId: "price-action-market_structure", side: "LONG", entry: 100, stop: 95 };
   const short = { strategyId: "price-action-market_structure", side: "SHORT", entry: 100, stop: 105 };
-  assert.equal(displayedSignalEntry(long), 99);
+  assert.equal(displayedSignalEntry(long), 99.5);
   assert.equal(displayedSignalTarget(long, 110), 110);
   assert.equal(displayedSignalStop(long), 95);
-  assert.equal(displayedSignalEntry(short), 101);
+  assert.equal(displayedSignalEntry(short), 100.5);
   assert.equal(displayedSignalTarget(short, 90), 90);
   assert.equal(displayedSignalStop(short), 105);
   assert.ok(displayedSignalTarget(long, 110) > displayedSignalEntry(long));
