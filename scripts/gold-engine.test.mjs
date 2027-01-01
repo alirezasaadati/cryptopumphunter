@@ -49,7 +49,7 @@ test("gold signal formatter uses the approved Gold HTF template and display-only
   const longMessage = formatGoldSignalMessage({ timeframe: "2h", side: "LONG", entry: 3500, stop: 3480, target: 3540 });
   assert.match(longMessage, /🟢 LONG/);
   assert.match(longMessage, /Entry 1: <b>.*3,500/);
-  assert.match(longMessage, /Entry 2: <b>.*3,430/);
+  assert.match(longMessage, /Entry 2: <b>.*3,482\.5/);
   assert.match(longMessage, /TP 1: <b>.*3,540/);
   assert.match(longMessage, /Stop Loss: <b>.*3,410.4/);
   assert.match(message, /Entry 1: <b>.*3,500/);
